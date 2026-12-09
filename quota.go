@@ -1,0 +1,211 @@
+package quota
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// DefaultMargin is how long past the end of its period a counter lives: the time a late retry of the period's last operations may
+// arrive, and a reader may look at the counter after the period. The store's time to live removes the counter after that.
+const DefaultMargin = 7 * 24 * time.Hour
+
+const (
+	maxKeyBytes = 512 // the longest key of atoom's store port
+	maxIDBytes  = 128
+)
+
+// validPart is true for an identifier that may be a part of a store key: opaque, printable ASCII, no space and no slash.
+func validPart(s string) bool {
+	if s == "" || len(s) > maxIDBytes {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c <= ' ' || c >= 0x7f || c == '/' {
+			return false
+		}
+	}
+	return true
+}
+
+// AdmitRequest is one attempt of one operation.
+type AdmitRequest struct {
+	// Product is the product whose Plan holds the meter.
+	Product string
+	// Scope is the scope of the meter's line; Admit refuses a request whose scope is not the line's, so a caller cannot count one
+	// meter once by customer and once by organization.
+	Scope Scope
+	// ScopeID is the customer id or the organization id, as audit's usage events carry it: opaque, never personal data.
+	ScopeID string
+	// Meter is a meter of the Plan.
+	Meter string
+	// Amount is the units of this attempt, at least 1.
+	Amount int64
+	// ID names the operation, and is the idempotency key: the message id or the operation id of the request. A retry of the same
+	// operation carries the same ID and is counted once. It is also the id the operation's usage message carries (docs/decisions/0002).
+	ID string
+}
+
+// Outcome is what Admit decided.
+type Outcome string
+
+const (
+	// OutcomeAdmitted means the action may run. Its amount is counted, or it was counted by an earlier attempt of the same ID (Replayed),
+	// or the store did not answer and the line fails open (Flagged).
+	OutcomeAdmitted Outcome = "admitted"
+	// OutcomeExhausted means the ceiling would be passed. Nothing was counted and nothing is to be metered.
+	OutcomeExhausted Outcome = "exhausted"
+	// OutcomeUnavailable means the store did not answer and the line fails closed. It is not a statement about the ceiling.
+	OutcomeUnavailable Outcome = "unavailable"
+)
+
+// Decision is the answer of Admit.
+type Decision struct {
+	Outcome Outcome
+	// Flagged is true when the action was admitted without the store's answer, because the line fails open and the store was
+	// unavailable. The caller records the flag (a log line, a metric, a field of the usage message); the amount is counted later by
+	// whoever reconciles the counters with the usage records, and not by Admit.
+	Flagged bool
+	// Replayed is true when an earlier attempt with the same ID had been admitted, so that this one counted nothing.
+	Replayed bool
+	// Key, Period and ResetsAt name the counter and when its period ends.
+	Key      string
+	Period   string
+	ResetsAt time.Time
+	// Ceiling is the line's. Total is the counter after this attempt and Remaining the units left under the ceiling. Both are 0
+	// when the counter did not answer with a number: for an unavailable or flagged decision, and for an exhausted one, because the
+	// store's refusal does not carry the counter.
+	Ceiling   int64
+	Total     int64
+	Remaining int64
+}
+
+// Allowed reports whether the action may run.
+func (d Decision) Allowed() bool { return d.Outcome == OutcomeAdmitted }
+
+// HTTPStatus is the status a product answers with: 200 for an admitted action, 402 for a refusal because the ceiling is reached, and
+// 503 for a refusal because the counter store did not answer. An exhausted answer is never given for an outage.
+func (d Decision) HTTPStatus() int {
+	switch d.Outcome {
+	case OutcomeAdmitted:
+		return http.StatusOK
+	case OutcomeExhausted:
+		return http.StatusPaymentRequired
+	default:
+		return http.StatusServiceUnavailable
+	}
+}
+
+// Quota admits actions against the Plans it holds, with the counters of one Counter.
+type Quota struct {
+	counter Counter
+	plans   map[string]*Plan
+	now     func() time.Time
+	margin  time.Duration
+}
+
+// Option changes a Quota at New.
+type Option func(*Quota)
+
+// WithClock sets the clock that picks the period of an attempt. The default is time.Now.
+func WithClock(now func() time.Time) Option { return func(q *Quota) { q.now = now } }
+
+// WithMargin sets how long past its period a counter lives (DefaultMargin).
+func WithMargin(d time.Duration) Option { return func(q *Quota) { q.margin = d } }
+
+// New returns a Quota over counter for plans, one for each product. It validates every plan.
+func New(counter Counter, plans []*Plan, opts ...Option) (*Quota, error) {
+	if counter == nil {
+		return nil, fmt.Errorf("%w: no counter", ErrInvalid)
+	}
+	q := &Quota{counter: counter, plans: map[string]*Plan{}, now: time.Now, margin: DefaultMargin}
+	for _, p := range plans {
+		if p == nil {
+			return nil, fmt.Errorf("%w: nil plan", ErrInvalid)
+		}
+		if err := p.Validate(); err != nil {
+			return nil, err
+		}
+		if _, dup := q.plans[p.Product]; dup {
+			return nil, fmt.Errorf("%w: two plans for product %q", ErrInvalid, p.Product)
+		}
+		q.plans[p.Product] = p
+	}
+	for _, o := range opts {
+		o(q)
+	}
+	if q.margin < 0 {
+		return nil, fmt.Errorf("%w: negative margin", ErrInvalid)
+	}
+	return q, nil
+}
+
+// Key is the counter key of a meter in a period: product/scope-id/meter/period (docs/decisions/0004).
+func Key(product, scopeID, meter, period string) string {
+	return strings.Join([]string{product, scopeID, meter, period}, "/")
+}
+
+// Admit consumes on attempt: it adds r.Amount to the counter of r in one atomic write that refuses at the line's ceiling, with r.ID
+// as the idempotency key. There is no reservation and no refund (docs/decisions/0002).
+//
+// A refusal is a Decision, and the error is nil. The error is for a call that cannot be decided: a request that is malformed, names a
+// product or meter the Plans do not hold or a scope other than the line's, or a cancelled context. None of them is a store failure,
+// and no fail mode applies.
+//
+// When the store does not answer, the line's fail mode decides: closed gives OutcomeUnavailable, open gives OutcomeAdmitted with
+// Flagged set.
+func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
+	if err := ctx.Err(); err != nil {
+		return Decision{}, err
+	}
+	plan, ok := q.plans[r.Product]
+	if !ok {
+		return Decision{}, fmt.Errorf("%w: no plan for product %q", ErrInvalid, r.Product)
+	}
+	line, ok := plan.Line(r.Meter)
+	if !ok {
+		return Decision{}, fmt.Errorf("%w: product %q has no line for meter %q", ErrInvalid, r.Product, r.Meter)
+	}
+	switch {
+	case r.Scope != line.Scope:
+		return Decision{}, fmt.Errorf("%w: meter %q counts by %s, the request says %s", ErrInvalid, r.Meter, line.Scope, r.Scope)
+	case !validPart(r.ScopeID):
+		return Decision{}, fmt.Errorf("%w: scope id is empty, too long or has a space, a slash or a non-ASCII byte", ErrInvalid)
+	case !validPart(r.ID):
+		return Decision{}, fmt.Errorf("%w: id is empty, too long or has a space, a slash or a non-ASCII byte", ErrInvalid)
+	case r.Amount < 1 || r.Amount > MaxCeiling:
+		return Decision{}, fmt.Errorf("%w: amount %d must be between 1 and %d", ErrInvalid, r.Amount, int64(MaxCeiling))
+	}
+
+	now := q.now()
+	period := line.Period.Key(now)
+	key := Key(r.Product, r.ScopeID, r.Meter, period)
+	if len(key) > maxKeyBytes {
+		return Decision{}, fmt.Errorf("%w: counter key is %d bytes, the most is %d", ErrInvalid, len(key), maxKeyBytes)
+	}
+	end := line.Period.End(now)
+	d := Decision{Key: key, Period: period, ResetsAt: end, Ceiling: line.Ceiling}
+
+	res, err := q.counter.Add(ctx, key, r.Amount, line.Ceiling, end.Add(q.margin), r.ID)
+	switch {
+	case err == nil:
+		d.Outcome = OutcomeAdmitted
+		d.Replayed = res.Replayed
+		d.Total = res.Total
+		d.Remaining = max(line.Ceiling-res.Total, 0)
+	case errors.Is(err, ErrCeiling):
+		d.Outcome = OutcomeExhausted
+	case errors.Is(err, ErrInvalid):
+		return Decision{}, err // a bug of ours or of the adapter, not an outage
+	case ctx.Err() != nil:
+		return Decision{}, ctx.Err() // the caller has gone; no fail mode speaks for it
+	case line.Fail == FailOpen:
+		d.Outcome, d.Flagged = OutcomeAdmitted, true
+	default:
+		d.Outcome = OutcomeUnavailable
+	}
+	return d, nil
+}
