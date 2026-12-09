@@ -1,0 +1,28 @@
+# AGENTS.md
+
+The working rules of this repository, for AI agents. People follow the same rules.
+
+## Every task
+
+- The default branch is `master`. Work on a branch, open a pull request against `master`, and do not push to `master`.
+- One change per branch. Use absolute paths in commands: the working directory may reset between calls.
+- This repository is public. Write no hostname, account id, email, card serial, person's name, ticket key or private repository name. Use example names.
+- Never print a secret or a token, not in output, logs, commits or pull request text.
+- The maintainer decides. Present options with pros, cons and a recommendation, and do not pick.
+- If a safety check or a permission prompt blocks you, stop and report. Do not work around it.
+- Do not merge your own pull request. Wait for the `check` job, fix what it reports, and answer review comments: fix what is right, and reply with the reason to what you decline.
+- Run `just check` inside the devbox shell before you push: `devbox run -- just check`.
+
+## Records are append-only
+
+- A decision record that is accepted is not rewritten. Write a new record that supersedes it, and move the old one to `docs/decisions/archive/` with a pointer to its successor. A typo or a broken link may be fixed in place. When a new record supersedes only part of an old one, the old record stays in place and its Status line says `Partly superseded by [NNNN](NNNN-slug.md)`.
+- A new record has the next free number and the shape of the others: Status and date, Context, Decision, Consequences, Roads not taken.
+- State each fact once and link to it. Mark what is built and what is planned. Write `Open:` where a question is open, and never invent an answer.
+
+## Do not
+
+- Put a price, a plan name for a customer, a balance or an invoice here. quota counts units against a ceiling and nothing more.
+- Restate atoom's or audit's contracts. Link to the port, block or record.
+- Add a default for the fail mode. A line that does not declare it is invalid.
+- Meter a refusal, or make `Admit` reserve, refund or retry. [Record 0002](docs/decisions/0002-admission-consumes-on-attempt.md) decides it.
+- Hold a limit in a product's code. The Plan is the source of every ceiling.

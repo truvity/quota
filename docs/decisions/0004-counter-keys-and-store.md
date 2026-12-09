@@ -1,0 +1,50 @@
+# 0004. Counter keys and the store
+
+Status: accepted, 2026-12-10
+
+## Context
+
+[0002](0002-admission-consumes-on-attempt.md) needs a counter that many callers add to at once, with a ceiling and an idempotency key, in one write. atoom's store port has `Add(key, delta, ceiling, expires_at)` for it ([store port, Counters](https://github.com/truvity/atoom/blob/master/store/docs/store-port.md#counters)): one conditional write, refused at the ceiling with `resource_exhausted`, a counter that only grows, an expiry set when the counter is made, and drivers for DynamoDB, PostgreSQL, rqlite and memory. It has no idempotency key yet.
+
+## Decision
+
+### The key
+
+`product/scope-id/meter/period`, for example `url-shortener/cust-1/links.created/2026-12`.
+
+- **`scope-id`** is the customer id or the organization id, as audit's usage events carry them ([audit 0021](https://github.com/truvity/audit/blob/master/docs/decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md)): opaque, never personal data. The meter's line fixes whether it is one or the other, so the key needs no marker of which.
+- **`period`** is `2026-12` for a month and `2026-12-10` for a day, in UTC ([0003](0003-the-plan-document.md)).
+- **Every part** is printable ASCII with no space and no slash, and at most 128 bytes; the whole key is at most 512 bytes, the longest key of the store port. `Admit` refuses a request that breaks it.
+- A key never holds a name, an address or any other personal data.
+
+### The store
+
+- **One DynamoDB table per project,** through atoom's `store/dynamodb`. A project is the unit that emits, runs and owns its data (the same unit as audit's writer), so a table that fails or is throttled stops that project's limits and no other. No table is shared, and no key-prefix rule in IAM has to keep one product out of another's counters. A deployment may use another driver of the port (PostgreSQL where a product has a database).
+- **Tests use atoom's `store/memory`,** and this repository's own `Memory` counter, which holds the same contract in a few lines and needs no dependency.
+- **Time to live: the end of the period plus a margin.** The margin is 7 days by default (`WithMargin`): long enough for a late retry and for a person to read the counter after the period, short enough that old counters leave. `expires_at` is read when the counter is made, which is the first admission of the period.
+- **A refusal writes nothing.** Only an admitted attempt changes an item.
+
+### The idempotency key
+
+- **The key of an add is the operation id,** the message id of the product's usage message where there is one. An add whose id the counter has accepted adds nothing, answers the counter as it is, and says it was a replay, even at the ceiling.
+- **atoom supplies it.** An idempotency key on `Add` is in review in atoom. quota is coded against a small interface of its own, `Counter.Add(ctx, key, delta, ceiling, expiresAt, idemKey)`, and the adapter to the store port is written when atoom releases. Until then `Memory` is the counter.
+- **The ids live as long as the counter.** A replay inside the period and its margin is recognised; a replay after it is a new operation.
+- **Open: the cost of the key.** A transaction that wrote a counter and an id record separately measured 91 to 149 a second on DynamoDB, against about 1,000 for a bare add ([0002](0002-admission-consumes-on-attempt.md)). atoom's design of the key decides whether it stays one conditional write on one item. quota's rule meanwhile: **gate only expensive, low-rate actions** (a link created, a document read by a vendor), never a cheap, high-rate one.
+- **Open: one hot item.** A product whose records carry one customer id puts every attempt on one item. A meter of that kind is not to be gated. atoom's issue on the DynamoDB hot partition is the place to measure it.
+
+### Reading a counter
+
+The interface has no read. `Decision.Total` and `Remaining` come with the add. A reader for a console or a reconciler is planned with the reconciler (step 3).
+
+## Consequences
+
+- A failed store call is the fail mode's business ([0002](0002-admission-consumes-on-attempt.md)); the table's throttling is a failed store call.
+- The counters are cheap to inspect and to drop: they are derived from attempts, and the usage log is the evidence.
+- Two products in one account have two tables.
+
+## Roads not taken
+
+- **A shared table or service for all products.** Blast radius of every product and tenant, noisy neighbours, a leading-keys IAM rule to keep prefixes apart, and a service that is a single point of failure.
+- **Redis.** A second store with no durability story that the products already run; atoom's port has the primitive.
+- **Sharded counters for throughput.** The ceiling is exact only on one item. A chunked pre-allocation (a caller takes a block of units) is possible later and belongs in atoom.
+- **A key per day under a month's ceiling.** A month is one key, and a day's ceiling is its own meter.

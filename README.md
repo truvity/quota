@@ -1,0 +1,64 @@
+# quota
+
+A check before an action, with a ceiling: **admit it or refuse it, once, atomically.** A product asks `Admit` before it does paid or limited work. One atomic add on a counter either admits the action and counts it, or refuses it at the ceiling. The same operation id asked twice counts once.
+
+```go
+q, _ := quota.New(counter, []*quota.Plan{plan})
+
+d, err := q.Admit(ctx, quota.AdmitRequest{
+    Product: "url-shortener", Scope: quota.ScopeCustomer, ScopeID: customerID,
+    Meter: "links.created", Amount: 1, ID: operationID,
+})
+if err != nil { /* a malformed request: a bug, not a refusal */ }
+if !d.Allowed() { /* answer d.HTTPStatus(): 402 at the ceiling, 503 when the counter store is down */ }
+```
+
+The rules, each decided in a [record](docs/decisions/README.md):
+
+- **Admit consumes on attempt.** One atomic add with a ceiling and the operation id as the idempotency key. No reservation, no commit, no refund ([0002](docs/decisions/0002-admission-consumes-on-attempt.md)).
+- **A refusal is never metered, and maps to HTTP 402.** The counter does not move for a refused attempt.
+- **A Plan declares the limits.** A signed document per product: lines of meter, period (calendar month or day, UTC), ceiling, scope (customer or organization) and fail mode. No price ([0003](docs/decisions/0003-the-plan-document.md)).
+- **The fail mode is declared per meter, with no default.** When the counter store does not answer, `open` allows the action with a flagged result, and `closed` refuses it as *unavailable*, never as *exhausted*.
+- **The counters are DynamoDB items, one table per project**, through atoom's store port; the memory driver serves tests ([0004](docs/decisions/0004-counter-keys-and-store.md)).
+- **A JVM product uses a Rust sidecar over a local socket.** Described, not built ([0005](docs/decisions/0005-polyglot-sidecar.md)).
+
+## What quota is not
+
+- **Not billing.** It holds no price, plan name, balance or invoice, and it is not the truth of an invoice. [audit](https://github.com/truvity/audit) records what was used; a product builds its bills from that record.
+- **Not a rate limiter.** A counter counts units in a calendar period. A request rate per second is another problem.
+- **Not a service.** It is a library in each product's process, on a store that product's project owns. There is no central quota server.
+
+## Status
+
+Step 1 of [the plan](docs/plan.md) is built here and not released: the Go package `github.com/truvity/quota` with `Admit`, the Plan loader, the period arithmetic, the counter interface and an in-memory counter, with tests that prove exactly-ceiling admission and idempotent repeats under concurrency. The adapter to atoom's store port waits for atoom's idempotency key on `Add`. Plan signature verification is a TODO with atoom's `signed` package. Nothing else is built.
+
+## Read next
+
+- [The plan](docs/plan.md): the steps in order.
+- [Decision records](docs/decisions/README.md): 0001 to 0005.
+- [AGENTS.md](AGENTS.md): the working rules of this repository.
+- [CHANGELOG.md](CHANGELOG.md).
+
+## Develop
+
+Run the recipes inside the devbox shell (`devbox shell`, or `devbox run -- just <recipe>`).
+
+```sh
+just build   # go build and go vet
+just test    # go test -race
+just lint    # gofmt and golangci-lint
+just check   # all of them, and govulncheck
+```
+
+## Neighbours
+
+| Repository | Relation |
+|---|---|
+| [atoom](https://github.com/truvity/atoom) | Quota is built on atoom's store port: the counter is the port's `Add`. The Plan is an atoom signed document. |
+| [audit](https://github.com/truvity/audit) | A sibling. audit records what was used and never blocks; quota decides before the action and records nothing. The operation id is the same in both. |
+| [sluis](https://github.com/truvity/sluis) | The identity product. It may use quota for the limits of its own operations. |
+| [url-shortener](https://github.com/truvity/url-shortener) | The first product to use it ([the plan](docs/plan.md), step 2). |
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

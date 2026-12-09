@@ -1,0 +1,25 @@
+# Decision records
+
+These records are the design of quota. Each one stands alone: Status and date, Context, Decision, Consequences, Roads not taken. They are written in reading order, one subject each.
+
+## The rule: append-only
+
+An accepted record is not rewritten. To change a decision, write a new record with the next number that supersedes the old one, and move the old record to `archive/` with a pointer to its successor. A typo or a broken link may be fixed in place. A record that a later one supersedes only in part stays where it is, and its Status line changes (see below). The same rule is in [AGENTS.md](../../AGENTS.md).
+
+## Status values
+
+The Status line of a record is one of:
+
+- `accepted, <date>`
+- `accepted, <date>. Partly superseded by [NNNN](NNNN-slug.md): <what changed>`
+- `superseded by [NNNN](NNNN-slug.md)`: the whole record is replaced. It moves to `archive/`.
+
+## The records
+
+| No. | Record | Decides |
+|---|---|---|
+| [0001](0001-purpose-scope-and-neighbours.md) | Purpose, scope and neighbours | What quota is and is not, and how it relates to audit, atoom, sluis and the products |
+| [0002](0002-admission-consumes-on-attempt.md) | Admission consumes on attempt | One atomic add with a ceiling and an idempotency key; no reservation, no refund; the fail mode; 402 |
+| [0003](0003-the-plan-document.md) | The Plan document | The signed kind: lines of meter, period, ceiling, scope and fail mode; no prices |
+| [0004](0004-counter-keys-and-store.md) | Counter keys and the store | The key, DynamoDB per project, the time to live, the idempotency key |
+| [0005](0005-polyglot-sidecar.md) | The polyglot sidecar | How a JVM product uses quota: a Rust sidecar over a local socket. Design only. |
