@@ -1,0 +1,80 @@
+package quota
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"sync"
+	"time"
+)
+
+// Memory is a Counter in process memory. It holds the whole contract of Counter, so a test of Admit means what a test over the store
+// means, and it loses everything when the process ends: it is for tests and for a process that wants no backend, never for a limit
+// that must survive a restart.
+type Memory struct {
+	mu    sync.Mutex
+	now   func() time.Time
+	items map[string]*memoryItem
+}
+
+type memoryItem struct {
+	total     int64
+	expiresAt time.Time // the zero time: no expiry
+	seen      map[string]struct{}
+}
+
+// NewMemory returns an empty Memory that reads the time of expiry from the system clock.
+func NewMemory() *Memory { return &Memory{now: time.Now, items: map[string]*memoryItem{}} }
+
+// WithClock sets the clock that decides whether a counter has expired, and returns m. Call it before use.
+func (m *Memory) WithClock(now func() time.Time) *Memory { m.now = now; return m }
+
+// Add implements Counter.
+func (m *Memory) Add(ctx context.Context, key string, delta, ceiling int64, expiresAt time.Time, idemKey string) (AddResult, error) {
+	if err := ctx.Err(); err != nil {
+		return AddResult{}, err
+	}
+	switch {
+	case key == "":
+		return AddResult{}, fmt.Errorf("%w: key is empty", ErrInvalid)
+	case delta < 1:
+		return AddResult{}, fmt.Errorf("%w: delta %d is below 1", ErrInvalid, delta)
+	case ceiling < 0:
+		return AddResult{}, fmt.Errorf("%w: ceiling %d is below 0", ErrInvalid, ceiling)
+	case idemKey == "":
+		return AddResult{}, fmt.Errorf("%w: idempotency key is empty", ErrInvalid)
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	it, ok := m.items[key]
+	if ok && !it.expiresAt.IsZero() && !m.now().Before(it.expiresAt) {
+		delete(m.items, key) // an expired counter is absent
+		ok = false
+	}
+	if !ok {
+		it = &memoryItem{expiresAt: expiresAt, seen: map[string]struct{}{}}
+	}
+	if _, replay := it.seen[idemKey]; replay {
+		return AddResult{Total: it.total, Replayed: true}, nil
+	}
+	if it.total > math.MaxInt64-delta || it.total+delta > ceiling {
+		return AddResult{}, ErrCeiling
+	}
+	it.total += delta
+	it.seen[idemKey] = struct{}{}
+	m.items[key] = it
+	return AddResult{Total: it.total}, nil
+}
+
+// Get returns the counter at key, and whether a live counter exists there. It is for tests and inspection, and is no part of Counter.
+func (m *Memory) Get(key string) (int64, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.items[key]
+	if !ok || (!it.expiresAt.IsZero() && !m.now().Before(it.expiresAt)) {
+		return 0, false
+	}
+	return it.total, true
+}

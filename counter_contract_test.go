@@ -1,0 +1,130 @@
+package quota
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// runCounterContract holds a Counter to the contract of the interface. It is written over Counter alone, so the adapter to atoom's
+// store port runs it too, when there is one.
+func runCounterContract(t *testing.T, newCounter func(t *testing.T) Counter) {
+	ctx := context.Background()
+	exp := time.Now().Add(24 * time.Hour)
+
+	t.Run("starts from zero and adds", func(t *testing.T) {
+		c := newCounter(t)
+		for i, want := range []int64{1, 3, 8} {
+			delta := []int64{1, 2, 5}[i]
+			got, err := c.Add(ctx, "k", delta, 10, exp, string(rune('a'+i)))
+			if err != nil || got.Total != want || got.Replayed {
+				t.Fatalf("add %d: %+v, %v; want total %d", i, got, err, want)
+			}
+		}
+	})
+	t.Run("refuses at the ceiling and writes nothing", func(t *testing.T) {
+		c := newCounter(t)
+		if _, err := c.Add(ctx, "k", 9, 10, exp, "a"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Add(ctx, "k", 2, 10, exp, "b"); !errors.Is(err, ErrCeiling) {
+			t.Fatalf("over the ceiling: %v", err)
+		}
+		got, err := c.Add(ctx, "k", 1, 10, exp, "c")
+		if err != nil || got.Total != 10 {
+			t.Fatalf("after a refusal the counter is not 9: %+v, %v", got, err)
+		}
+	})
+	t.Run("a ceiling of zero refuses everything", func(t *testing.T) {
+		c := newCounter(t)
+		if _, err := c.Add(ctx, "k", 1, 0, exp, "a"); !errors.Is(err, ErrCeiling) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("a repeat of an id adds nothing, even at the ceiling", func(t *testing.T) {
+		c := newCounter(t)
+		if _, err := c.Add(ctx, "k", 5, 5, exp, "op-1"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := c.Add(ctx, "k", 5, 5, exp, "op-1")
+		if err != nil || !got.Replayed || got.Total != 5 {
+			t.Fatalf("repeat: %+v, %v", got, err)
+		}
+		if _, err := c.Add(ctx, "k", 1, 5, exp, "op-2"); !errors.Is(err, ErrCeiling) {
+			t.Fatalf("a new id at the ceiling: %v", err)
+		}
+	})
+	t.Run("an id counts once for one key, and again for another", func(t *testing.T) {
+		c := newCounter(t)
+		if _, err := c.Add(ctx, "k1", 1, 5, exp, "op"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := c.Add(ctx, "k2", 1, 5, exp, "op")
+		if err != nil || got.Replayed || got.Total != 1 {
+			t.Fatalf("same id, other key: %+v, %v", got, err)
+		}
+	})
+	t.Run("a refused id is not remembered", func(t *testing.T) {
+		c := newCounter(t)
+		if _, err := c.Add(ctx, "k", 5, 5, exp, "a"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.Add(ctx, "k", 1, 5, exp, "b"); !errors.Is(err, ErrCeiling) {
+			t.Fatal(err)
+		}
+		// The ceiling is the caller's per call, and may be raised; "b" was refused, so it is still new.
+		got, err := c.Add(ctx, "k", 1, 6, exp, "b")
+		if err != nil || got.Replayed || got.Total != 6 {
+			t.Fatalf("retry after a raise: %+v, %v", got, err)
+		}
+	})
+	t.Run("refuses a call that breaks the contract", func(t *testing.T) {
+		c := newCounter(t)
+		for name, f := range map[string]func() error{
+			"delta 0":     func() error { _, err := c.Add(ctx, "k", 0, 5, exp, "a"); return err },
+			"delta -1":    func() error { _, err := c.Add(ctx, "k", -1, 5, exp, "a"); return err },
+			"ceiling -1":  func() error { _, err := c.Add(ctx, "k", 1, -1, exp, "a"); return err },
+			"no idem key": func() error { _, err := c.Add(ctx, "k", 1, 5, exp, ""); return err },
+			"empty key":   func() error { _, err := c.Add(ctx, "", 1, 5, exp, "a"); return err },
+			"cancelled ctx": func() error {
+				cc, cancel := context.WithCancel(ctx)
+				cancel()
+				_, err := c.Add(cc, "k", 1, 5, exp, "a")
+				return err
+			},
+		} {
+			if err := f(); err == nil || errors.Is(err, ErrCeiling) {
+				t.Errorf("%s: got %v", name, err)
+			}
+		}
+	})
+	t.Run("a concurrent burst never passes the ceiling and loses no unit", func(t *testing.T) {
+		c := newCounter(t)
+		const callers, ceiling = 64, 40
+		var admitted, refused atomic.Int64
+		var wg sync.WaitGroup
+		for i := range callers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, err := c.Add(ctx, "k", 1, ceiling, exp, fmt.Sprintf("op-%d", i))
+				switch {
+				case err == nil:
+					admitted.Add(1)
+				case errors.Is(err, ErrCeiling):
+					refused.Add(1)
+				default:
+					t.Errorf("unexpected: %v", err)
+				}
+			}()
+		}
+		wg.Wait()
+		if admitted.Load() != ceiling || refused.Load() != callers-ceiling {
+			t.Fatalf("admitted %d, refused %d; want %d and %d", admitted.Load(), refused.Load(), ceiling, callers-ceiling)
+		}
+	})
+}
