@@ -2,7 +2,10 @@ package quota
 
 import (
 	"context"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
+	"hash/fnv"
 	"net/http"
 	"strings"
 	"testing"
@@ -29,9 +32,28 @@ func newTestQuota(t testing.TB, c Counter, opts ...Option) *Quota {
 	return q
 }
 
-func create(id string) AdmitRequest {
-	return AdmitRequest{Product: "url-shortener", Scope: ScopeCustomer, ScopeID: "cust-1", Meter: "links.created", Amount: 1, ID: id}
+// opIDAt is the canonical UUIDv7 of the operation called name, made at the time at: the same name and time always give the same id,
+// so that a test can retry an operation by name.
+func opIDAt(at time.Time, name string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(name))
+	var u [16]byte
+	binary.BigEndian.PutUint64(u[:8], uint64(at.UnixMilli())<<16) // the 48 bits of time in the first six bytes
+	binary.BigEndian.PutUint64(u[8:], h.Sum64())
+	u[6] = 0x70 | u[6]&0x0f // the version
+	u[8] = 0x80 | u[8]&0x3f // the variant
+	s := hex.EncodeToString(u[:])
+	return s[0:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:]
 }
+
+// opID is the id of the operation called name, made at testNow.
+func opID(name string) string { return opIDAt(testNow, name) }
+
+func createAt(at time.Time, name string) AdmitRequest {
+	return AdmitRequest{Product: "url-shortener", Scope: ScopeCustomer, ScopeID: "cust-1", Meter: "links.created", Amount: 1, ID: opIDAt(at, name)}
+}
+
+func create(name string) AdmitRequest { return createAt(testNow, name) }
 
 // errCounter is a Counter whose store does not answer, or answers as the test says.
 type errCounter struct{ err error }
@@ -170,26 +192,143 @@ func TestAdmitRepeatAtTheCeilingIsStillAdmitted(t *testing.T) {
 
 func TestAdmitPeriodRollsOver(t *testing.T) {
 	ctx := context.Background()
-	now := time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)
-	clock := &fakeClock{t: now}
+	clock := &fakeClock{t: time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)}
 	mem := NewMemory().WithClock(clock.Now)
 	q, err := New(mem, []*Plan{testPlan(t)}, WithClock(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := create("a")
+	r := createAt(clock.Now(), "a")
 	r.Amount = 100
 	d, err := q.Admit(ctx, r)
 	if err != nil || !d.Allowed() || d.Period != "2026-12" || !d.ResetsAt.Equal(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("december: %+v, %v", d, err)
 	}
-	if d, _ := q.Admit(ctx, create("b")); d.Outcome != OutcomeExhausted {
+	if d, _ := q.Admit(ctx, createAt(clock.Now(), "b")); d.Outcome != OutcomeExhausted {
 		t.Fatalf("december, full: %+v", d)
 	}
 	clock.Advance(time.Second)
-	d, err = q.Admit(ctx, create("b"))
+	d, err = q.Admit(ctx, createAt(clock.Now(), "c")) // a new operation, made after the turn
 	if err != nil || !d.Allowed() || d.Period != "2027-01" || d.Total != 1 || d.Key != "url-shortener/cust-1/links.created/2027-01" {
 		t.Fatalf("january: %+v, %v", d, err)
+	}
+}
+
+// The period is the one of the id's time. A retry that arrives just after midnight carries the id of its first attempt, made just
+// before it: it lands in the first attempt's counter and counts once.
+func TestAdmitRetryAcrossMidnightCountsOnce(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakeClock{t: time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)}
+	mem := NewMemory().WithClock(clock.Now)
+	q, err := New(mem, []*Plan{testPlan(t)}, WithClock(clock.Now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := createAt(clock.Now(), "op-1") // the monthly meter, id made 1 s before the end of December
+
+	first, err := q.Admit(ctx, r)
+	if err != nil || !first.Allowed() || first.Replayed || first.Period != "2026-12" || first.Total != 1 {
+		t.Fatalf("first attempt: %+v, %v", first, err)
+	}
+	clock.Advance(2 * time.Second) // the retry arrives in January, on the same id
+	retry, err := q.Admit(ctx, r)
+	if err != nil || !retry.Allowed() || !retry.Replayed || retry.Period != "2026-12" || retry.Key != first.Key || retry.Total != 1 {
+		t.Fatalf("retry after midnight: %+v, %v", retry, err)
+	}
+	if n, _ := mem.Get("url-shortener/cust-1/links.created/2027-01"); n != 0 {
+		t.Fatalf("January counter = %d after a retry of a December operation", n)
+	}
+	if n, _ := mem.Get(first.Key); n != 1 {
+		t.Fatalf("December counter = %d, want 1", n)
+	}
+	// An operation first made after midnight is January's.
+	if d, err := q.Admit(ctx, createAt(clock.Now(), "op-2")); err != nil || d.Period != "2027-01" || d.Total != 1 {
+		t.Fatalf("new operation in January: %+v, %v", d, err)
+	}
+}
+
+func TestAdmitRefusesAnIDThatIsNotACanonicalUUIDv7(t *testing.T) {
+	ctx := context.Background()
+	good := opID("x")
+	tests := []struct{ name, id string }{
+		{"empty", ""},
+		{"an opaque name", "op-1"},
+		{"upper case", strings.ToUpper(good)},
+		{"no hyphens", strings.ReplaceAll(good, "-", "")},
+		{"braced", "{" + good + "}"},
+		{"urn", "urn:uuid:" + good},
+		{"trailing space", good + " "},
+		{"too long", good + "0"},
+		{"version 4", good[:14] + "4" + good[15:]},
+		{"version 1", good[:14] + "1" + good[15:]},
+		{"variant 11", good[:19] + "c" + good[20:]},
+		{"variant 0", good[:19] + "0" + good[20:]},
+		{"not hexadecimal", good[:35] + "g"},
+		{"misplaced hyphen", good[:8] + "0" + good[9:13] + "-" + good[14:]},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			spy := &spyCounter{Counter: NewMemory()}
+			q := newTestQuota(t, spy)
+			r := create("x")
+			r.ID = tc.id
+			d, err := q.Admit(ctx, r)
+			if !errors.Is(err, ErrInvalid) || d != (Decision{}) {
+				t.Fatalf("got %+v, %v; want ErrInvalid and no decision", d, err)
+			}
+			if spy.key != "" {
+				t.Fatalf("the counter was called for a refused id: %q", spy.key)
+			}
+		})
+	}
+	// The good one is admitted, so the table above refuses for the id and not for another reason.
+	if d, err := newTestQuota(t, NewMemory()).Admit(ctx, create("x")); err != nil || !d.Allowed() {
+		t.Fatalf("a canonical id: %+v, %v", d, err)
+	}
+}
+
+func TestAdmitRefusesAnIDOutsideTheSkew(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name    string
+		offset  time.Duration // the id's time relative to the clock
+		wantErr bool
+	}{
+		{"the same instant", 0, false},
+		{"just inside, behind", -IDSkew, false},
+		{"just inside, ahead", IDSkew, false},
+		{"behind the bound", -IDSkew - time.Millisecond, true},
+		{"ahead of the bound", IDSkew + time.Millisecond, true},
+		{"a day behind", -24 * time.Hour, true},
+		{"a month ahead", 30 * 24 * time.Hour, true},
+		{"the epoch", -time.Duration(testNow.UnixNano()), true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			spy := &spyCounter{Counter: NewMemory().WithClock(func() time.Time { return testNow })}
+			q := newTestQuota(t, spy)
+			d, err := q.Admit(ctx, createAt(testNow.Add(tc.offset), "x"))
+			if tc.wantErr {
+				if !errors.Is(err, ErrInvalid) || d != (Decision{}) || spy.key != "" {
+					t.Fatalf("got %+v, %v, store called with %q; want ErrInvalid, no decision, no store call", d, err, spy.key)
+				}
+				return
+			}
+			if err != nil || !d.Allowed() {
+				t.Fatalf("got %+v, %v", d, err)
+			}
+		})
+	}
+}
+
+func TestAdmitIDSkewOption(t *testing.T) {
+	ctx := context.Background()
+	q := newTestQuota(t, NewMemory(), WithIDSkew(time.Hour))
+	if d, err := q.Admit(ctx, createAt(testNow.Add(-30*time.Minute), "x")); err != nil || !d.Allowed() {
+		t.Fatalf("30 minutes behind, with a skew of an hour: %+v, %v", d, err)
+	}
+	if _, err := q.Admit(ctx, createAt(testNow.Add(-2*time.Hour), "y")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("2 hours behind: %v; want ErrInvalid", err)
 	}
 }
 
@@ -197,11 +336,11 @@ func TestAdmitDayPeriodAndOrganizationScope(t *testing.T) {
 	ctx := context.Background()
 	spy := &spyCounter{Counter: NewMemory().WithClock(func() time.Time { return testNow })}
 	q := newTestQuota(t, spy)
-	d, err := q.Admit(ctx, AdmitRequest{Product: "url-shortener", Scope: ScopeOrganization, ScopeID: "org-9", Meter: "api.calls", Amount: 4, ID: "m-1"})
+	d, err := q.Admit(ctx, AdmitRequest{Product: "url-shortener", Scope: ScopeOrganization, ScopeID: "org-9", Meter: "api.calls", Amount: 4, ID: opID("m-1")})
 	if err != nil || !d.Allowed() {
 		t.Fatalf("%+v, %v", d, err)
 	}
-	if spy.key != "url-shortener/org-9/api.calls/2026-12-10" || d.Key != spy.key || spy.ceiling != 5000 || spy.delta != 4 || spy.idemKey != "m-1" {
+	if spy.key != "url-shortener/org-9/api.calls/2026-12-10" || d.Key != spy.key || spy.ceiling != 5000 || spy.delta != 4 || spy.idemKey != opID("m-1") {
 		t.Fatalf("store call: %+v", spy)
 	}
 }
@@ -241,7 +380,7 @@ func TestAdmitFailModes(t *testing.T) {
 		wantStatus  int
 	}{
 		{"closed line, store down", create("a"), storeDown, OutcomeUnavailable, false, 503},
-		{"open line, store down", AdmitRequest{Product: "url-shortener", Scope: ScopeOrganization, ScopeID: "org-9", Meter: "api.calls", Amount: 1, ID: "a"}, storeDown, OutcomeAdmitted, true, 200},
+		{"open line, store down", AdmitRequest{Product: "url-shortener", Scope: ScopeOrganization, ScopeID: "org-9", Meter: "api.calls", Amount: 1, ID: opID("a")}, storeDown, OutcomeAdmitted, true, 200},
 		{"closed line, store throttled", create("a"), context.DeadlineExceeded, OutcomeUnavailable, false, 503},
 		{"closed line, the store's refusal is not the ceiling", create("a"), errors.New("resource_exhausted: throughput"), OutcomeUnavailable, false, 503},
 	}
@@ -308,6 +447,7 @@ func TestAdmitRefusesWhatItCannotDecide(t *testing.T) {
 		{"scope id not ASCII", func(r AdmitRequest) AdmitRequest { r.ScopeID = "café"; return r }},
 		{"scope id too long", func(r AdmitRequest) AdmitRequest { r.ScopeID = strings.Repeat("a", 129); return r }},
 		{"no id", func(r AdmitRequest) AdmitRequest { r.ID = ""; return r }},
+		{"an id that is not a UUIDv7", func(r AdmitRequest) AdmitRequest { r.ID = "op-1"; return r }},
 		{"zero amount", func(r AdmitRequest) AdmitRequest { r.Amount = 0; return r }},
 		{"negative amount", func(r AdmitRequest) AdmitRequest { r.Amount = -1; return r }},
 		{"amount over the bound", func(r AdmitRequest) AdmitRequest { r.Amount = MaxCeiling + 1; return r }},
@@ -349,6 +489,8 @@ func TestNew(t *testing.T) {
 		{"invalid plan", NewMemory(), []*Plan{{Product: "x"}}, nil, true},
 		{"two plans for a product", NewMemory(), []*Plan{p, &other}, nil, true},
 		{"negative margin", NewMemory(), []*Plan{p}, []Option{WithMargin(-1)}, true},
+		{"zero id skew", NewMemory(), []*Plan{p}, []Option{WithIDSkew(0)}, true},
+		{"negative id skew", NewMemory(), []*Plan{p}, []Option{WithIDSkew(-time.Second)}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

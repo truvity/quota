@@ -15,7 +15,7 @@ const DefaultMargin = 7 * 24 * time.Hour
 
 const (
 	maxKeyBytes = 512 // the longest key of atoom's store port
-	maxIDBytes  = 128
+	maxIDBytes  = 128 // of a scope id
 )
 
 // validPart is true for an identifier that may be a part of a store key: opaque, printable ASCII, no space and no slash.
@@ -44,8 +44,10 @@ type AdmitRequest struct {
 	Meter string
 	// Amount is the units of this attempt, at least 1.
 	Amount int64
-	// ID names the operation, and is the idempotency key: the message id or the operation id of the request. A retry of the same
-	// operation carries the same ID and is counted once. It is also the id the operation's usage message carries (docs/decisions/0002).
+	// ID names the operation, and is the idempotency key: the id of the operation's usage message, a canonical lower-case UUIDv7 that
+	// the caller makes once, when the operation first arrives, and keeps for every retry. A retry of the same operation carries the
+	// same ID and is counted once, in the period of the time the ID holds, wherever the clock is then. Admit refuses an ID that is not
+	// a canonical lower-case UUIDv7, and one whose time is more than IDSkew from the clock (docs/decisions/0002).
 	ID string
 }
 
@@ -66,8 +68,8 @@ const (
 type Decision struct {
 	Outcome Outcome
 	// Flagged is true when the action was admitted without the store's answer, because the line fails open and the store was
-	// unavailable. The caller records the flag (a log line, a metric, a field of the usage message); the amount is counted later by
-	// whoever reconciles the counters with the usage records, and not by Admit.
+	// unavailable. The caller records the flag (a log line, a metric, a field of the usage message). The amount is not added to the
+	// counter, now or later: counters are approximate and for admission only, and what was used is in audit's usage log.
 	Flagged bool
 	// Replayed is true when an earlier attempt with the same ID had been admitted, so that this one counted nothing.
 	Replayed bool
@@ -105,13 +107,19 @@ type Quota struct {
 	plans   map[string]*Plan
 	now     func() time.Time
 	margin  time.Duration
+	skew    time.Duration
 }
 
 // Option changes a Quota at New.
 type Option func(*Quota)
 
-// WithClock sets the clock that picks the period of an attempt. The default is time.Now.
+// WithClock sets the clock that Admit holds the time of an operation id against (IDSkew). The default is time.Now. The clock does not
+// pick the period: the time inside the id does.
 func WithClock(now func() time.Time) Option { return func(q *Quota) { q.now = now } }
+
+// WithIDSkew sets how far the time of an operation id may be from the clock (IDSkew), and so how long after its first attempt a retry
+// is still accepted. It must be above zero.
+func WithIDSkew(d time.Duration) Option { return func(q *Quota) { q.skew = d } }
 
 // WithMargin sets how long past its period a counter lives (DefaultMargin).
 func WithMargin(d time.Duration) Option { return func(q *Quota) { q.margin = d } }
@@ -121,7 +129,7 @@ func New(counter Counter, plans []*Plan, opts ...Option) (*Quota, error) {
 	if counter == nil {
 		return nil, fmt.Errorf("%w: no counter", ErrInvalid)
 	}
-	q := &Quota{counter: counter, plans: map[string]*Plan{}, now: time.Now, margin: DefaultMargin}
+	q := &Quota{counter: counter, plans: map[string]*Plan{}, now: time.Now, margin: DefaultMargin, skew: IDSkew}
 	for _, p := range plans {
 		if p == nil {
 			return nil, fmt.Errorf("%w: nil plan", ErrInvalid)
@@ -140,6 +148,9 @@ func New(counter Counter, plans []*Plan, opts ...Option) (*Quota, error) {
 	if q.margin < 0 {
 		return nil, fmt.Errorf("%w: negative margin", ErrInvalid)
 	}
+	if q.skew <= 0 {
+		return nil, fmt.Errorf("%w: the id skew must be above zero", ErrInvalid)
+	}
 	return q, nil
 }
 
@@ -151,9 +162,13 @@ func Key(product, scopeID, meter, period string) string {
 // Admit consumes on attempt: it adds r.Amount to the counter of r in one atomic write that refuses at the line's ceiling, with r.ID
 // as the idempotency key. There is no reservation and no refund (docs/decisions/0002).
 //
+// The period of the counter is the one the time inside r.ID falls in, and not the one of the clock, so that a retry just after the
+// end of a period counts once, in the period of its first attempt.
+//
 // A refusal is a Decision, and the error is nil. The error is for a call that cannot be decided: a request that is malformed, names a
-// product or meter the Plans do not hold or a scope other than the line's, or a cancelled context. None of them is a store failure,
-// and no fail mode applies.
+// product or meter the Plans do not hold or a scope other than the line's, carries an ID that is not a canonical lower-case UUIDv7
+// or whose time is more than the skew from the clock, or a cancelled context. None of them is a store failure, and no fail mode
+// applies.
 //
 // When the store does not answer, the line's fail mode decides: closed gives OutcomeUnavailable, open gives OutcomeAdmitted with
 // Flagged set.
@@ -174,19 +189,24 @@ func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
 		return Decision{}, fmt.Errorf("%w: meter %q counts by %s, the request says %s", ErrInvalid, r.Meter, line.Scope, r.Scope)
 	case !validPart(r.ScopeID):
 		return Decision{}, fmt.Errorf("%w: scope id is empty, too long or has a space, a slash or a non-ASCII byte", ErrInvalid)
-	case !validPart(r.ID):
-		return Decision{}, fmt.Errorf("%w: id is empty, too long or has a space, a slash or a non-ASCII byte", ErrInvalid)
 	case r.Amount < 1 || r.Amount > MaxCeiling:
 		return Decision{}, fmt.Errorf("%w: amount %d must be between 1 and %d", ErrInvalid, r.Amount, int64(MaxCeiling))
 	}
 
-	now := q.now()
-	period := line.Period.Key(now)
+	at, ok := idTime(r.ID)
+	if !ok {
+		return Decision{}, fmt.Errorf("%w: id is not a canonical lower-case UUIDv7", ErrInvalid)
+	}
+	if now := q.now(); at.Sub(now) > q.skew || now.Sub(at) > q.skew {
+		return Decision{}, fmt.Errorf("%w: the time of the id is %s from the clock, the most is %s", ErrInvalid, now.Sub(at).Abs().Round(time.Second), q.skew)
+	}
+
+	period := line.Period.Key(at)
 	key := Key(r.Product, r.ScopeID, r.Meter, period)
 	if len(key) > maxKeyBytes {
 		return Decision{}, fmt.Errorf("%w: counter key is %d bytes, the most is %d", ErrInvalid, len(key), maxKeyBytes)
 	}
-	end := line.Period.End(now)
+	end := line.Period.End(at)
 	d := Decision{Key: key, Period: period, ResetsAt: end, Ceiling: line.Ceiling}
 
 	res, err := q.counter.Add(ctx, key, r.Amount, line.Ceiling, end.Add(q.margin), r.ID)
