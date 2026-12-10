@@ -13,7 +13,7 @@ quota is a Go library, and so is audit's emitter, with a Rust twin. atoom's bloc
 - **One contract for every language.** The sidecar serves Connect services on the socket: `Admit` of quota and the emit calls of audit. The JVM client is generated from the proto files, not written by hand, over a socket-capable HTTP client.
 - **The sidecar adds no semantics.** `Admit` through the socket gives the decision and the HTTP status of the library. The fail mode is the Plan's. A socket that is down is a store that does not answer: the JVM client maps it to the line's fail mode, which the client reads from the same Plan.
 - **Go and Rust products link the library** and need no sidecar.
-- **Later.** quota's Rust twin and the sidecar come after the Go library has run in a product (step 4 of [the plan](../plan.md)). Until then nothing is decided beyond this record: the proto, the Rust crate and the deployment shape are each a record of their own, written when the step starts.
+- **Later.** quota's Rust twin and the sidecar come after the Go library has run in a product (step 3 of [the plan](../plan.md)). Until then nothing is decided beyond this record: the proto, the Rust crate and the deployment shape are each a record of their own, written when the step starts.
 
 ## Consequences
 

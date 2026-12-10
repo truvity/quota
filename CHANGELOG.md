@@ -18,4 +18,4 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 - The adapter from `Counter` to atoom's store port (it waits for the idempotency key on atoom's `Add`).
 - Plan signature verification with atoom's `signed` package.
-- Everything in steps 2 to 5 of [the plan](docs/plan.md).
+- Everything in steps 2 to 4 of [the plan](docs/plan.md).

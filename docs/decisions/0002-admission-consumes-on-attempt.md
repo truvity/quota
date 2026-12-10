@@ -27,15 +27,21 @@ A fuller design is possible: reserve units before the action, commit them when i
 
 The line declares what happens when the store does not answer, and there is no default ([0003](0003-the-plan-document.md)).
 
-- **`open`:** the action is admitted and the decision is flagged (`Flagged`). Nothing is counted for it. The product records the flag, so that the amount can be added by a reconciler afterwards.
+- **`open`:** the action is admitted and the decision is flagged (`Flagged`). Nothing is counted for it, now or later. The product records the flag and its usage message as for any action, so that the use is in audit's log.
 - **`closed`:** the action is refused as unavailable (`OutcomeUnavailable`, HTTP 503). It is never reported as exhausted, because the counter did not say so.
 - "Does not answer" is any error of the store other than the ceiling refusal: down, throttled, timed out. A malformed call is a fault of the caller and an error of `Admit` (among them an id that is not a UUIDv7 or is outside the skew), and no fail mode covers it. A cancelled context is the caller's and returns its error.
+
+### What a counter is
+
+- **Approximate and for admission only.** A counter says how many units `Admit` let through under this key, and nothing else. A unit wasted by a crash or a failed action is in it. A unit admitted with `fail: open` while the store was down is not.
+- **It resets each period, by key.** The period is in the key ([0004](0004-counter-keys-and-store.md)), so a new period is a new counter that starts at 0, and the old one leaves with its time to live. Nothing resets, lowers or sets a counter.
+- **Invoices come from audit's usage log, never from counters.** What was used is in the usage log ([audit 0007](https://github.com/truvity/audit/blob/master/docs/decisions/0007-meters.md)), and what is owed is the product's own bill. A product that bills must not read a counter for it.
 
 ### What consume on attempt costs, and why it is acceptable
 
 - **A crash between the check and the action wastes a unit.** So does a failed action. The counter errs high, never low, which is the safe direction for a ceiling. The loss is bounded by the actions in flight at the crash.
 - **A retry across a period boundary counts once,** because the period is the id's and the idempotency key is kept per counter: both attempts name the same counter.
-- **Over-count is corrected later, not now.** Step 3 of [the plan](../plan.md) reads the consumption stream of audit's writer and reconciles the counters with what was used. Open: the correction needs a way to lower or set a counter, which atoom's `Add` does not have (a counter only grows). Step 1 does not need it.
+- **Over-count and under-count are not corrected.** A counter is approximate, and nothing adjusts it: see "What a counter is" above.
 
 ## Consequences
 
@@ -45,6 +51,8 @@ The line declares what happens when the store does not answer, and there is no d
 - A product that needs a refund, or a pool of lots with priorities and expiry, does not fit here and keeps its own ledger ([0001](0001-purpose-scope-and-neighbours.md)).
 
 ## Roads not taken
+
+- **A reconciler.** A consumer of audit's usage log that totals the units of each key and period and corrects the counters, for the over-count that consume on attempt leaves and for the units admitted with `fail: open`. Not taken. It needs a way to lower or set a counter, which atoom's `Add` does not have (a counter only grows), a consumer to run and watch, and a stream from audit's writer that is only planned. And it buys little: the error is bounded (the actions in flight at a crash, the outage of a store that fails open), it is on the safe side for a ceiling, it ends with the period, and no invoice reads a counter.
 
 - **Reserve, commit and release with a time to live.** Exact, and the right shape for money. It doubles the writes, needs a reaper and a verb in every product, and quota does not sell anything. It can be added as a second call beside `Admit` if a product without a ledger needs it, and `Admit` stays as it is.
 - **Refund on failure.** A refund needs a signed delta and a floor in atom, and a product that calls it on every error path. It would make a crash window larger than the failure it mends: a refund lost to a crash is a unit that was spent, and a duplicated refund is a unit that was never spent.

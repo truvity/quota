@@ -34,7 +34,7 @@ Status: accepted, 2026-12-10
 
 ### Reading a counter
 
-The interface has no read. `Decision.Total` and `Remaining` come with the add. A reader for a console or a reconciler is planned with the reconciler (step 3).
+The interface has no read. `Decision.Total` and `Remaining` come with the add. None is planned: a counter is approximate and for admission only, and what was used is in audit's usage log ([0002](0002-admission-consumes-on-attempt.md)).
 
 ## Consequences
 

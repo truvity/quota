@@ -29,8 +29,8 @@ A product that sells by use, or that must cap what a customer can do, needs a ch
 | Neighbour | Relation |
 |---|---|
 | atoom | quota is a consumer: the store port, its DynamoDB driver and its memory driver for tests, and the signed-document verifier for the Plan. atoom adds an idempotency key to `Add`, which quota needs ([0004](0004-counter-keys-and-store.md)). |
-| audit | A sibling. audit records usage with an idempotency key, and quota counts attempts with one; they share the operation id. A consumption stream from audit's writer, planned there, is what a reconciler of the counters reads (step 3 of [the plan](../plan.md)). |
-| sluis | The identity product. It limits its own operations and may use quota for them (step 5). It is not on the request path of other products and does not hold their counters. |
+| audit | A sibling. audit records usage with an idempotency key, and quota counts attempts with one; they share the operation id. Invoices come from audit's usage log, never from quota's counters, which are approximate and for admission only ([0002](0002-admission-consumes-on-attempt.md)). |
+| sluis | The identity product. It limits its own operations and may use quota for them (step 4). It is not on the request path of other products and does not hold their counters. |
 | Products | Link quota, publish a Plan, pass an operation id, and map a refusal to their answer. A product with a ledger of its own may keep it and use quota for ceilings only. |
 
 ### Status of the work
