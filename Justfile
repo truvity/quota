@@ -17,13 +17,14 @@ build:
 test:
     go test -race -count=1 ./...
 
-# Format check and lint, with the one configuration of the root.
+# Format check and lint, with the one configuration of the root, and actionlint over the workflows.
 lint:
     #!/usr/bin/env bash
     set -euo pipefail
     unformatted=$(gofmt -l .)
     [ -z "$unformatted" ] || { echo "gofmt: these files are not formatted:" >&2; echo "$unformatted" >&2; exit 1; }
     golangci-lint run --config .golangci.yaml ./...
+    actionlint
 
 # Known advisories in the Go standard library and the module's dependencies. Needs the network (vuln.go.dev).
 check-advisories:
