@@ -27,5 +27,8 @@ lint:
     actionlint
 
 # Known advisories in the Go standard library and the module's dependencies. Needs the network (vuln.go.dev).
-check-advisories:
+vuln:
     govulncheck ./...
+
+# What `check` and check.yaml's supply job run; the same as `vuln`.
+check-advisories: vuln

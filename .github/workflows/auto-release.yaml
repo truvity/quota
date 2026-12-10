@@ -1,0 +1,37 @@
+# Automatic releases. A person declares a version by writing its heading in
+# CHANGELOG.md (`## v0.1.0`, newer than the newest tag, in a `chore(changelog)`
+# pull request); when that merges, the shared workflow cuts exactly that tag on
+# master's tip, with no hand-pushed tag. With `## Unreleased` on top, it cuts
+# the next patch: weekly, or at once for a push whose merged pull request is a
+# `fix:` or carries the `security` label.
+#
+# DOUBLY GUARDED, off by default: the issuer must be configured for the
+# organisation AND vars.AUTO_RELEASE must be "true". The v* tag ruleset must
+# carry the tagging App's bypass or the push is rejected. Cron staggered per
+# repo so the weekly releases do not race each other's pin PRs.
+#
+# NO APP KEY HERE. The job exchanges its own GitHub identity token at the
+# access-roster issuer for an installation token of the catalogue App,
+# narrowed to this repository. `id-token: write` below is what the exchange
+# needs; the shared workflow can only narrow what is granted here.
+name: Auto Release
+
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+  id-token: write # the token exchange, in the shared workflow's job
+
+jobs:
+  tag:
+    if: vars.AUTO_RELEASE == 'true' && vars.ACCESS_ROSTER_ISSUER != ''
+    uses: truvity/ci-workflows/.github/workflows/auto-release.yaml@f0cdced3f974d769e32919ca5e2852315fae4f1b # v7.1.0
+    with:
+      token-source: access-roster
+      access-roster-issuer: ${{ vars.ACCESS_ROSTER_ISSUER }}
+      github-app: truvity-ci-automation
