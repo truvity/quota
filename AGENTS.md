@@ -8,6 +8,7 @@ The working rules of this repository, for AI agents. People follow the same rule
 - One change per branch. Use absolute paths in commands: the working directory may reset between calls.
 - This repository is public. Write no hostname, account id, email, card serial, person's name, ticket key or private repository name. Use example names.
 - Never print a secret or a token, not in output, logs, commits or pull request text.
+- The usage and quota track owns this repository, as it owns audit. Ownership is the track's, not a named team's: no team names are written here.
 - The maintainer decides. Present options with pros, cons and a recommendation, and do not pick.
 - If a safety check or a permission prompt blocks you, stop and report. Do not work around it.
 - Do not merge your own pull request. Wait for the `check` job, fix what it reports, and answer review comments: fix what is right, and reply with the reason to what you decline.

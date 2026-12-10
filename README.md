@@ -60,6 +60,10 @@ just check   # all of them, and govulncheck
 | [sluis](https://github.com/truvity/sluis) | The identity product. It may use quota for the limits of its own operations. |
 | [url-shortener](https://github.com/truvity/url-shortener) | The first product to use it ([the plan](docs/plan.md), step 2). |
 
+## Ownership
+
+The usage and quota track owns this repository, as it owns [audit](https://github.com/truvity/audit). Like audit, it names no team in the repository: the maintainer decides ([AGENTS.md](AGENTS.md)).
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).

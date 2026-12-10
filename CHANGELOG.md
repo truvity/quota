@@ -12,6 +12,8 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 ### Changed
 
+- **Ownership:** the usage and quota track owns the repository, as it owns audit (README, AGENTS.md).
+
 - **`Admit` takes the period from the operation id.** `ID` must be a canonical lower-case UUIDv7, and the counter's period is the one of the id's time, so a retry just after midnight UTC counts once. An id that is not a UUIDv7, or whose time is more than `IDSkew` (2 minutes, `WithIDSkew`) from the clock, is refused as a request error (`ErrInvalid`).
 
 ### Not built yet
