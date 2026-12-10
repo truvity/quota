@@ -1,6 +1,6 @@
 # 0006. A customer's limit is stored beside its counters
 
-Status: accepted, 2026-12-10
+Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed ([0003](0003-the-plan-document.md)); the mentions of a signed Plan are changed to Plan
 
 ## Context
 
@@ -35,7 +35,7 @@ Each product also shows its customers' current quotas in its own admin panel, an
 
 ## Consequences
 
-- A product changes a customer's ceiling with a call, not a signed release. The signed Plan still carries every default, the periods, scopes and fail modes, and a change of those stays a reviewed change ([0003](0003-the-plan-document.md)).
+- A product changes a customer's ceiling with a call, not a release. The Plan still carries every default, the periods, scopes and fail modes, and a change of those stays a reviewed change ([0003](0003-the-plan-document.md)).
 - **The table's role needs `DeleteItem`,** beside GetItem, UpdateItem and PutItem ([0004](0004-counter-keys-and-store.md)), and only for `DeleteLimit`. A deployment that will not grant it can set a limit and cannot delete one.
 - Whoever holds the product's role can raise a customer's limit. That is the same trust as writing a counter, and no wider than the role already is. A limit is not signed, and is not a record of who changed it: the product's own log is where a change is recorded.
 - A limit is stored per customer and meter, so a product with many customers has many small items, with no expiry. A customer that leaves is the product's to delete.
@@ -45,11 +45,11 @@ Each product also shows its customers' current quotas in its own admin panel, an
 
 - **A callback into the product.** `Admit` asks the product for the customer's limit. A product in Go could pass a function, but a JVM product behind the sidecar ([0005](0005-polyglot-sidecar.md)) would need the sidecar to call back into the JVM, a reverse call over the socket on the path of every action, with a second failure mode and a deadlock to avoid. And the admin panel would need the same call for every meter.
 - **Joins in the product for the admin view.** The product reads its own plan data and joins it with counters it reads from the store. Every product would write the join, with its own idea of the period and the key, and the numbers that the panel and `Admit` use could differ.
-- **Per-customer overrides in the signed Plan.** A change per customer would be a reviewed, signed release, with a sequence, for what is a business event; a Plan with thousands of customers is not a configuration document, and a subscription event would have to wait for a release.
+- **Per-customer overrides in the Plan.** A change per customer would be a reviewed release for what is a business event; a Plan with thousands of customers is not a configuration document, and a subscription event would have to wait for a release.
 - **One Plan per tier.** Still possible on top: a product that has few tiers can use one Plan per tier and choose by customer, but quota holds one Plan per product, and the choice is a customer attribute that the product must carry into every call. A stored limit needs no such choice.
 - **A tombstone instead of `DeleteItem`.** `DeleteLimit` could write an item that means no limit, and the role would need no new action. It leaves an item for every customer that ever had a limit and makes `GetLimit` lie about what is there. Not taken; one more action on the role is the smaller cost.
 - **A scan for the admin panel.** A listing of every customer with a limit is a scan, which the role does not have and a large table should not serve. The panel asks about one customer at a time; a product that wants a list keeps one in its own data, where the limits come from.
-- **A rename of `ceiling` in the Plan to `default_ceiling`.** Clearer, and it changes the signed document's shape for a name. Not taken: the document says `ceiling`, and this record says what it means.
+- **A rename of `ceiling` in the Plan to `default_ceiling`.** Clearer, and it changes the document's shape for a name. Not taken: the document says `ceiling`, and this record says what it means.
 
 ## Open
 
