@@ -1,0 +1,132 @@
+# The quota block
+
+`quota.v1alpha1.QuotaService`: admit a paid or limited action before it runs, keep a customer's own ceiling beside its counters, and read the standing of a customer's meters. The contract is [quota.proto](../proto/quota/v1alpha1/quota.proto); this page is its rules in prose, and the kit holds every implementation to them.
+
+It is a block in the sense of [atoom's record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md), decided in [0007](decisions/0007-quota-is-a-block.md): a contract with a kit, built from a port, with its dependencies passed in and its rules supplied by its host. It lives in this repository until its second consumer, and then moves into atoom. The Go implementation is the package `quota`; the package `quotablock` serves the contract over it. The decisions behind each rule are the [records](decisions/README.md), which this page links and does not restate.
+
+## What it is built from
+
+| Dependency | What the block asks of it |
+| --- | --- |
+| the [store port](https://github.com/truvity/atoom/blob/master/store/docs/store-port.md) | `Add` with its idempotency key, `Get`, and one-write `Transact` for the limit items; no condition on any transaction ([0004](decisions/0004-counter-keys-and-store.md)). In Go, the package `atoomstore` serves it as the `quota.Counter`; `quota.Memory` is the in-process one for tests |
+| the host | the Plans (one per product), the rules, and the options of the implementation (clock, id bounds, limit cache) |
+
+The host passes them in (`quotablock.Options`); the block looks nothing up.
+
+## The calls
+
+| Call | What it does | The Go call |
+| --- | --- | --- |
+| `Admit` | adds the amount to the counter of (product, scope id, meter, period) in one atomic write that refuses at the ceiling, with the operation id as the idempotency key; answers a decision | `Quota.Admit` |
+| `SetLimit` | stores a customer's own ceiling for a meter, replacing what was stored; optionally from a later time | `Quota.SetLimit` |
+| `GetLimit` | the stored limit, whether or not it is in force yet, and whether there is one | `Quota.GetLimit` |
+| `DeleteLimit` | removes the stored limit, so the Plan's default applies again; deleting nothing is not an error | `Quota.DeleteLimit` |
+| `Usage` | for each meter of the Plan with the request's scope, ordered by name: the period, the counter, the ceiling in force and its source, the reset time, always `approximate` | `Quota.Usage` |
+
+The semantics are those of the records: consume on attempt, no reservation, no refund ([0002](decisions/0002-admission-consumes-on-attempt.md)); the operation id is a canonical lower-case UUIDv7 whose time picks the period and is held to the clock, 2 minutes ahead and (by default) an hour behind; a replay answers the total of its first answer while its key is among the counter's last N ([0002](decisions/0002-admission-consumes-on-attempt.md), [0004](decisions/0004-counter-keys-and-store.md)); a customer's limit replaces the line's default ceiling, a default of 0 admits nothing without one, and a limit set below the counter refuses until the period ends ([0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)).
+
+### What `Admit` answers
+
+An `Admit` that can be decided is an `AdmitResponse`, never an error:
+
+| `outcome` | Meaning | `http_status` | Other fields |
+| --- | --- | --- | --- |
+| `ADMITTED` | the action may run | 200 | `total` and `remaining` after this attempt; `replayed` when an earlier attempt of the same id was counted (`total` is then the first answer's); `flagged` when the line fails open and the store did not answer (nothing was counted, now or later; `total` and `remaining` are 0) |
+| `EXHAUSTED` | the ceiling would be passed; nothing was counted | 402 | `ceiling` and `limit_source`; `total` and `remaining` are 0, because the store's refusal does not carry the counter |
+| `UNAVAILABLE` | the store did not answer and the line fails closed; not a statement about the ceiling | 503 | `total` and `remaining` are 0 |
+
+`key`, `period` and `resets_at` are set in every answer. `ceiling` and `limit_source` are set when the limit was read before the store failed, and are 0 and unspecified when the read itself failed. **The fail mode is the Plan's line's** (`open` or `closed`, no default, [0003](decisions/0003-the-plan-document.md)), a host's declaration, and the response says what it did and not which mode it was: `UNAVAILABLE` is closed, `flagged` is open. The limit calls and `Usage` have no fail mode: a store that does not answer is an error to the caller, `unavailable`, reason `store`.
+
+## Plans, scopes and ids
+
+- **The Plans are the host's declaration.** `quotablock.New` takes the Plans, one for each product, as `quota.New` does; a call names a product that has one and a meter that its Plan holds, and any other is refused (`product`, `meter`). The host verifies the signed document of a Plan before it builds the block (`quota.ParsePlan` still has its TODO for the signature, [0003](decisions/0003-the-plan-document.md)). The Plans are fixed for the life of the block.
+- **A scope** is `SCOPE_CUSTOMER` or `SCOPE_ORGANIZATION`, and must be the scope of the meter's line: a request with the other is refused (`scope`), so one meter is never counted twice. `SCOPE_UNSPECIFIED` is refused.
+- **A scope id** is the customer's or organization's id: 1 to 128 printable ASCII octets, no space and no slash, opaque and never personal data.
+- **The authorization** of a call is opaque bytes that the block hands to the rules and never reads.
+
+## The rules
+
+The host supplies the rules (atoom's 0008): `Options.Rules`, asked **before every call**, after the form of the request is checked (the scope is set, a timestamp is valid) and **before the Plan is consulted**, so that a caller who may not ask learns nothing of the Plans. The rules see:
+
+```go
+type Request struct {
+    Op            Op          // OpAdmit, OpSetLimit, OpGetLimit, OpDeleteLimit or OpUsage
+    Product       string
+    Scope         quota.Scope
+    ScopeID       string
+    Meter         string      // empty for OpUsage
+    Authorization []byte      // opaque, from the request
+}
+type Rules interface { Decide(ctx context.Context, r Request) error }
+```
+
+- **A nil return allows the call.** An error refuses it: a `*connect.Error` goes to the caller as it is (a host that answers with its own reasons), and any other error is `permission_denied`, reason `rule`, with nothing of its text.
+- **The operations split by what they are for.** `OpAdmit` is the product's request path, for any caller that may do the action. `OpSetLimit` and `OpDeleteLimit` are the product's admin path, made when a customer's plan changes. `OpGetLimit` and `OpUsage` are reads, for an admin panel. A host with one in-process consumer that is the only caller may allow all; a host with more tells them apart here, and binds each caller to its products.
+- **There is no default.** `quotablock.New` refuses options without `Rules`. `AllowAll()` allows every call, for tests and for a host that has decided who may call by giving the client to one consumer; `DenyAll()` refuses every call.
+- **The caller is the host's to find in the context:** a peer from the socket, or what the host's interceptor put there (`Handler(opts...)` and `InProcessWith` take handler options). The block knows no identity.
+
+## Refusals
+
+A refusal of a call is a Connect error with the `atoom.common.v1alpha1.Refusal` detail of atoom's [common](https://github.com/truvity/atoom/blob/master/common/docs/refusal.md): a reason from this closed list and the path of the field at fault, never a value. The reasons are quota's own (atoom keeps no shared list); the same table is in the proto.
+
+| Code | Reason | Field | When |
+| --- | --- | --- | --- |
+| `invalid_argument` | `product` | `product` | the product has no Plan |
+| `invalid_argument` | `meter` | `meter` | the product's Plan has no line for the meter |
+| `invalid_argument` | `scope` | `scope` | unset, or not the scope of the meter's line (`Usage`: not customer or organization) |
+| `invalid_argument` | `scope_id` | `scope_id` | empty, longer than 128 octets, or with a space, a slash or a non-ASCII octet |
+| `invalid_argument` | `amount` | `amount` | below 1 or above 2^53-1 |
+| `invalid_argument` | `id` | `id` | not a canonical lower-case UUIDv7 |
+| `invalid_argument` | `id_time` | `id` | the time of the id is more than 2 minutes ahead of the clock, or more than the maximum age behind it (1 hour by default) |
+| `invalid_argument` | `ceiling` | `ceiling` | below 0 or above 2^53-1 |
+| `invalid_argument` | `key` | `scope_id` | the key of the counter or of the limit would be longer than the store port takes (not reachable with valid parts; kept as a guard) |
+| `invalid_argument` | `timestamp` | `valid_from`, `at` | not a valid timestamp |
+| `permission_denied` | `rule` | | the host's rules refused the call |
+| `unavailable` | `store` | | the store did not answer `SetLimit`, `GetLimit`, `DeleteLimit` or `Usage`, or a stored limit could not be read |
+| `canceled` | `canceled` | | the caller went away |
+| `deadline_exceeded` | `deadline` | | the caller's deadline passed |
+| `internal` | `internal` | | a fault of the block or of its store adapter (a `Counter` that breaks its contract) |
+
+In Go, `quota.InvalidError` carries the reason and the field out of the core (`quota.InvalidReason(err)`), and the handler turns it into the detail. `refusal.Strip` of atoom's `common` removes the detail at an edge that faces a public caller.
+
+## The kit
+
+The kit (package `conformance`) speaks the contract only. It declares its own Plan (`conformance.Plans()`: one product, `kit`, with a customer meter that fails closed, one that fails open, an organization meter by day and a customer meter with a default of 0) and its own rules (`conformance.Rules()`: a scope id that starts with `kit-refused-` is refused for every call; one that starts with `kit-readonly-` may `Admit`, `GetLimit` and `Usage` but not `SetLimit` or `DeleteLimit`; one that starts with `kit-needauth-` needs the authorization `kit-token`). The block under test is started with both, with the default id bounds. Every case writes under scope ids of its own run, so the kit can run again against the same store. The cases that take the store down need `Target.Outage`; without it they are reported as skipped, and a skip is not a pass.
+
+| Case | What it holds the block to |
+| --- | --- |
+| `admit_under_at_and_over_the_ceiling` | under, at and over the ceiling; the key, period and reset time; a refusal is a decision with 402 and is not metered; an attempt that does not fit is refused whole |
+| `a_replay_answers_the_first_total` | the same id counts once and answers the total of its first answer, also after another operation and at the ceiling |
+| `a_burst_admits_exactly_the_ceiling` | 20 concurrent attempts at a ceiling of 5 admit exactly 5 |
+| `the_scope_of_the_line_decides` | an organization meter counts by organization and by day; a customer's counter is another; the other scope is refused |
+| `admit_refusals_have_their_reasons` | 19 malformed requests, each with its code, reason and field, and none of them counts |
+| `a_customers_limit_replaces_the_default` | a default of 0 admits nothing; a limit admits up to it; lowered, raised, replaced whole; set below the counter it refuses; `limit_source` and `Usage` follow |
+| `a_limit_can_wait_and_can_go` | a limit not yet in force counts as absent and `GetLimit` still returns it; delete restores the default; deleting nothing is fine |
+| `usage_is_the_standing_of_each_meter` | the meters of the scope, by name, with used, ceiling, source, period, reset and `approximate`; a past period; reading writes nothing |
+| `limit_and_usage_refusals_have_their_reasons` | 18 malformed limit and usage requests, with their reasons; none writes |
+| `the_hosts_rules_decide` | each of the five calls refused in a refused scope, `permission_denied/rule`; rules before the Plan; the request path allowed and the admin path refused; a refused call does nothing |
+| `the_authorization_reaches_the_rules` | the opaque authorization decides in the rules |
+| `a_store_down_fails_closed` | `UNAVAILABLE`, 503, never `EXHAUSTED`, nothing counted |
+| `a_store_down_fails_open_and_flags` | `ADMITTED` with `flagged`, 200, nothing counted now or later |
+| `a_store_down_is_unavailable_to_the_limit_calls` | `unavailable/store` for the four other calls; a failed set wrote nothing |
+
+The tests of this repository run the kit through the handler in-process over `quota.Memory` (behind `conformance.NewOutage`) and over the `atoomstore` adapter on its fake of the store port, and fail unless every case ran. The second run also holds the adapter to the rule of [0004](decisions/0004-counter-keys-and-store.md): no `Transact` with a condition, and exactly one write. A third test shows that a host that allows everything fails the kit's rules cases. What the kit cannot test is in the package tests: the options, the rules' own refusals, a Quota shared with the host.
+
+## Hosting the block
+
+```go
+counter, _ := atoomstore.New(storeClient) // or quota.NewMemory() in a test
+b, err := quotablock.New(quotablock.Options{
+    Counter: counter, Plans: plans, // the host's declaration, verified
+    Rules:   myRules,               // who may do what: the host's
+    QuotaOptions: []quota.Option{quota.WithLimitCache(5 * time.Second)},
+})
+client, stop := b.InProcess() // the generated client over an in-memory transport (atoom's record 0009)
+defer stop()
+res, err := client.Admit(ctx, connect.NewRequest(&quotav1alpha1.AdmitRequest{ /* product, scope, scope_id, meter, amount, id */ }))
+```
+
+- **In-process:** `Block.InProcess` is `socket.InProcess(b.Handler())` and `NewQuotaServiceClient(hc, "http://quota", call.ClientOptions()...)`, as atoom's blocks are hosted. **On a socket:** a host mounts `b.Handler()` on `socket.Serve`; moving between the two is configuration. A consumer in another language calls the block as a process over ConnectRPC with a client generated from the proto.
+- **A host that already has a `quota.Quota`** passes it as `Options.Quota`, so that the handler and its direct Go calls share the limit cache.
+- **No thin main is built.** One comes when a consumer that needs a process is named ([0007](decisions/0007-quota-is-a-block.md)).
+- **Regenerate** with `just generate`; `just generate-check` fails when `gen/` is not what buf makes from the proto.

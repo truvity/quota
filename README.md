@@ -2,6 +2,8 @@
 
 A check before an action, with a ceiling: **admit it or refuse it, once, atomically.** A product asks `Admit` before it does paid or limited work. One atomic add on a counter either admits the action and counts it, or refuses it at the ceiling. The same operation id asked twice counts once, in the period of the id's own time.
 
+quota is a **block** in atoom's sense ([record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md)): a ConnectRPC contract, [`quota.v1alpha1.QuotaService`](proto/quota/v1alpha1/quota.proto), with a kit that tests it, over a Go implementation that calls only the store port. A Go product calls the library directly, as below, or the block in-process; a consumer in another language calls it as a process ([0007](docs/decisions/0007-quota-is-a-block.md), [the contract page](docs/quota-block.md)). It lives here until its second consumer, then moves into atoom.
+
 ```go
 q, _ := quota.New(counter, []*quota.Plan{plan})
 
@@ -27,22 +29,24 @@ The rules, each decided in a [record](docs/decisions/README.md):
 - **`Usage` is the read for an admin panel.** For one customer it returns each meter's period, used, ceiling, where the ceiling came from and when it resets, as live counters marked approximate. Point reads only: no scan, no query. A bill is built from audit's usage log, never from this.
 - **The fail mode is declared per meter, with no default.** When the counter store does not answer, `open` allows the action with a flagged result, and `closed` refuses it as *unavailable*, never as *exhausted*.
 - **The counters and the limits are DynamoDB items, one table per project**, through atoom's store port, by the adapter in package `atoomstore`, which sends no transaction with a condition; `Memory` and an in-process store serve tests. The product's role over the table is GetItem, UpdateItem, PutItem and DeleteItem ([0004](docs/decisions/0004-counter-keys-and-store.md)).
-- **A JVM product uses a Rust sidecar over a local socket.** Described, not built ([0005](docs/decisions/0005-polyglot-sidecar.md)).
+- **quota is a block.** The Go core is the implementation; package `quotablock` serves `QuotaService` over it, asks the host's rules before every call and refuses with atoom's `Refusal` detail; package `conformance` is the kit ([0007](docs/decisions/0007-quota-is-a-block.md)).
+- **A JVM product uses a sidecar over a local socket.** Described, not built; whether it is the Go block behind a thin main or the Rust twin of 0005 is open ([0005](docs/decisions/0005-polyglot-sidecar.md), [0007](docs/decisions/0007-quota-is-a-block.md)).
 
 ## What quota is not
 
 - **Not billing.** It holds no price, plan name, balance or invoice, and it is not the truth of an invoice. [audit](https://github.com/truvity/audit) records what was used; a product builds its bills from that record.
 - **Not a rate limiter.** A counter counts units in a calendar period. A request rate per second is another problem.
-- **Not a service.** It is a library in each product's process, on a store that product's project owns. There is no central quota server.
+- **Not a shared service.** It is a library, or a block, in each product's process or pod, on a store that product's project owns. There is no central quota server.
 
 ## Status
 
-Step 1 of [the plan](docs/plan.md) is built here and not released: the Go package `github.com/truvity/quota` with `Admit`, the Plan loader, the period arithmetic, the counter interface and an in-memory counter, the adapter to atoom's store port (package `atoomstore`, pinned to atoom v0.16.0), customer limits (`SetLimit`, `GetLimit`, `DeleteLimit`) and `Usage`, with tests that prove exactly-ceiling admission and idempotent repeats under concurrency, and a contract (`countertest`) that `Memory` and the adapter both pass. Plan signature verification is a TODO with atoom's `signed` package. Nothing else is built.
+Step 1 of [the plan](docs/plan.md) and the block ([0007](docs/decisions/0007-quota-is-a-block.md)) are built here and not released: the Go package `github.com/truvity/quota` with `Admit`, the Plan loader, the period arithmetic, the counter interface and an in-memory counter, the adapter to atoom's store port (package `atoomstore`, pinned to atoom v0.16.0), customer limits (`SetLimit`, `GetLimit`, `DeleteLimit`) and `Usage`, with tests that prove exactly-ceiling admission and idempotent repeats under concurrency, and a contract (`countertest`) that `Memory` and the adapter both pass; the block's contract (`proto/`, generated code in `gen/`), the handler and the rules hook (`quotablock`), and the kit (`conformance`), run over `Memory` and over the adapter. Plan signature verification is a TODO with atoom's `signed` package. Nothing else is built.
 
 ## Read next
 
 - [The plan](docs/plan.md): the steps in order.
-- [Decision records](docs/decisions/README.md): 0001 to 0006.
+- [The quota block](docs/quota-block.md): the contract, the rules hook, the refusals and the kit.
+- [Decision records](docs/decisions/README.md): 0001 to 0007.
 - [AGENTS.md](AGENTS.md): the working rules of this repository.
 - [CHANGELOG.md](CHANGELOG.md).
 
@@ -57,6 +61,20 @@ q, _ := quota.New(counter, []*quota.Plan{plan})
 
 `atoomstore` needs atoom v0.16.0 or later (`github.com/truvity/atoom/store`). It sends no `Transact` with a condition and none with more than one write, because atoom's DynamoDB driver would turn a condition on an unwritten key into a `ConditionCheck`, and the product's role over its table (GetItem, UpdateItem, PutItem, DeleteItem) does not hold `dynamodb:ConditionCheckItem` ([0004](docs/decisions/0004-counter-keys-and-store.md)). A test fails if any request carries one.
 
+## The block
+
+```go
+b, _ := quotablock.New(quotablock.Options{Counter: counter, Plans: []*quota.Plan{plan}, Rules: myRules}) // no default rules: AllowAll() for a test
+client, stop := b.InProcess() // the generated QuotaServiceClient over an in-memory transport; b.Handler() mounts it on a socket
+defer stop()
+res, _ := client.Admit(ctx, connect.NewRequest(&quotav1alpha1.AdmitRequest{
+    Product: "url-shortener", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID, Meter: "links.created", Amount: 1, Id: operationID,
+}))
+// res.Msg.Outcome is ADMITTED, EXHAUSTED (res.Msg.HttpStatus 402) or UNAVAILABLE (503); a refused call is a Connect error with atoom's Refusal detail
+```
+
+`conformance.Run` is the kit: it holds any host of the contract to the rules, with `conformance.Plans()` and `conformance.Rules()`. See [the contract page](docs/quota-block.md).
+
 ## Develop
 
 Run the recipes inside the devbox shell (`devbox shell`, or `devbox run -- just <recipe>`).
@@ -65,7 +83,8 @@ Run the recipes inside the devbox shell (`devbox shell`, or `devbox run -- just 
 just build   # go build and go vet
 just test    # go test -race
 just lint    # gofmt and golangci-lint
-just check   # all of them, and govulncheck
+just generate # buf generate: gen/ from proto/
+just check   # all of them, the generated code, and govulncheck
 ```
 
 ## Neighbours

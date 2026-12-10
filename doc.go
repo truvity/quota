@@ -11,5 +11,9 @@
 // there; Usage reads the standing of every meter of a customer for a product's admin panel, with approximate counters
 // (docs/decisions/0006).
 //
+// The calls are also a contract, quota.v1alpha1.QuotaService, which package quotablock serves over this package and package conformance
+// holds to the same rules (docs/quota-block.md, docs/decisions/0007). A Go product may call this package directly, or the block through
+// its generated client; the Go API is the implementation of the block and is unchanged by it.
+//
 // quota holds no price, plan name, balance or invoice. It is not billing (docs/decisions/0001).
 package quota

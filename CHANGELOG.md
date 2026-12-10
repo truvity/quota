@@ -6,6 +6,14 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 ### Added
 
+- **quota is a block ([0007](docs/decisions/0007-quota-is-a-block.md)):** atoom's block shape (records 0008 and 0009), in this repository until its second consumer.
+  - **The contract** `quota.v1alpha1.QuotaService` (`proto/quota/v1alpha1/quota.proto`) with `Admit`, `SetLimit`, `GetLimit`, `DeleteLimit` and `Usage`, each the Go call of the same name; the generated Go code in `gen/` (buf, `protoc-gen-go` 1.36.12, `protoc-gen-connect-go` as a Go tool of `go.mod`), `buf.yaml`, `buf.gen.yaml`, and the recipes `just generate`, `just generate-check` and `just proto-breaking`. `buf` and `protoc-gen-go` join the devbox as atoom pins them; `just lint` runs `buf lint`, and `just check` and CI check that `gen/` is current.
+  - **Package `quotablock`:** `New(Options{Counter, Plans, Rules, QuotaOptions})` (or `Quota` for a host that has one), `Block.Handler()` for a socket, and `Block.InProcess()` for the generated client over `socket.InProcess` (atoom v0.16.0). A refusal of a call is a Connect error with atoom's `Refusal` detail and a reason from quota's own list; an `Admit` the ceiling refuses or the store could not answer is an `AdmitResponse` with its outcome and HTTP status.
+  - **The rules hook** `quotablock.Rules` (`Decide(ctx, Request) error`), asked before every call and before the Plan, with the operation, product, scope, scope id, meter and the caller's opaque authorization; no default (`New` refuses none), with `AllowAll` and `DenyAll`.
+  - **The kit, package `conformance`:** 14 cases through a client of the contract (`Plans`, `Rules`, `Run`, `Target`, and `Outage` to take a counter down), run in this repository through the handler in-process over `Memory` and over the `atoomstore` adapter on its fake of the store port, where every request is also held to the no-condition rule.
+  - **`docs/quota-block.md`**, the contract page.
+- **`quota.InvalidError` and `quota.InvalidReason`:** an `ErrInvalid` that carries a reason (`product`, `meter`, `scope`, `scope_id`, `amount`, `id`, `id_time`, `ceiling`, `key`) and the field at fault. `errors.Is(err, ErrInvalid)` and the messages are unchanged.
+
 - **The decision records 0001 to 0005 and [the plan](docs/plan.md):** purpose and neighbours, admission that consumes on attempt, the Plan document, the counter keys and the store, and the polyglot sidecar (design only).
 - **The Go package `github.com/truvity/quota`:** `Admit` with the decision it returns (`admitted`, `exhausted`, `unavailable`, and the `flagged` and `replayed` marks), the Plan loader with its validation (signature verification is a TODO), the calendar periods in UTC, the `Counter` interface with its contract tests, and the in-memory `Memory` counter.
 - **The tests:** table tests for the plan, the periods and `Admit`, and concurrency tests with `Memory`: a burst of 8 at 99 of 100 admits exactly one, 1,000 callers admit exactly the ceiling, and 50 repeats of one operation count once.
@@ -29,4 +37,5 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 ### Not built yet
 
 - Plan signature verification with atoom's `signed` package.
+- A thin main for the block (a process for a consumer in another language), when that consumer is named.
 - Everything in steps 2 to 4 of [the plan](docs/plan.md).

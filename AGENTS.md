@@ -27,5 +27,7 @@ The working rules of this repository, for AI agents. People follow the same rule
 - Add a default for the fail mode. A line that does not declare it is invalid.
 - Meter a refusal, or make `Admit` reserve, refund or retry. [Record 0002](docs/decisions/0002-admission-consumes-on-attempt.md) decides it.
 - Hold a limit in a product's code. The Plan is the source of every default ceiling, and a customer's own limit is the item `SetLimit` stores ([record 0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)).
+- Let `quotablock` decide anything. It maps messages to the calls of package `quota` and asks the host's rules first; the rules of admission stay in the core.
 - Add a call that scans or queries the table. The product's role has point reads and writes only; `Usage` reads one key per meter.
+- Edit a file under `gen/` by hand. The contract is `proto/quota/v1alpha1/quota.proto`: change it, run `just generate`, and commit both. The proto adds no meaning of its own; it is the Go API's, and the kit (`conformance/`) holds both to it ([record 0007](docs/decisions/0007-quota-is-a-block.md)).
 - Put a plan name, a tier or a price in a limit item. It holds a ceiling and times, and the product's own data says why.
