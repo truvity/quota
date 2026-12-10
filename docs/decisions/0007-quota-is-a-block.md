@@ -1,6 +1,6 @@
 # 0007. quota is a block
 
-Status: accepted, 2026-12-10. The five open questions were decided by the owner on 2026-12-10 (the decisions below marked so).
+Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed, so there is no signature work ([0003](0003-the-plan-document.md)). The five open questions were decided by the owner on 2026-12-10 (the decisions below marked so).
 
 ## Context
 
@@ -26,7 +26,7 @@ The maintainer compared four options and decided on the third, on 2026-12-10.
 - **The polyglot sidecar is a Go sidecar (owner, 2026-12-10).** A consumer that is not in Go calls the block as a process, and the process is the block's thin main under `cmd/`, as atoom's `token` block has one: the handler on a socket, with audit's existing Go emitter and atoom's Go DynamoDB driver in the same process, serving quota's Connect services and audit's emit calls on a local socket. There is one implementation of quota, in Go, and no Rust twin; [0005](0005-polyglot-sidecar.md) is amended to say so. The thin main is not built now: it comes when the first non-Go consumer is named, and its deployment shape is a record of its own then.
 - **The opaque `authorization` stays on every request (owner, 2026-12-10).** The bytes are handed to the rules and the block never reads them; a host that does not use them sends nothing.
 - **A host with several callers binds caller to product in its rules (owner, 2026-12-10).** The block trusts the `product` of a request as far as the rules allow it, so a host that serves more than one caller must say which products each caller may name. `quotablock.BindProducts` is the helper: it denies a call when the caller is unknown or the product is not bound to it, with the same plain refusal (`permission_denied`, reason `rule`) in every case so that it leaks which products exist, and otherwise defers to the host's own rules. See [the contract page](../quota-block.md#binding-callers-to-products).
-- **Plans are fixed at block start for v0.1.0 (owner, 2026-12-10).** A product redeploys to change them. Signed Plans and a reload come later, with the Plan signature work ([the plan](../plan.md), the `ParsePlan` TODO).
+- **Plans are fixed at block start for v0.1.0 (owner, 2026-12-10).** A product redeploys to change them. A reload may come later; a Plan is not signed ([0003](0003-the-plan-document.md)).
 - **Storage stays on the store port,** as [0004](0004-counter-keys-and-store.md) has it.
 
 ## Consequences

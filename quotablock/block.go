@@ -19,8 +19,8 @@ type Options struct {
 	// Counter is the store of the counters and the limits: atoom's store port through package atoomstore, or quota.Memory for a test.
 	// Used with Plans; not with Quota.
 	Counter quota.Counter
-	// Plans is the host's declaration: one Plan for each product the block serves. The host verifies the signed documents they came
-	// from (quota.ParsePlan). Used with Counter; not with Quota.
+	// Plans is the host's declaration: one Plan for each product the block serves. They are trusted by their delivery path (the host's code or its own
+	// configuration, docs/decisions/0003); the block does not verify them. Used with Counter; not with Quota.
 	Plans []*quota.Plan
 	// Quota is a quota.Quota that the host already has, for a host that also calls package quota directly and wants the handler to
 	// share its limit cache. Used instead of Counter and Plans.

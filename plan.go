@@ -9,7 +9,7 @@ import (
 	"regexp"
 )
 
-// PlanKind is the kind of the signed document that carries a Plan (docs/decisions/0003).
+// PlanKind is the kind of the document that carries a Plan (docs/decisions/0003).
 const PlanKind = "QuotaPlan"
 
 // MaxCeiling is the largest ceiling a line may hold: the largest integer a JSON number carries exactly, which is also the bound of
@@ -107,20 +107,18 @@ func (p *Plan) Validate() error {
 	return errors.Join(errs...)
 }
 
-// planDocument is the payload of the signed document: the kind is in the document's protected header, and is repeated here so that
-// a payload cannot be taken for another kind's.
+// planDocument is the payload of a Plan document: the kind is stated in the payload, so that a payload cannot be taken for another kind's.
 type planDocument struct {
 	Kind string `json:"kind"`
 	Plan
 }
 
 // ParsePlan decodes and validates the payload of a Plan document: one JSON object with the members kind ("QuotaPlan"), product and
-// lines, and no other member. A duplicate member is not detected here (see the TODO).
+// lines, and no other member. A duplicate member is not detected here.
 //
-// TODO: signature verification. The payload comes out of a signed document, and the host must verify the document before it trusts a
-// byte of it: github.com/truvity/atoom/signed, VerifyDocument(doc, PlanKind, publishers), then Compare for the sequence, then
-// ParseObject for the payload (it refuses a duplicate member and a nesting deeper than 64, which encoding/json does not). Until that
-// is wired, ParsePlan must be given a payload that something else has verified, and a Plan read from an unsigned file is for tests.
+// A Plan is not signed, and ParsePlan does not verify its source: a Plan is trusted by its delivery path, that is, built into the
+// product's code or shipped in the product's own project configuration, behind review, release and project isolation (owner
+// decision, 2026-12-10; docs/decisions/0003).
 func ParsePlan(payload []byte) (*Plan, error) {
 	dec := json.NewDecoder(bytes.NewReader(payload))
 	dec.DisallowUnknownFields()
