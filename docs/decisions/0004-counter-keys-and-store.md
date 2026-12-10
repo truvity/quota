@@ -54,7 +54,7 @@ The Go package `github.com/truvity/quota/atoomstore` serves `Counter` from atoom
 | `PutItem` | `Transact` with **one put and no condition** |
 | `DeleteItem` | `Transact` with **one delete and no condition** |
 
-- **Never a condition.** The adapter sends no `Transact` with a condition, and none with other than one write. atoom's DynamoDB driver turns a condition on a key that was not written into a `ConditionCheck` of a transaction, which needs `dynamodb:ConditionCheckItem`; the role of the product ([below](#the-role-of-the-product-over-the-table)) does not hold it and is not widened. One put or one delete with no condition is one conditional `PutItem` or `DeleteItem` in the driver, so the four actions of the role are enough. The rule is in the code (`Store.transact` refuses such a request) and in a test that records every `TransactRequest`.
+- **Never a condition.** The adapter sends no `Transact` with a condition, and none with other than one write. atoom's DynamoDB driver turns a condition on a key that was not written into a `ConditionCheck` of a transaction, which needs `dynamodb:ConditionCheckItem`; the role of the product ([below](#the-role-of-the-product-over-the-table)) does not hold it and is not widened. One put or one delete with no condition is one conditional `PutItem` or `DeleteItem` in the driver, so the five actions of the role are enough. The rule is in the code (`Store.transact` refuses such a request) and in a test that records every `TransactRequest`.
 - **Errors.** `invalid_argument` is `ErrInvalid`, so no fail mode hides it; a key or an idempotency key the store would refuse is `ErrInvalid` before the call. Every other error (`unavailable`, `unimplemented`, a deadline, an unknown code) means the store did not answer, and `Admit` follows the meter's fail mode.
 - **`Check` at start.** `Store.Check` asks `Capabilities` and refuses a driver that does not serve `Add` or its idempotency key; a driver that does not answer is refused too, since it may predate the key and count a repeat twice.
 - **Tests.** atoom has no Go in-memory driver (`store/memory` is Rust, `store/dynamodb` needs DynamoDB), so the tests run `countertest.Run`, the contract `Memory` passes, against an in-process store written from atoom's store port document, served through a real Connect handler. The conformance of the DynamoDB driver itself is atoom's.
@@ -64,16 +64,17 @@ The Go package `github.com/truvity/quota/atoomstore` serves `Counter` from atoom
 
 ### The role of the product over the table
 
-The product's role over its project's table holds these four actions, on the table and nothing wider:
+The product's role over its project's table holds these five actions, on the table and nothing wider:
 
 | Action | Used by |
 |---|---|
-| `GetItem` | the read of a counter or a limit |
+| `GetItem` | the read of a counter or a limit (the store port's `Get`) |
+| `BatchGetItem` | atoom's read of one key before a conditional write: in `Add`, when the update finds no item (the first add of a period), and in every `Transact` (`SetLimit`, `DeleteLimit`) |
 | `UpdateItem` | the counter's atomic add (the store port's `Add`) |
-| `PutItem` | `SetLimit` |
+| `PutItem` | `SetLimit`, and the first add of a period (the item is made by a conditional put) |
 | `DeleteItem` | `DeleteLimit` only |
 
-`DeleteItem` is new with [0006](0006-a-customers-limit-is-stored-beside-its-counters.md), and the table's infrastructure change must grant it. **No `Scan`, no `Query`, no `BatchGetItem` and no index:** every read of quota is a point read of one key, `Usage` included, and the library has no call that lists.
+`DeleteItem` is new with [0006](0006-a-customers-limit-is-stored-beside-its-counters.md), and the table's infrastructure change must grant it. `BatchGetItem` was missing from the first version of this table: atoom's DynamoDB driver (v0.16.0, `store/dynamodb` `batchGet`) reads the key it is about to write with a strongly consistent `BatchGetItem` of that one key, so a role without it is refused on the first add of every period and on every limit write. It is still a point read: quota never asks for more than the key it writes. **No `Scan`, no `Query`, no `TransactWriteItems`, no `ConditionCheckItem` and no index:** every read of quota is a point read of one key, `Usage` included, the library has no call that lists, and one write with no condition is sent by the driver as a single `PutItem` or `DeleteItem`, never as a transaction.
 
 ### Reading a counter
 
