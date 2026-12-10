@@ -1,6 +1,6 @@
 # 0004. Counter keys and the store
 
-Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour, and the counter remembers only its last N keys (see "The idempotency key"). Partly superseded by [0006](0006-a-customers-limit-is-stored-beside-its-counters.md): the table also holds limit items, and the interface has reads (see "Limit items" and "Reading a counter").
+Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour, and the counter remembers only its last N keys (see "The idempotency key"). Amended 2026-12-10: the adapter to atoom's store port is built against atoom v0.16.0 (see "The adapter"). Partly superseded by [0006](0006-a-customers-limit-is-stored-beside-its-counters.md): the table also holds limit items, and the interface has reads (see "Limit items" and "Reading a counter").
 
 ## Context
 
@@ -20,14 +20,14 @@ Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour,
 ### The store
 
 - **One DynamoDB table per project,** through atoom's `store/dynamodb`. A project is the unit that emits, runs and owns its data (the same unit as audit's writer), so a table that fails or is throttled stops that project's limits and no other. No table is shared, and no key-prefix rule in IAM has to keep one product out of another's counters. A deployment may use another driver of the port (PostgreSQL where a product has a database).
-- **Tests use atoom's `store/memory`,** and this repository's own `Memory` counter, which holds the same contract in a few lines and needs no dependency.
+- **Tests use this repository's own `Memory` counter,** which holds the same contract in a few lines and needs no dependency, and the adapter's tests run the same contract against an in-process store (see "The adapter"). atoom's `store/memory` is a Rust crate, so a Go test cannot link it.
 - **Time to live: the end of the period plus a margin.** The margin is 7 days by default (`WithMargin`): long enough for a late retry and for a person to read the counter after the period, short enough that old counters leave. `expires_at` is read when the counter is made, which is the first admission of the period.
 - **A refusal writes nothing.** Only an admitted attempt changes an item.
 
 ### The idempotency key
 
 - **The key of an add is the operation id,** the id of the product's usage message: a canonical lower-case UUIDv7 ([0002](0002-admission-consumes-on-attempt.md)). An add whose id the counter has accepted adds nothing, answers the counter as it is, and says it was a replay, even at the ceiling.
-- **atoom supplies it.** An idempotency key on `Add` is in review in atoom. quota is coded against a small interface of its own, `Counter.Add(ctx, key, delta, ceiling, expiresAt, idemKey)`, and the adapter to the store port is written when atoom releases. Until then `Memory` is the counter.
+- **atoom supplies it.** atoom's `Add` takes an idempotency key from atoom v0.16.0 (atoom record 0044). quota is coded against a small interface of its own, `Counter.Add(ctx, key, delta, ceiling, expiresAt, idemKey)`, and the adapter to the store port is built (see "The adapter").
 - **The counter remembers its last N keys, not all of them.** atoom keeps the last N idempotency keys of a counter item, 128 by default (atoom record 0044), and evicts the oldest. It never refuses an add because the key set is full. A late retry therefore replays the original decision only while its key is still among the counter's last N **and** its id is within `IDMaxAge`. Past either, it counts again. That is accepted: counters are approximate and for admission only ([0002](0002-admission-consumes-on-attempt.md)), and the error is on the safe side for a ceiling. The in-memory `Memory` counter models the same eviction, with N set by `WithKeyLimit`.
 - **The ids live as long as the counter, and no longer than the last N.** `Admit` accepts an id only when its time is at most 2 minutes ahead of the clock and at most `IDMaxAge` behind it ([0002](0002-admission-consumes-on-attempt.md)). `IDMaxAge` defaults to 1 hour and may not exceed the margin, so an id that `Admit` accepts always has its counter still there; whether its key is still among the last N depends on how many operations reached that counter since.
 - **Open: the cost of the key.** A transaction that wrote a counter and an id record separately measured 91 to 149 a second on DynamoDB, against about 1,000 for a bare add ([0002](0002-admission-consumes-on-attempt.md)). atoom's design of the key decides whether it stays one conditional write on one item. quota's rule meanwhile: **gate only expensive, low-rate actions** (a link created, a document read by a vendor), never a cheap, high-rate one.
@@ -41,6 +41,26 @@ A customer's own limit is an item in the same table ([0006](0006-a-customers-lim
 - **The value** is a small JSON object: `ceiling`, `updated_at` and an optional `valid_from`.
 - **No time to live.** A limit item carries no expiry attribute, so the table's time to live never removes it. It stays until `DeleteLimit` or the next `SetLimit`.
 - **The calls** are `PutItem` (`SetLimit`), `GetItem` (`GetLimit`, and the read of `Admit` and `Usage`) and `DeleteItem` (`DeleteLimit`): the store port's `Put`, `Get` and `Delete`.
+
+### The adapter
+
+The Go package `github.com/truvity/quota/atoomstore` serves `Counter` from atoom's store port, pinned to atoom v0.16.0 (`github.com/truvity/atoom/store` and `common`, no `replace`). It takes the generated Connect client of `atoom.store.v1alpha1.ItemService`, so the same code runs over a socket, in process, or against any driver of the port.
+
+| `Counter` | Store call |
+|---|---|
+| `Add` | `Add`: key, delta, ceiling, `expires_at` (unset for a zero time) and `idempotency_key`. `resource_exhausted` with the reason `ceiling` is `ErrCeiling`; the answer's `counter` and `replayed` are the `AddResult` |
+| `Get` | `Get`, linearizable: the item's `counter`; `not_found` is "no live counter" |
+| `GetItem` | `Get`, linearizable: the item's value; `not_found` is "no item" |
+| `PutItem` | `Transact` with **one put and no condition** |
+| `DeleteItem` | `Transact` with **one delete and no condition** |
+
+- **Never a condition.** The adapter sends no `Transact` with a condition, and none with other than one write. atoom's DynamoDB driver turns a condition on a key that was not written into a `ConditionCheck` of a transaction, which needs `dynamodb:ConditionCheckItem`; the role of the product ([below](#the-role-of-the-product-over-the-table)) does not hold it and is not widened. One put or one delete with no condition is one conditional `PutItem` or `DeleteItem` in the driver, so the four actions of the role are enough. The rule is in the code (`Store.transact` refuses such a request) and in a test that records every `TransactRequest`.
+- **Errors.** `invalid_argument` is `ErrInvalid`, so no fail mode hides it; a key or an idempotency key the store would refuse is `ErrInvalid` before the call. Every other error (`unavailable`, `unimplemented`, a deadline, an unknown code) means the store did not answer, and `Admit` follows the meter's fail mode.
+- **`Check` at start.** `Store.Check` asks `Capabilities` and refuses a driver that does not serve `Add` or its idempotency key; a driver that does not answer is refused too, since it may predate the key and count a repeat twice.
+- **Tests.** atoom has no Go in-memory driver (`store/memory` is Rust, `store/dynamodb` needs DynamoDB), so the tests run `countertest.Run`, the contract `Memory` passes, against an in-process store written from atoom's store port document, served through a real Connect handler. The conformance of the DynamoDB driver itself is atoom's.
+- **Open: the total of a replay.** atoom answers a repeat with the counter of the first answer; `Memory` answers the counter as it is now. They differ only when another add landed between the two calls. `Decision.Total` of a replay is approximate either way ([0002](0002-admission-consumes-on-attempt.md)); the maintainer decides whether `Memory` should follow atoom.
+- **Open: how many keys.** atoom keeps the last N keys of an item, with N 16 by default for `store/dynamodb` (up to 128) and 128 for the memory driver; `Memory` defaults to 128. A DynamoDB table with the default holds a late retry's key only while fewer than 16 to 32 newer operations reached the same counter. A product that wants the 1-hour window for a busy counter sets N on the driver, and `Check` does not read it.
+- **Open: read cost.** Both reads are linearizable (DynamoDB `ConsistentRead`), so that a limit just set, and a counter just added to, are read as they are. `Usage` and `Admit` read twice as many units as an eventually consistent read would.
 
 ### The role of the product over the table
 

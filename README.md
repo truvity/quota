@@ -26,7 +26,7 @@ The rules, each decided in a [record](docs/decisions/README.md):
 - **A customer's own limit is stored beside its counters.** The product pushes it with `SetLimit` when a customer's plan changes (its own plan data stays the truth), reads it with `GetLimit` and drops it with `DeleteLimit`. `Admit` uses the stored limit if there is one, else the Plan's default; a default of 0 means no access without a limit ([0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)).
 - **`Usage` is the read for an admin panel.** For one customer it returns each meter's period, used, ceiling, where the ceiling came from and when it resets, as live counters marked approximate. Point reads only: no scan, no query. A bill is built from audit's usage log, never from this.
 - **The fail mode is declared per meter, with no default.** When the counter store does not answer, `open` allows the action with a flagged result, and `closed` refuses it as *unavailable*, never as *exhausted*.
-- **The counters and the limits are DynamoDB items, one table per project**, through atoom's store port; the memory driver serves tests. The product's role over the table is GetItem, UpdateItem, PutItem and DeleteItem ([0004](docs/decisions/0004-counter-keys-and-store.md)).
+- **The counters and the limits are DynamoDB items, one table per project**, through atoom's store port, by the adapter in package `atoomstore`, which sends no transaction with a condition; `Memory` and an in-process store serve tests. The product's role over the table is GetItem, UpdateItem, PutItem and DeleteItem ([0004](docs/decisions/0004-counter-keys-and-store.md)).
 - **A JVM product uses a Rust sidecar over a local socket.** Described, not built ([0005](docs/decisions/0005-polyglot-sidecar.md)).
 
 ## What quota is not
@@ -37,7 +37,7 @@ The rules, each decided in a [record](docs/decisions/README.md):
 
 ## Status
 
-Step 1 of [the plan](docs/plan.md) is built here and not released: the Go package `github.com/truvity/quota` with `Admit`, the Plan loader, the period arithmetic, the counter interface and an in-memory counter, customer limits (`SetLimit`, `GetLimit`, `DeleteLimit`) and `Usage`, with tests that prove exactly-ceiling admission and idempotent repeats under concurrency. The adapter to atoom's store port waits for atoom's idempotency key on `Add`. Plan signature verification is a TODO with atoom's `signed` package. Nothing else is built.
+Step 1 of [the plan](docs/plan.md) is built here and not released: the Go package `github.com/truvity/quota` with `Admit`, the Plan loader, the period arithmetic, the counter interface and an in-memory counter, the adapter to atoom's store port (package `atoomstore`, pinned to atoom v0.16.0), customer limits (`SetLimit`, `GetLimit`, `DeleteLimit`) and `Usage`, with tests that prove exactly-ceiling admission and idempotent repeats under concurrency, and a contract (`countertest`) that `Memory` and the adapter both pass. Plan signature verification is a TODO with atoom's `signed` package. Nothing else is built.
 
 ## Read next
 
@@ -45,6 +45,17 @@ Step 1 of [the plan](docs/plan.md) is built here and not released: the Go packag
 - [Decision records](docs/decisions/README.md): 0001 to 0006.
 - [AGENTS.md](AGENTS.md): the working rules of this repository.
 - [CHANGELOG.md](CHANGELOG.md).
+
+## The store
+
+```go
+client := storev1alpha1connect.NewItemServiceClient(httpClient, storeURL, call.ClientOptions()...) // atoom's store port, any driver
+counter, _ := atoomstore.New(client)
+if err := counter.Check(ctx); err != nil { /* the driver cannot serve counters or the idempotency key */ }
+q, _ := quota.New(counter, []*quota.Plan{plan})
+```
+
+`atoomstore` needs atoom v0.16.0 or later (`github.com/truvity/atoom/store`). It sends no `Transact` with a condition and none with more than one write, because atoom's DynamoDB driver would turn a condition on an unwritten key into a `ConditionCheck`, and the product's role over its table (GetItem, UpdateItem, PutItem, DeleteItem) does not hold `dynamodb:ConditionCheckItem` ([0004](docs/decisions/0004-counter-keys-and-store.md)). A test fails if any request carries one.
 
 ## Develop
 
@@ -61,7 +72,7 @@ just check   # all of them, and govulncheck
 
 | Repository | Relation |
 |---|---|
-| [atoom](https://github.com/truvity/atoom) | Quota is built on atoom's store port: the counter is the port's `Add`. The Plan is an atoom signed document. |
+| [atoom](https://github.com/truvity/atoom) | Quota is built on atoom's store port: the counter is the port's `Add`, served by the `atoomstore` package (atoom v0.16.0). The Plan is an atoom signed document. |
 | [audit](https://github.com/truvity/audit) | A sibling. audit records what was used and never blocks; quota decides before the action and records nothing. The operation id is the same in both. |
 | [sluis](https://github.com/truvity/sluis) | The identity product. It may use quota for the limits of its own operations. |
 | [url-shortener](https://github.com/truvity/url-shortener) | The first product to use it ([the plan](docs/plan.md), step 2). |

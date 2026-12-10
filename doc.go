@@ -4,7 +4,8 @@
 //
 // A Plan, a signed document per product, names the meters, the period and the default ceiling of each, the scope the counter is kept for
 // (customer or organization) and what to do when the counter store is unavailable (docs/decisions/0003). The counter store is a small
-// interface, Counter, that atoom's store port serves through an adapter (docs/decisions/0004); Memory is the in-process one for tests.
+// interface, Counter, that atoom's store port serves through the adapter in package atoomstore (docs/decisions/0004); Memory is the
+// in-process one for tests, and package countertest holds any Counter to the contract.
 //
 // A customer's own limit is stored beside its counters (SetLimit, GetLimit, DeleteLimit) and replaces the default ceiling when it is
 // there; Usage reads the standing of every meter of a customer for a product's admin panel, with approximate counters

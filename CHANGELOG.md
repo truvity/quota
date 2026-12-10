@@ -14,6 +14,9 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 - **The `Counter` interface** gains `Get`, `PutItem`, `GetItem` and `DeleteItem`, all single-key; `Memory` implements them, and `Memory.Get(key)` is now `Get(ctx, key)`.
 - **`Memory` models atoom's last-N idempotency keys** (`WithKeyLimit`, 128 by default): a repeat whose key was evicted counts again.
 
+- **The adapter to atoom's store port, `atoomstore`, pinned to atoom v0.16.0:** `atoomstore.New(client)` serves `Counter` from the generated Connect client of the store port: `Add` is the port's `Add` with the idempotency key, `Get` and `GetItem` are `Get`, `PutItem` and `DeleteItem` are `Transact` with exactly one write. **It never sends a `Transact` with a condition** (atoom's DynamoDB driver turns a condition on an unwritten key into a `ConditionCheck`, which needs `dynamodb:ConditionCheckItem`, and the product's role does not hold it); `Store.transact` refuses such a request and a test records every request and fails on a condition or on other than one write. `ErrCeiling` is `resource_exhausted` with the reason `ceiling`, `invalid_argument` is `ErrInvalid`, and every other error is a store that did not answer (the fail mode). `Store.Check` refuses a driver without counters or the idempotency key. Open questions are in [0004](docs/decisions/0004-counter-keys-and-store.md): the total a replay answers, the number of keys kept, and the cost of linearizable reads.
+- **`countertest.Run`:** the contract tests of `Counter`, moved out of the test files so that `Memory` and the adapter run the same ones; the adapter runs them against an in-process store across a Connect handler.
+
 ### Changed
 
 - **`IDMaxAge` defaults to 1 hour** (`DefaultIDMaxAge`), not the 7-day margin. It is still at most the margin.
@@ -24,6 +27,5 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 ### Not built yet
 
-- The adapter from `Counter` to atoom's store port (it waits for the idempotency key on atoom's `Add`).
 - Plan signature verification with atoom's `signed` package.
 - Everything in steps 2 to 4 of [the plan](docs/plan.md).

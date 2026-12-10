@@ -7,27 +7,26 @@ import (
 )
 
 // Counter is the store of quota, as quota needs it: the counters, and the small items that hold a customer's limit beside them
-// (docs/decisions/0004, 0006). Add is the shape of atoom's store port call Add plus an idempotency key, which atoom is adding to the
-// port (a change in review there); Get, PutItem, GetItem and DeleteItem are the port's Get, Put and Delete. The adapter to atoom's
-// store port is written when atoom releases the key.
+// (docs/decisions/0004, 0006). Add is the shape of atoom's store port call Add with its idempotency key (atoom v0.16.0); Get, PutItem,
+// GetItem and DeleteItem are the port's Get, Put and Delete. Memory is the in-process Counter, and package atoomstore is the adapter
+// to atoom's store port.
 //
 // Every call is a point read or write of one key. The interface has no scan and no query, and no implementation may need one: the
-// role of a product over the table is GetItem, UpdateItem, PutItem and DeleteItem, and nothing wider (docs/decisions/0004).
+// role of a product over the table is GetItem, UpdateItem, PutItem and DeleteItem, and nothing wider (docs/decisions/0004). An
+// implementation must not need a conditional transaction either: PutItem and DeleteItem are one unconditional write each.
 //
-// TODO: adapter over the store port of github.com/truvity/atoom/store (drivers dynamodb and memory): Counter.Add becomes one
-// ItemService.Add call, with the idempotency key as the call's own field; Get, PutItem, GetItem and DeleteItem become the port's Get,
-// Put and Delete on the same table. The contract below is what the adapter must hold. The tests of it, runCounterContract in
-// counter_contract_test.go, are written over Counter alone; they move to an importable package when the adapter exists, and run
-// against it and against atoom's DynamoDB Local.
+// The contract below is what an implementation must hold. Its tests are package countertest, which Memory and atoomstore pass.
 type Counter interface {
 	// Add adds delta to the counter at key in one atomic write, and answers the counter after the add.
 	//
 	// The add is refused with ErrCeiling, and nothing is written, when the sum would pass ceiling. An absent or expired counter starts
 	// from 0; expiresAt is read only when the counter is made. idemKey names the operation: an Add whose idemKey the counter has
-	// already accepted, and still remembers, adds nothing, answers the counter as it is, and sets Replayed, even when the counter has
-	// since reached its ceiling. A counter remembers only its last N keys (atoom's store port: 128 by default, atoom record 0044) and
-	// evicts the oldest; it never refuses an Add because the set is full, and a repeat of an evicted key counts again. That is accepted:
-	// counters are approximate (docs/decisions/0002). delta is at least 1, ceiling at least 0 and idemKey is not empty.
+	// already accepted, and still remembers, adds nothing, answers the counter, and sets Replayed, even when the counter has since
+	// reached its ceiling. The counter it answers is the one of the first answer on atoom's store and the one as it is now on Memory;
+	// the two differ only when another add landed between the calls, and the number is approximate either way. A counter remembers
+	// only its last N keys (atoom's store port: 128 by default, 16 for its DynamoDB driver, atoom record 0044) and evicts the oldest;
+	// it never refuses an Add because the set is full, and a repeat of an evicted key counts again. That is accepted: counters are
+	// approximate (docs/decisions/0002). delta is at least 1, ceiling at least 0 and idemKey is not empty.
 	//
 	// Any other error means the store did not answer, and says nothing about the counter.
 	Add(ctx context.Context, key string, delta, ceiling int64, expiresAt time.Time, idemKey string) (AddResult, error)
