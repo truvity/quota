@@ -23,3 +23,4 @@ The Status line of a record is one of:
 | [0003](0003-the-plan-document.md) | The Plan document | The signed kind: lines of meter, period, ceiling, scope and fail mode; no prices |
 | [0004](0004-counter-keys-and-store.md) | Counter keys and the store | The key, DynamoDB per project, the time to live, the idempotency key |
 | [0005](0005-polyglot-sidecar.md) | The polyglot sidecar | How a JVM product uses quota: a Rust sidecar over a local socket. Design only. |
+| [0006](0006-a-customers-limit-is-stored-beside-its-counters.md) | A customer's limit is stored beside its counters | A limit per customer and meter as an item in the counters' table; the Plan's ceiling is the default; `SetLimit`, `GetLimit`, `DeleteLimit`, `Usage`; the role needs `DeleteItem` |

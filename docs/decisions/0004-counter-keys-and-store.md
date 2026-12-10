@@ -1,6 +1,6 @@
 # 0004. Counter keys and the store
 
-Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour, and the counter remembers only its last N keys (see "The idempotency key").
+Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour, and the counter remembers only its last N keys (see "The idempotency key"). Partly superseded by [0006](0006-a-customers-limit-is-stored-beside-its-counters.md): the table also holds limit items, and the interface has reads (see "Limit items" and "Reading a counter").
 
 ## Context
 
@@ -33,9 +33,31 @@ Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour,
 - **Open: the cost of the key.** A transaction that wrote a counter and an id record separately measured 91 to 149 a second on DynamoDB, against about 1,000 for a bare add ([0002](0002-admission-consumes-on-attempt.md)). atoom's design of the key decides whether it stays one conditional write on one item. quota's rule meanwhile: **gate only expensive, low-rate actions** (a link created, a document read by a vendor), never a cheap, high-rate one.
 - **Open: one hot item.** A product whose records carry one customer id puts every attempt on one item. A meter of that kind is not to be gated. atoom's issue on the DynamoDB hot partition is the place to measure it.
 
+### Limit items
+
+A customer's own limit is an item in the same table ([0006](0006-a-customers-limit-is-stored-beside-its-counters.md)), beside its counters.
+
+- **The key** is `limit/product/scope/scope-id/meter`, for example `limit/url-shortener/customer/cust-1/links.created`. It has five parts, and a counter key four, and no part holds a slash, so no key is both. The same rules hold for each part, and the whole key is at most 512 bytes.
+- **The value** is a small JSON object: `ceiling`, `updated_at` and an optional `valid_from`.
+- **No time to live.** A limit item carries no expiry attribute, so the table's time to live never removes it. It stays until `DeleteLimit` or the next `SetLimit`.
+- **The calls** are `PutItem` (`SetLimit`), `GetItem` (`GetLimit`, and the read of `Admit` and `Usage`) and `DeleteItem` (`DeleteLimit`): the store port's `Put`, `Get` and `Delete`.
+
+### The role of the product over the table
+
+The product's role over its project's table holds these four actions, on the table and nothing wider:
+
+| Action | Used by |
+|---|---|
+| `GetItem` | the read of a counter or a limit |
+| `UpdateItem` | the counter's atomic add (the store port's `Add`) |
+| `PutItem` | `SetLimit` |
+| `DeleteItem` | `DeleteLimit` only |
+
+`DeleteItem` is new with [0006](0006-a-customers-limit-is-stored-beside-its-counters.md), and the table's infrastructure change must grant it. **No `Scan`, no `Query`, no `BatchGetItem` and no index:** every read of quota is a point read of one key, `Usage` included, and the library has no call that lists.
+
 ### Reading a counter
 
-The interface has no read. `Decision.Total` and `Remaining` come with the add. None is planned: a counter is approximate and for admission only, and what was used is in audit's usage log ([0002](0002-admission-consumes-on-attempt.md)).
+`Counter.Get` reads a counter's value without adding to it, for `Usage`. `Decision.Total` and `Remaining` still come with the add. The value is approximate and for admission only, and what was used is in audit's usage log ([0002](0002-admission-consumes-on-attempt.md), [0006](0006-a-customers-limit-is-stored-beside-its-counters.md)).
 
 ## Consequences
 

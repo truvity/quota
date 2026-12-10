@@ -11,7 +11,7 @@ A product that sells by use, or that must cap what a customer can do, needs a ch
 ## Decision
 
 - **quota is a library that a product links, and a repository of design for it.** It decides, before an action, whether the action fits under a ceiling for a customer or an organization in a calendar period, and it counts the action when it does. The check is one atomic add ([0002](0002-admission-consumes-on-attempt.md)).
-- **quota is a sibling of audit and is built on atoom.** The counter store is atoom's store port, one DynamoDB table per project ([0004](0004-counter-keys-and-store.md)). The limits are a signed document of atoom's signed-document format ([0003](0003-the-plan-document.md)).
+- **quota is a sibling of audit and is built on atoom.** The counter store is atoom's store port, one DynamoDB table per project ([0004](0004-counter-keys-and-store.md)). The default limits are a signed document of atoom's signed-document format ([0003](0003-the-plan-document.md)), and a customer's own limit is an item in the same table ([0006](0006-a-customers-limit-is-stored-beside-its-counters.md)).
 - **quota is generic.** The words in it are meter, scope, period, ceiling, plan and product. It names no product's feature.
 - **The meters are audit's.** A line of a Plan names a meter that an audit `Meter` document declares, so that the unit a product limits is the unit it records. quota does not declare meters.
 

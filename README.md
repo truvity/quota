@@ -11,6 +11,10 @@ d, err := q.Admit(ctx, quota.AdmitRequest{
 })
 if err != nil { /* a malformed request, an id that is not a UUIDv7 or is outside the clock bounds: a bug, not a refusal */ }
 if !d.Allowed() { /* answer d.HTTPStatus(): 402 at the ceiling, 503 when the counter store is down */ }
+
+// when a customer's plan changes, and for the admin panel:
+_ = q.SetLimit(ctx, quota.SetLimitRequest{Product: "url-shortener", Scope: quota.ScopeCustomer, ScopeID: customerID, Meter: "links.created", Ceiling: 1000})
+rows, _ := q.Usage(ctx, quota.UsageRequest{Product: "url-shortener", Scope: quota.ScopeCustomer, ScopeID: customerID}) // each row is Approximate
 ```
 
 The rules, each decided in a [record](docs/decisions/README.md):
@@ -18,9 +22,11 @@ The rules, each decided in a [record](docs/decisions/README.md):
 - **Admit consumes on attempt.** One atomic add with a ceiling and the operation id as the idempotency key. No reservation, no commit, no refund ([0002](docs/decisions/0002-admission-consumes-on-attempt.md)).
 - **The operation id is a UUIDv7, and it picks the period.** The counter's period is the one of the id's time, so a retry just after midnight UTC counts once. An id that is not a canonical lower-case UUIDv7, or whose time is more than 2 minutes ahead of the clock or more than 1 hour (`IDMaxAge`) behind it, is a request error. A retry inside that hour replays the original decision while its key is among the counter's last 128 keys (atoom's default), and counts again after that, which is accepted because counters are approximate ([0002](docs/decisions/0002-admission-consumes-on-attempt.md)).
 - **A refusal is never metered, and maps to HTTP 402.** The counter does not move for a refused attempt.
-- **A Plan declares the limits.** A signed document per product: lines of meter, period (calendar month or day, UTC), ceiling, scope (customer or organization) and fail mode. No price ([0003](docs/decisions/0003-the-plan-document.md)).
+- **A Plan declares the limits.** A signed document per product: lines of meter, period (calendar month or day, UTC), default ceiling, scope (customer or organization) and fail mode. No price ([0003](docs/decisions/0003-the-plan-document.md)).
+- **A customer's own limit is stored beside its counters.** The product pushes it with `SetLimit` when a customer's plan changes (its own plan data stays the truth), reads it with `GetLimit` and drops it with `DeleteLimit`. `Admit` uses the stored limit if there is one, else the Plan's default; a default of 0 means no access without a limit ([0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)).
+- **`Usage` is the read for an admin panel.** For one customer it returns each meter's period, used, ceiling, where the ceiling came from and when it resets, as live counters marked approximate. Point reads only: no scan, no query. A bill is built from audit's usage log, never from this.
 - **The fail mode is declared per meter, with no default.** When the counter store does not answer, `open` allows the action with a flagged result, and `closed` refuses it as *unavailable*, never as *exhausted*.
-- **The counters are DynamoDB items, one table per project**, through atoom's store port; the memory driver serves tests ([0004](docs/decisions/0004-counter-keys-and-store.md)).
+- **The counters and the limits are DynamoDB items, one table per project**, through atoom's store port; the memory driver serves tests. The product's role over the table is GetItem, UpdateItem, PutItem and DeleteItem ([0004](docs/decisions/0004-counter-keys-and-store.md)).
 - **A JVM product uses a Rust sidecar over a local socket.** Described, not built ([0005](docs/decisions/0005-polyglot-sidecar.md)).
 
 ## What quota is not
@@ -31,12 +37,12 @@ The rules, each decided in a [record](docs/decisions/README.md):
 
 ## Status
 
-Step 1 of [the plan](docs/plan.md) is built here and not released: the Go package `github.com/truvity/quota` with `Admit`, the Plan loader, the period arithmetic, the counter interface and an in-memory counter, with tests that prove exactly-ceiling admission and idempotent repeats under concurrency. The adapter to atoom's store port waits for atoom's idempotency key on `Add`. Plan signature verification is a TODO with atoom's `signed` package. Nothing else is built.
+Step 1 of [the plan](docs/plan.md) is built here and not released: the Go package `github.com/truvity/quota` with `Admit`, the Plan loader, the period arithmetic, the counter interface and an in-memory counter, customer limits (`SetLimit`, `GetLimit`, `DeleteLimit`) and `Usage`, with tests that prove exactly-ceiling admission and idempotent repeats under concurrency. The adapter to atoom's store port waits for atoom's idempotency key on `Add`. Plan signature verification is a TODO with atoom's `signed` package. Nothing else is built.
 
 ## Read next
 
 - [The plan](docs/plan.md): the steps in order.
-- [Decision records](docs/decisions/README.md): 0001 to 0005.
+- [Decision records](docs/decisions/README.md): 0001 to 0006.
 - [AGENTS.md](AGENTS.md): the working rules of this repository.
 - [CHANGELOG.md](CHANGELOG.md).
 

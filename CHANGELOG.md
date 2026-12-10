@@ -10,7 +10,13 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 - **The Go package `github.com/truvity/quota`:** `Admit` with the decision it returns (`admitted`, `exhausted`, `unavailable`, and the `flagged` and `replayed` marks), the Plan loader with its validation (signature verification is a TODO), the calendar periods in UTC, the `Counter` interface with its contract tests, and the in-memory `Memory` counter.
 - **The tests:** table tests for the plan, the periods and `Admit`, and concurrency tests with `Memory`: a burst of 8 at 99 of 100 admits exactly one, 1,000 callers admit exactly the ceiling, and 50 repeats of one operation count once.
 
+- **Customer limits, `Usage` and a decision record:** `SetLimit`, `GetLimit` and `DeleteLimit` store a customer's own ceiling for a meter as an item beside its counters (key `limit/product/scope/scope-id/meter`, no time to live). `Admit` uses the stored limit when one is in force, else the Plan line's default ceiling, with one read of the limit and then the atomic add; `WithLimitCache(ttl)` is an optional in-process cache, off by default. A limit that cannot be read follows the meter's fail mode. `Usage` returns, for each meter of the Plan with a scope, the period, the counter's value, the ceiling and its source (`customer` or `default`), the reset time and `Approximate`, by point reads only. `Decision` gains `LimitSource`. [0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md) records it, and 0003, 0004 and 0005 are amended: the Plan's `ceiling` is the default ceiling, the table's role needs **DeleteItem** (for `DeleteLimit`) beside GetItem, UpdateItem and PutItem, and the sidecar serves the limit calls and `Usage`.
+- **The `Counter` interface** gains `Get`, `PutItem`, `GetItem` and `DeleteItem`, all single-key; `Memory` implements them, and `Memory.Get(key)` is now `Get(ctx, key)`.
+- **`Memory` models atoom's last-N idempotency keys** (`WithKeyLimit`, 128 by default): a repeat whose key was evicted counts again.
+
 ### Changed
+
+- **`IDMaxAge` defaults to 1 hour** (`DefaultIDMaxAge`), not the 7-day margin. It is still at most the margin.
 
 - **Ownership:** the usage and quota track owns the repository, as it owns audit (README, AGENTS.md).
 

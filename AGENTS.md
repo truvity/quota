@@ -26,4 +26,6 @@ The working rules of this repository, for AI agents. People follow the same rule
 - Restate atoom's or audit's contracts. Link to the port, block or record.
 - Add a default for the fail mode. A line that does not declare it is invalid.
 - Meter a refusal, or make `Admit` reserve, refund or retry. [Record 0002](docs/decisions/0002-admission-consumes-on-attempt.md) decides it.
-- Hold a limit in a product's code. The Plan is the source of every ceiling.
+- Hold a limit in a product's code. The Plan is the source of every default ceiling, and a customer's own limit is the item `SetLimit` stores ([record 0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)).
+- Add a call that scans or queries the table. The product's role has point reads and writes only; `Usage` reads one key per meter.
+- Put a plan name, a tier or a price in a limit item. It holds a ceiling and times, and the product's own data says why.

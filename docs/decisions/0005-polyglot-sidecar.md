@@ -1,6 +1,6 @@
 # 0005. The polyglot sidecar
 
-Status: accepted, 2026-12-10. Design only: nothing here is built.
+Status: accepted, 2026-12-10. Design only: nothing here is built. Extended by [0006](0006-a-customers-limit-is-stored-beside-its-counters.md): the sidecar also serves the limit calls and `Usage`.
 
 ## Context
 
@@ -11,6 +11,7 @@ quota is a Go library, and so is audit's emitter, with a Rust twin. atoom's bloc
 - **A JVM product uses a sidecar,** a Rust process in the product's pod that serves `Admit` on a local socket, as atoom's socket host serves its ports. The sidecar is the thin main of atoom's socket host with three things linked in: the store port client (the DynamoDB driver), audit's Rust emitter and quota's Rust twin.
 - **The socket is local.** A UNIX socket in a directory the pod shares between the two containers, behind atoom's socket guard. No TCP port, no token, no network hop beyond the pod.
 - **One contract for every language.** The sidecar serves Connect services on the socket: `Admit` of quota and the emit calls of audit. The JVM client is generated from the proto files, not written by hand, over a socket-capable HTTP client.
+- **The sidecar serves the limit calls and `Usage` too.** Beside `Admit`, the same Connect service has `SetLimit`, `GetLimit`, `DeleteLimit` and `Usage` ([0006](0006-a-customers-limit-is-stored-beside-its-counters.md)), so that a JVM product pushes a customer's limit when its plan changes and reads the standing of a customer for its admin panel, with the same requests, the same validation against the Plan and the same point reads as the Go library. A call that writes or reads limits needs no fail mode: a socket that is down is an error to the caller, who retries. The sidecar reads the limit cache's `ttl` from its own configuration, and the cache lives in the sidecar's process.
 - **The sidecar adds no semantics.** `Admit` through the socket gives the decision and the HTTP status of the library. The fail mode is the Plan's. A socket that is down is a store that does not answer: the JVM client maps it to the line's fail mode, which the client reads from the same Plan.
 - **A product with an outbox sends its stored usage message through the emitter's `SendMessage`.** The product builds the usage message inside the transaction of its action, with the operation id it passed to `Admit` as the message id (a UUIDv7, [0002](0002-admission-consumes-on-attempt.md)), and stores the prebuilt bytes in its outbox. The outbox relay then sends those stored bytes through `SendMessage` of audit's emitter, which takes the caller-supplied UUIDv7 id as it is and does not make a new one (audit pull request 66). The sidecar serves that call beside `Admit`, so a JVM product's relay needs no emitter of its own. The relay may run long after the action: the id's time is the time of the attempt, and only `Admit` holds it to the clock.
 - **Go and Rust products link the library** and need no sidecar.

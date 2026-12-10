@@ -25,7 +25,7 @@ A fuller design is possible: reserve units before the action, commit them when i
   - **The price of a long past bound.** An id that is new but names a time up to `IDMaxAge` back is indistinguishable from a retry, and counts in the period of its own time, if that counter still has room. A caller that makes its ids when the operation arrives never meets this. A product that wants a tighter bound sets `WithIDMaxAge`.
 - **A refusal is never metered.** A refused attempt writes nothing, adds nothing and carries no usage record. This is audit's rule ([audit 0007](https://github.com/truvity/audit/blob/master/docs/decisions/0007-meters.md)): a refusal by a limit is not use.
 - **A refusal maps to HTTP 402.** `Decision.HTTPStatus` gives 402 for an exhausted counter. A product may answer 429 for a plan's cap where that is its language; quota names the one status.
-- **The ceiling is the line's, per call.** A change of the Plan applies from the next call.
+- **The ceiling is read per call.** It is the customer's stored limit if there is one in force, else the line's default ceiling ([0006](0006-a-customers-limit-is-stored-beside-its-counters.md)). A change of the Plan or of a limit applies from the next call.
 
 ### The fail mode
 
