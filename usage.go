@@ -53,13 +53,13 @@ func (q *Quota) Usage(ctx context.Context, r UsageRequest) ([]MeterUsage, error)
 	}
 	plan, ok := q.plans[r.Product]
 	if !ok {
-		return nil, fmt.Errorf("%w: no plan for product %q", ErrInvalid, r.Product)
+		return nil, invalid(ReasonProduct, "product", "no plan for product %q", r.Product)
 	}
 	if r.Scope != ScopeCustomer && r.Scope != ScopeOrganization {
-		return nil, fmt.Errorf("%w: scope %q must be customer or organization", ErrInvalid, string(r.Scope))
+		return nil, invalid(ReasonScope, "scope", "scope %q must be customer or organization", string(r.Scope))
 	}
 	if !validPart(r.ScopeID) {
-		return nil, fmt.Errorf("%w: scope id is empty, too long or has a space, a slash or a non-ASCII byte", ErrInvalid)
+		return nil, invalid(ReasonScopeID, "scope_id", "scope id is empty, too long or has a space, a slash or a non-ASCII byte")
 	}
 	at := r.At
 	if at.IsZero() {
@@ -75,7 +75,7 @@ func (q *Quota) Usage(ctx context.Context, r UsageRequest) ([]MeterUsage, error)
 		ckey := Key(r.Product, r.ScopeID, line.Meter, period)
 		lkey := LimitKey(r.Product, r.Scope, r.ScopeID, line.Meter)
 		if len(ckey) > maxKeyBytes || len(lkey) > maxKeyBytes {
-			return nil, fmt.Errorf("%w: the key of meter %q is longer than %d bytes", ErrInvalid, line.Meter, maxKeyBytes)
+			return nil, invalid(ReasonKey, "scope_id", "the key of meter %q is longer than %d bytes", line.Meter, maxKeyBytes)
 		}
 		ceiling, src, err := q.ceilingFor(ctx, line, lkey, false)
 		if err != nil {

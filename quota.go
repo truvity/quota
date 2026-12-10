@@ -224,24 +224,24 @@ func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
 		return Decision{}, err
 	}
 	if r.Amount < 1 || r.Amount > MaxCeiling {
-		return Decision{}, fmt.Errorf("%w: amount %d must be between 1 and %d", ErrInvalid, r.Amount, int64(MaxCeiling))
+		return Decision{}, invalid(ReasonAmount, "amount", "amount %d must be between 1 and %d", r.Amount, int64(MaxCeiling))
 	}
 
 	at, ok := idTime(r.ID)
 	if !ok {
-		return Decision{}, fmt.Errorf("%w: id is not a canonical lower-case UUIDv7", ErrInvalid)
+		return Decision{}, invalid(ReasonID, "id", "id is not a canonical lower-case UUIDv7")
 	}
 	switch now := q.now(); {
 	case at.Sub(now) > q.skew:
-		return Decision{}, fmt.Errorf("%w: the time of the id is %s ahead of the clock, the most is %s", ErrInvalid, at.Sub(now).Round(time.Second), q.skew)
+		return Decision{}, invalid(ReasonIDTime, "id", "the time of the id is %s ahead of the clock, the most is %s", at.Sub(now).Round(time.Second), q.skew)
 	case now.Sub(at) > q.maxAge:
-		return Decision{}, fmt.Errorf("%w: the time of the id is %s behind the clock, the most is %s", ErrInvalid, now.Sub(at).Round(time.Second), q.maxAge)
+		return Decision{}, invalid(ReasonIDTime, "id", "the time of the id is %s behind the clock, the most is %s", now.Sub(at).Round(time.Second), q.maxAge)
 	}
 
 	period := line.Period.Key(at)
 	key := Key(r.Product, r.ScopeID, r.Meter, period)
 	if len(key) > maxKeyBytes {
-		return Decision{}, fmt.Errorf("%w: counter key is %d bytes, the most is %d", ErrInvalid, len(key), maxKeyBytes)
+		return Decision{}, invalid(ReasonKey, "scope_id", "counter key is %d bytes, the most is %d", len(key), maxKeyBytes)
 	}
 	end := line.Period.End(at)
 	d := Decision{Key: key, Period: period, ResetsAt: end}
@@ -250,7 +250,7 @@ func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
 	// read is a store that does not answer: the line's fail mode decides, as for the add.
 	lkey := LimitKey(r.Product, r.Scope, r.ScopeID, r.Meter)
 	if len(lkey) > maxKeyBytes {
-		return Decision{}, fmt.Errorf("%w: limit key is %d bytes, the most is %d", ErrInvalid, len(lkey), maxKeyBytes)
+		return Decision{}, invalid(ReasonKey, "scope_id", "limit key is %d bytes, the most is %d", len(lkey), maxKeyBytes)
 	}
 	ceiling, src, err := q.ceilingFor(ctx, line, lkey, true)
 	if err != nil {

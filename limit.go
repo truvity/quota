@@ -105,17 +105,17 @@ type SetLimitRequest struct {
 func (q *Quota) line(product string, scope Scope, scopeID, meter string) (Line, error) {
 	plan, ok := q.plans[product]
 	if !ok {
-		return Line{}, fmt.Errorf("%w: no plan for product %q", ErrInvalid, product)
+		return Line{}, invalid(ReasonProduct, "product", "no plan for product %q", product)
 	}
 	line, ok := plan.Line(meter)
 	if !ok {
-		return Line{}, fmt.Errorf("%w: product %q has no line for meter %q", ErrInvalid, product, meter)
+		return Line{}, invalid(ReasonMeter, "meter", "product %q has no line for meter %q", product, meter)
 	}
 	switch {
 	case scope != line.Scope:
-		return Line{}, fmt.Errorf("%w: meter %q counts by %s, the request says %s", ErrInvalid, meter, line.Scope, scope)
+		return Line{}, invalid(ReasonScope, "scope", "meter %q counts by %s, the request says %s", meter, line.Scope, scope)
 	case !validPart(scopeID):
-		return Line{}, fmt.Errorf("%w: scope id is empty, too long or has a space, a slash or a non-ASCII byte", ErrInvalid)
+		return Line{}, invalid(ReasonScopeID, "scope_id", "scope id is empty, too long or has a space, a slash or a non-ASCII byte")
 	}
 	return line, nil
 }
@@ -128,7 +128,7 @@ func (q *Quota) limitKey(r LimitRequest) (Line, string, error) {
 	}
 	key := LimitKey(r.Product, r.Scope, r.ScopeID, r.Meter)
 	if len(key) > maxKeyBytes {
-		return Line{}, "", fmt.Errorf("%w: limit key is %d bytes, the most is %d", ErrInvalid, len(key), maxKeyBytes)
+		return Line{}, "", invalid(ReasonKey, "scope_id", "limit key is %d bytes, the most is %d", len(key), maxKeyBytes)
 	}
 	return line, key, nil
 }
@@ -151,7 +151,7 @@ func (q *Quota) SetLimit(ctx context.Context, r SetLimitRequest) error {
 		return err
 	}
 	if r.Ceiling < 0 || r.Ceiling > MaxCeiling {
-		return fmt.Errorf("%w: ceiling %d must be between 0 and %d", ErrInvalid, r.Ceiling, int64(MaxCeiling))
+		return invalid(ReasonCeiling, "ceiling", "ceiling %d must be between 0 and %d", r.Ceiling, int64(MaxCeiling))
 	}
 	b, err := encodeLimit(Limit{Ceiling: r.Ceiling, UpdatedAt: q.now(), ValidFrom: r.ValidFrom})
 	if err != nil {
