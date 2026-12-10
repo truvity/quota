@@ -2,11 +2,11 @@
 
 A check before an action, with a ceiling: **admit it or refuse it, once, atomically.** A product asks `Admit` before it does paid or limited work. One atomic add on a counter either admits the action and counts it, or refuses it at the ceiling. The same operation id asked twice counts once, in the period of the id's own time.
 
-quota is a **block** in atoom's sense ([record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md)): a ConnectRPC contract, [`quota.v1alpha1.QuotaService`](proto/quota/v1alpha1/quota.proto), with a kit that tests it, over a Go implementation that calls only the store port. A Go host calls the block in-process through its generated client (`quotablock.InProcess`, below); a consumer in another language calls the same Go block as a process, behind a Go sidecar ([0007](docs/decisions/0007-quota-is-a-block.md), [the contract page](docs/quota-block.md)). It lives here until its second consumer, then moves into atoom.
+quota is a **block** in atoom's sense ([record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md)): a ConnectRPC contract, [`quota.v1alpha1.QuotaService`](proto/quota/v1alpha1/quota.proto), with a kit that tests it, over a Go implementation that calls only the store port. A Go host calls the block in-process through its generated client (`(*quotablock.Block).InProcess()`, below); a consumer in another language calls the same Go block as a process, behind a Go sidecar ([0007](docs/decisions/0007-quota-is-a-block.md), [the contract page](docs/quota-block.md)). It lives here until its second consumer, then moves into atoom.
 
 ## Usage
 
-**Call quota through the block's in-process client.** That is the way to call it ([0007](docs/decisions/0007-quota-is-a-block.md)): the generated `QuotaServiceClient` over an in-memory transport, `Block.InProcess()` (written `quotablock.InProcess` in the records).
+**Call quota through the block's in-process client.** That is the way to call it ([0007](docs/decisions/0007-quota-is-a-block.md)): the generated `QuotaServiceClient` over an in-memory transport, `Block.InProcess()`.
 
 ```go
 b, _ := quotablock.New(quotablock.Options{Counter: counter, Plans: []*quota.Plan{plan}, Rules: myRules}) // no default rules: AllowAll() for a test
