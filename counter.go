@@ -21,12 +21,13 @@ type Counter interface {
 	//
 	// The add is refused with ErrCeiling, and nothing is written, when the sum would pass ceiling. An absent or expired counter starts
 	// from 0; expiresAt is read only when the counter is made. idemKey names the operation: an Add whose idemKey the counter has
-	// already accepted, and still remembers, adds nothing, answers the counter, and sets Replayed, even when the counter has since
-	// reached its ceiling. The counter it answers is the one of the first answer on atoom's store and the one as it is now on Memory;
-	// the two differ only when another add landed between the calls, and the number is approximate either way. A counter remembers
-	// only its last N keys (atoom's store port: 128 by default, 16 for its DynamoDB driver, atoom record 0044) and evicts the oldest;
-	// it never refuses an Add because the set is full, and a repeat of an evicted key counts again. That is accepted: counters are
-	// approximate (docs/decisions/0002). delta is at least 1, ceiling at least 0 and idemKey is not empty.
+	// already accepted, and still remembers, adds nothing and sets Replayed, even when the counter has since reached its ceiling.
+	// The Total it answers is the total of the FIRST answer for that idemKey, the counter right after the first add, and not the
+	// counter as it is now: an add of another key between the two calls does not change what the replay answers. Every implementation
+	// holds this, as atoom's store does (docs/decisions/0004), so a replayed Decision says what the first attempt was told. A counter
+	// remembers only its last N keys (atoom's store port: 128 by default for its memory driver, 16 for its DynamoDB driver, atoom
+	// record 0044) and evicts the oldest; it never refuses an Add because the set is full, and a repeat of an evicted key counts again.
+	// That is accepted: counters are approximate (docs/decisions/0002). delta is at least 1, ceiling at least 0 and idemKey is not empty.
 	//
 	// Any other error means the store did not answer, and says nothing about the counter.
 	Add(ctx context.Context, key string, delta, ceiling int64, expiresAt time.Time, idemKey string) (AddResult, error)
@@ -48,7 +49,7 @@ type Counter interface {
 
 // AddResult is the answer of an Add that the counter accepted.
 type AddResult struct {
-	// Total is the counter after the add; for a replay, the counter as it is now.
+	// Total is the counter after the add; for a replay, the counter after the first add of that idempotency key.
 	Total int64
 	// Replayed is true when idemKey had been accepted before, so that nothing was added.
 	Replayed bool

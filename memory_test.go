@@ -130,10 +130,10 @@ func TestMemoryKeepsOnlyTheLastKeys(t *testing.T) {
 			t.Fatalf("op-%d: %+v, %v", i, got, err)
 		}
 	}
-	// op-2 .. op-5 are remembered: a repeat adds nothing.
+	// op-2 .. op-5 are remembered: a repeat adds nothing and answers the total of its first answer.
 	for i := 2; i <= n+1; i++ {
 		got, err := m.Add(ctx, "k", 1, 100, exp, "op-"+itoa(i))
-		if err != nil || !got.Replayed || got.Total != n+1 {
+		if err != nil || !got.Replayed || got.Total != int64(i) {
 			t.Fatalf("repeat of op-%d: %+v, %v", i, got, err)
 		}
 	}

@@ -14,9 +14,9 @@ import (
 const DefaultMargin = 7 * 24 * time.Hour
 
 // DefaultIDMaxAge is how far behind the clock the time of an operation id may be by default, and so how long after its first attempt
-// a retry may still replay: the counter keeps only its last few idempotency keys (atoom's store port, default 128), so an old retry
-// would find its key evicted and count again. An hour is a queue worker's retry, and short enough that the last 128 keys are still
-// the keys of the last hour on a counter that is not hot. WithIDMaxAge changes it, up to the margin.
+// a retry may still replay: the counter keeps only its last few idempotency keys (atoom's store port: 16 on DynamoDB, 128 in memory),
+// so an old retry would find its key evicted and count again. An hour is a queue worker's retry; on a busy counter a retry later than
+// the last N requests on it may count twice, which is accepted (docs/decisions/0004). WithIDMaxAge changes it, up to the margin.
 const DefaultIDMaxAge = time.Hour
 
 const (
@@ -137,8 +137,8 @@ func WithIDSkew(d time.Duration) Option { return func(q *Quota) { q.skew = d } }
 // WithIDMaxAge sets how far behind the clock the time of an operation id may be, and so how long after its first attempt a retry still
 // gets the original decision back. It must be above zero and at most the margin (WithMargin), because the counter that remembers the
 // id lives until the end of the id's period plus the margin. The default is DefaultIDMaxAge (1 hour), or the margin if that is lower.
-// A retry replays only while its id is also among the counter's last keys (atoom keeps 128 by default): a retry whose key has been
-// evicted counts again, which is accepted because counters are approximate (docs/decisions/0002).
+// A retry replays only while its id is also among the counter's last keys (atoom keeps 16 by default on DynamoDB, 128 in memory): a
+// retry whose key has been evicted counts again, which is accepted because counters are approximate (docs/decisions/0002).
 func WithIDMaxAge(d time.Duration) Option { return func(q *Quota) { q.maxAge = d } }
 
 // WithMargin sets how long past its period a counter lives (DefaultMargin).

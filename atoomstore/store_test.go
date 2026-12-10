@@ -275,8 +275,8 @@ func TestExpiryComesFromTheStore(t *testing.T) {
 	}
 }
 
-// What the store answers to a repeat is the first answer (store port, "The idempotency key"). quota.Memory answers the counter as it is
-// now; the two agree until another add lands between the first call and the repeat.
+// What the store answers to a repeat is the first answer (store port, "The idempotency key"). quota.Memory answers the same, and so
+// does every Counter (countertest: "a replay answers the total of the first answer").
 func TestReplayAnswersTheFirstTotal(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newAdapter(t, newFakeStore())

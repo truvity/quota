@@ -63,6 +63,31 @@ func Run(t *testing.T, newCounter func(t *testing.T) quota.Counter) {
 			t.Fatalf("a new id at the ceiling: %v", err)
 		}
 	})
+	t.Run("a replay answers the total of the first answer, not the counter now", func(t *testing.T) {
+		c := newCounter(t)
+		first, err := c.Add(ctx, "k", 2, 100, exp, "op-1")
+		if err != nil || first.Total != 2 || first.Replayed {
+			t.Fatalf("first add: %+v, %v", first, err)
+		}
+		// Other adds land between the first call and the replay: on this key, and on another key with the same id.
+		if got, err := c.Add(ctx, "k", 3, 100, exp, "op-2"); err != nil || got.Total != 5 {
+			t.Fatalf("second add: %+v, %v", got, err)
+		}
+		if _, err := c.Add(ctx, "other", 7, 100, exp, "op-1"); err != nil {
+			t.Fatal(err)
+		}
+		got, err := c.Add(ctx, "k", 2, 100, exp, "op-1")
+		if err != nil || !got.Replayed || got.Total != first.Total {
+			t.Fatalf("replay of op-1: %+v, %v; want the first total %d, not the counter now (5)", got, err, first.Total)
+		}
+		again, err := c.Add(ctx, "k", 3, 100, exp, "op-2") // the later key keeps its own first total
+		if err != nil || !again.Replayed || again.Total != 5 {
+			t.Fatalf("replay of op-2: %+v, %v; want 5", again, err)
+		}
+		if n, ok, err := c.Get(ctx, "k"); err != nil || !ok || n != 5 {
+			t.Fatalf("a replay counted: %d, %v, %v", n, ok, err)
+		}
+	})
 	t.Run("an id counts once for one key, and again for another", func(t *testing.T) {
 		c := newCounter(t)
 		if _, err := c.Add(ctx, "k1", 1, 5, exp, "op"); err != nil {

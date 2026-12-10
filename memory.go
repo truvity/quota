@@ -20,15 +20,16 @@ type Memory struct {
 	keys  int               // how many idempotency keys a counter remembers
 }
 
-// DefaultKeyLimit is how many idempotency keys a Memory counter remembers: the last 128, as atoom's store port does by default
-// (atoom record 0044). When a new key arrives at a full counter, the oldest is forgotten, and a repeat of that one counts again.
+// DefaultKeyLimit is how many idempotency keys a Memory counter remembers: the last 128, as the memory driver of atoom's store port
+// does by default (atoom's DynamoDB driver keeps 16 by default, and quota does not raise it: docs/decisions/0004). When a new key
+// arrives at a full counter, the oldest is forgotten, and a repeat of that one counts again.
 const DefaultKeyLimit = 128
 
 type memoryItem struct {
 	total     int64
-	expiresAt time.Time // the zero time: no expiry
-	seen      map[string]struct{}
-	order     []string // the remembered keys, oldest first
+	expiresAt time.Time        // the zero time: no expiry
+	seen      map[string]int64 // each remembered key, with the total the counter answered when the key was first accepted
+	order     []string         // the remembered keys, oldest first
 }
 
 // NewMemory returns an empty Memory that reads the time of expiry from the system clock.
@@ -69,16 +70,16 @@ func (m *Memory) Add(ctx context.Context, key string, delta, ceiling int64, expi
 		ok = false
 	}
 	if !ok {
-		it = &memoryItem{expiresAt: expiresAt, seen: map[string]struct{}{}}
+		it = &memoryItem{expiresAt: expiresAt, seen: map[string]int64{}}
 	}
-	if _, replay := it.seen[idemKey]; replay {
-		return AddResult{Total: it.total, Replayed: true}, nil
+	if first, replay := it.seen[idemKey]; replay {
+		return AddResult{Total: first, Replayed: true}, nil // the total of the first answer, as atoom's store answers
 	}
 	if it.total > math.MaxInt64-delta || it.total+delta > ceiling {
 		return AddResult{}, ErrCeiling
 	}
 	it.total += delta
-	it.seen[idemKey] = struct{}{}
+	it.seen[idemKey] = it.total
 	it.order = append(it.order, idemKey)
 	if len(it.order) > m.keys {
 		delete(it.seen, it.order[0]) // the oldest key is forgotten: a repeat of it counts again
