@@ -22,6 +22,6 @@ The Status line of a record is one of:
 | [0002](0002-admission-consumes-on-attempt.md) | Admission consumes on attempt | One atomic add with a ceiling and an idempotency key (a UUIDv7 that also picks the period); no reservation, no refund; the fail mode; 402; counters approximate, no reconciler |
 | [0003](0003-the-plan-document.md) | The Plan document | The signed kind: lines of meter, period, ceiling, scope and fail mode; no prices |
 | [0004](0004-counter-keys-and-store.md) | Counter keys and the store | The key, DynamoDB per project, the time to live, the idempotency key |
-| [0005](0005-polyglot-sidecar.md) | The polyglot sidecar | How a JVM product uses quota: a Rust sidecar over a local socket. Design only. |
+| [0005](0005-polyglot-sidecar.md) | The polyglot sidecar | How a non-Go product uses quota: a Go sidecar over a local socket (amended 2026-12-10: Go, no Rust twin). Design only. |
 | [0006](0006-a-customers-limit-is-stored-beside-its-counters.md) | A customer's limit is stored beside its counters | A limit per customer and meter as an item in the counters' table; the Plan's ceiling is the default; `SetLimit`, `GetLimit`, `DeleteLimit`, `Usage`; the role needs `DeleteItem` |
 | [0007](0007-quota-is-a-block.md) | quota is a block | atoom's block shape (0008, 0009): the contract `quota.v1alpha1.QuotaService`, a kit, the Go core as the implementation, the host's rules; in this repository until its second consumer, then atoom. The four options and why the third |

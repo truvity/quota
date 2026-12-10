@@ -39,10 +39,10 @@ An `Admit` that can be decided is an `AdmitResponse`, never an error:
 
 ## Plans, scopes and ids
 
-- **The Plans are the host's declaration.** `quotablock.New` takes the Plans, one for each product, as `quota.New` does; a call names a product that has one and a meter that its Plan holds, and any other is refused (`product`, `meter`). The host verifies the signed document of a Plan before it builds the block (`quota.ParsePlan` still has its TODO for the signature, [0003](decisions/0003-the-plan-document.md)). The Plans are fixed for the life of the block.
+- **The Plans are the host's declaration.** `quotablock.New` takes the Plans, one for each product, as `quota.New` does; a call names a product that has one and a meter that its Plan holds, and any other is refused (`product`, `meter`). The host verifies the signed document of a Plan before it builds the block (`quota.ParsePlan` still has its TODO for the signature, [0003](decisions/0003-the-plan-document.md)). The Plans are fixed at block start for v0.1.0 (owner, 2026-12-10): a product redeploys to change them, and signed Plans with a reload come later with the signature work ([the plan](plan.md)).
 - **A scope** is `SCOPE_CUSTOMER` or `SCOPE_ORGANIZATION`, and must be the scope of the meter's line: a request with the other is refused (`scope`), so one meter is never counted twice. `SCOPE_UNSPECIFIED` is refused.
 - **A scope id** is the customer's or organization's id: 1 to 128 printable ASCII octets, no space and no slash, opaque and never personal data.
-- **The authorization** of a call is opaque bytes that the block hands to the rules and never reads.
+- **The authorization** of a call is opaque bytes that the block hands to the rules and never reads. It stays on every request (owner, 2026-12-10); a host that does not use it sends nothing.
 
 ## The rules
 
@@ -63,7 +63,22 @@ type Rules interface { Decide(ctx context.Context, r Request) error }
 - **A nil return allows the call.** An error refuses it: a `*connect.Error` goes to the caller as it is (a host that answers with its own reasons), and any other error is `permission_denied`, reason `rule`, with nothing of its text.
 - **The operations split by what they are for.** `OpAdmit` is the product's request path, for any caller that may do the action. `OpSetLimit` and `OpDeleteLimit` are the product's admin path, made when a customer's plan changes. `OpGetLimit` and `OpUsage` are reads, for an admin panel. A host with one in-process consumer that is the only caller may allow all; a host with more tells them apart here, and binds each caller to its products.
 - **There is no default.** `quotablock.New` refuses options without `Rules`. `AllowAll()` allows every call, for tests and for a host that has decided who may call by giving the client to one consumer; `DenyAll()` refuses every call.
+- **A host with several callers binds each to its products** (next section).
 - **The caller is the host's to find in the context:** a peer from the socket, or what the host's interceptor put there (`Handler(opts...)` and `InProcessWith` take handler options). The block knows no identity.
+
+### Binding callers to products
+
+The block trusts the `product` of a request as far as the rules allow it, so a host that serves more than one caller must bind each caller to the products it may name (0007, owner, 2026-12-10). `quotablock.BindProducts` is the helper:
+
+```go
+rules := quotablock.BindProducts(
+    func(ctx context.Context) (string, bool) { return callerFromMyInterceptor(ctx) }, // the host's way to find the caller
+    map[string][]string{"billing-service": {"url-shortener"}, "admin-panel": {"url-shortener", "other-product"}},
+    quotablock.AllowAll(), // next: what a bound caller may do; a rule that tells Admit from SetLimit when the binding is not the whole rule
+)
+```
+
+A call is denied, and `next` is not asked, when the function finds no caller, when the caller has no entry, or when the product is not one of the caller's (an empty or unknown product included). Every denial is the same plain refusal, `permission_denied` with reason `rule`, so a caller learns nothing of which products exist, which callers exist, or which products another caller has; the rules run before the Plan is consulted. A call that passes goes to `next`, whose answer stands. The table is copied when the rules are built. A nil function or a nil `next` denies every call.
 
 ## Refusals
 

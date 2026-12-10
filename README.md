@@ -2,22 +2,30 @@
 
 A check before an action, with a ceiling: **admit it or refuse it, once, atomically.** A product asks `Admit` before it does paid or limited work. One atomic add on a counter either admits the action and counts it, or refuses it at the ceiling. The same operation id asked twice counts once, in the period of the id's own time.
 
-quota is a **block** in atoom's sense ([record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md)): a ConnectRPC contract, [`quota.v1alpha1.QuotaService`](proto/quota/v1alpha1/quota.proto), with a kit that tests it, over a Go implementation that calls only the store port. A Go product calls the library directly, as below, or the block in-process; a consumer in another language calls it as a process ([0007](docs/decisions/0007-quota-is-a-block.md), [the contract page](docs/quota-block.md)). It lives here until its second consumer, then moves into atoom.
+quota is a **block** in atoom's sense ([record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md)): a ConnectRPC contract, [`quota.v1alpha1.QuotaService`](proto/quota/v1alpha1/quota.proto), with a kit that tests it, over a Go implementation that calls only the store port. A Go host calls the block in-process through its generated client (`quotablock.InProcess`, below); a consumer in another language calls the same Go block as a process, behind a Go sidecar ([0007](docs/decisions/0007-quota-is-a-block.md), [the contract page](docs/quota-block.md)). It lives here until its second consumer, then moves into atoom.
+
+## Usage
+
+**Call quota through the block's in-process client.** That is the way to call it ([0007](docs/decisions/0007-quota-is-a-block.md)): the generated `QuotaServiceClient` over an in-memory transport, `Block.InProcess()` (written `quotablock.InProcess` in the records).
 
 ```go
-q, _ := quota.New(counter, []*quota.Plan{plan})
+b, _ := quotablock.New(quotablock.Options{Counter: counter, Plans: []*quota.Plan{plan}, Rules: myRules}) // no default rules: AllowAll() for a test
+client, stop := b.InProcess()
+defer stop()
 
-d, err := q.Admit(ctx, quota.AdmitRequest{
-    Product: "url-shortener", Scope: quota.ScopeCustomer, ScopeID: customerID,
-    Meter: "links.created", Amount: 1, ID: operationID, // a lower-case UUIDv7, made once and kept for every retry
-})
-if err != nil { /* a malformed request, an id that is not a UUIDv7 or is outside the clock bounds: a bug, not a refusal */ }
-if !d.Allowed() { /* answer d.HTTPStatus(): 402 at the ceiling, 503 when the counter store is down */ }
+res, err := client.Admit(ctx, connect.NewRequest(&quotav1alpha1.AdmitRequest{
+    Product: "url-shortener", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID,
+    Meter: "links.created", Amount: 1, Id: operationID, // a lower-case UUIDv7, made once and kept for every retry
+}))
+if err != nil { /* a refused call (a Connect error with atoom's Refusal detail): a malformed request, an id outside the clock bounds, or the host's rules: a bug or a denial */ }
+switch res.Msg.Outcome { /* ADMITTED; EXHAUSTED: answer res.Msg.HttpStatus (402); UNAVAILABLE: 503 when the counter store is down */ }
 
 // when a customer's plan changes, and for the admin panel:
-_ = q.SetLimit(ctx, quota.SetLimitRequest{Product: "url-shortener", Scope: quota.ScopeCustomer, ScopeID: customerID, Meter: "links.created", Ceiling: 1000})
-rows, _ := q.Usage(ctx, quota.UsageRequest{Product: "url-shortener", Scope: quota.ScopeCustomer, ScopeID: customerID}) // each row is Approximate
+_, _ = client.SetLimit(ctx, connect.NewRequest(&quotav1alpha1.SetLimitRequest{Product: "url-shortener", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID, Meter: "links.created", Ceiling: 1000}))
+rows, _ := client.Usage(ctx, connect.NewRequest(&quotav1alpha1.UsageRequest{Product: "url-shortener", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID})) // each row is approximate
 ```
+
+Until the move into atoom the core Go API (`quota.New`, `Quota.Admit` and the rest) stays public in this repository, and it is what the block is built over. New hosts should not call it directly: after the move into atoom it stops being public, and the block's in-process client is the only Go way in.
 
 The rules, each decided in a [record](docs/decisions/README.md):
 
@@ -30,7 +38,8 @@ The rules, each decided in a [record](docs/decisions/README.md):
 - **The fail mode is declared per meter, with no default.** When the counter store does not answer, `open` allows the action with a flagged result, and `closed` refuses it as *unavailable*, never as *exhausted*.
 - **The counters and the limits are DynamoDB items, one table per project**, through atoom's store port, by the adapter in package `atoomstore`, which sends no transaction with a condition; `Memory` and an in-process store serve tests. The product's role over the table is GetItem, UpdateItem, PutItem and DeleteItem ([0004](docs/decisions/0004-counter-keys-and-store.md)).
 - **quota is a block.** The Go core is the implementation; package `quotablock` serves `QuotaService` over it, asks the host's rules before every call and refuses with atoom's `Refusal` detail; package `conformance` is the kit ([0007](docs/decisions/0007-quota-is-a-block.md)).
-- **A JVM product uses a sidecar over a local socket.** Described, not built; whether it is the Go block behind a thin main or the Rust twin of 0005 is open ([0005](docs/decisions/0005-polyglot-sidecar.md), [0007](docs/decisions/0007-quota-is-a-block.md)).
+- **A non-Go product uses a Go sidecar over a local socket.** Decided and not built: the block's thin main, with audit's Go emitter and atoom's Go DynamoDB driver in one process. One implementation of quota, in Go, and no Rust twin; the thin main comes when the first non-Go consumer is named ([0005](docs/decisions/0005-polyglot-sidecar.md), [0007](docs/decisions/0007-quota-is-a-block.md)).
+- **A host with several callers binds caller to product** in its rules, with `quotablock.BindProducts`; the Plans are fixed at block start, and a product redeploys to change them ([0007](docs/decisions/0007-quota-is-a-block.md)).
 
 ## What quota is not
 
@@ -63,17 +72,7 @@ q, _ := quota.New(counter, []*quota.Plan{plan})
 
 ## The block
 
-```go
-b, _ := quotablock.New(quotablock.Options{Counter: counter, Plans: []*quota.Plan{plan}, Rules: myRules}) // no default rules: AllowAll() for a test
-client, stop := b.InProcess() // the generated QuotaServiceClient over an in-memory transport; b.Handler() mounts it on a socket
-defer stop()
-res, _ := client.Admit(ctx, connect.NewRequest(&quotav1alpha1.AdmitRequest{
-    Product: "url-shortener", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID, Meter: "links.created", Amount: 1, Id: operationID,
-}))
-// res.Msg.Outcome is ADMITTED, EXHAUSTED (res.Msg.HttpStatus 402) or UNAVAILABLE (503); a refused call is a Connect error with atoom's Refusal detail
-```
-
-`conformance.Run` is the kit: it holds any host of the contract to the rules, with `conformance.Plans()` and `conformance.Rules()`. See [the contract page](docs/quota-block.md).
+`b.Handler()` mounts the same service on a socket, and a consumer in another language calls it there with a client generated from the proto. `quotablock.BindProducts` binds each caller of a host to its products in the rules. `conformance.Run` is the kit: it holds any host of the contract to the rules, with `conformance.Plans()` and `conformance.Rules()`. See [the contract page](docs/quota-block.md).
 
 ## Develop
 
