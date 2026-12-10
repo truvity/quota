@@ -6,7 +6,9 @@
     "go": "1.27.3",
     "golangci-lint": "2.15.0",
     "govulncheck": "1.9.0",
-    "goreleaser": "2.17.1"
+    "goreleaser": "2.17.1",
+    "buf": "1.75.0",
+    "protoc-gen-go": "1.36.12"
   },
   "shell": {
     "init_hook": [],

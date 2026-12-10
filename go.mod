@@ -10,3 +10,5 @@ require (
 	github.com/truvity/atoom/store v0.16.0
 	google.golang.org/protobuf v1.36.12
 )
+
+tool connectrpc.com/connect/cmd/protoc-gen-connect-go

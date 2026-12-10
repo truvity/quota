@@ -1,0 +1,157 @@
+// The contract of the quota block (docs/quota-block.md): admit a paid or limited action before it runs, with one atomic add on a counter
+// that refuses at a ceiling; keep a customer's own ceiling beside its counters; read the standing of a customer's meters. The block is
+// built from the store port (the counters and the limits are items of one table) and nothing else. Its host supplies the Plan (the meters,
+// the periods, the default ceilings, the fail modes) and the rules (who may do what). The decisions are the records in docs/decisions.
+//
+// How a call refuses. A refusal of a call is a Connect error with the atoom.common.v1alpha1.Refusal detail: a reason from the closed
+// list below and the path of the request field at fault, never a value.
+//
+//   invalid_argument     product     the product has no Plan
+//   invalid_argument     meter       the product's Plan has no line for the meter
+//   invalid_argument     scope       the scope is unset, is not customer or organization, or is not the scope of the meter's line
+//   invalid_argument     scope_id    empty, longer than 128 octets, or with a space, a slash or a non-ASCII octet
+//   invalid_argument     amount      below 1 or above 2^53-1
+//   invalid_argument     id          not a canonical lower-case UUIDv7
+//   invalid_argument     id_time     the time of the id is too far ahead of the clock (2 minutes) or too far behind it (1 hour by default)
+//   invalid_argument     ceiling     below 0 or above 2^53-1
+//   invalid_argument     key         the key of the counter or of the limit would be longer than the store port takes
+//   invalid_argument     timestamp   valid_from or at is not a valid timestamp
+//   permission_denied    rule        the host's rules refused the call
+//   unavailable          store       the store did not answer a SetLimit, GetLimit, DeleteLimit or Usage
+//   canceled             canceled    the caller went away
+//   deadline_exceeded    deadline    the caller's deadline passed
+//   internal             internal    a fault of the block or of its store adapter; the message holds nothing else
+//
+// An Admit that the ceiling refuses, or that the store could not answer, is not a refusal of the call: it is an AdmitResponse whose
+// outcome says so, because the product maps it to 402 or 503 and records it (docs/decisions/0002).
+syntax = "proto3";
+
+package quota.v1alpha1;
+
+import "google/protobuf/timestamp.proto";
+
+// QuotaService is served by the quota block. It adds no meaning to the Go library's calls: each RPC is the Go call of the same name,
+// with the same validation against the Plan, the same fail modes and the same point reads and writes.
+service QuotaService {
+  rpc Admit(AdmitRequest) returns (AdmitResponse);                   // one attempt of one operation: counted and admitted, or refused at the ceiling
+  rpc SetLimit(SetLimitRequest) returns (SetLimitResponse);          // a customer's own ceiling for a meter, replacing what was stored
+  rpc GetLimit(GetLimitRequest) returns (GetLimitResponse);          // a customer's stored ceiling for a meter, if there is one
+  rpc DeleteLimit(DeleteLimitRequest) returns (DeleteLimitResponse); // removes a customer's stored ceiling: the Plan's default applies again
+  rpc Usage(UsageRequest) returns (UsageResponse);                   // the standing of every meter of a customer, for a product's admin panel
+}
+
+// Scope says whose counter it is: one counter per customer, or one per organization, never both for one meter.
+enum Scope {
+  SCOPE_UNSPECIFIED = 0;   // not set: a request must name a scope
+  SCOPE_CUSTOMER = 1;      // one counter per customer id
+  SCOPE_ORGANIZATION = 2;  // one counter per organization id
+}
+
+// Outcome is what Admit decided.
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;  // never sent by the block
+  OUTCOME_ADMITTED = 1;     // the action may run: counted now, or counted by an earlier attempt of the same id (replayed), or admitted without the store's answer (flagged)
+  OUTCOME_EXHAUSTED = 2;    // the ceiling would be passed; nothing was counted and nothing is to be metered. The product answers 402
+  OUTCOME_UNAVAILABLE = 3;  // the store did not answer and the meter's line fails closed; not a statement about the ceiling. The product answers 503
+}
+
+// LimitSource says where a ceiling came from.
+enum LimitSource {
+  LIMIT_SOURCE_UNSPECIFIED = 0;  // not known: the limit could not be read
+  LIMIT_SOURCE_CUSTOMER = 1;     // the customer's stored limit, in force
+  LIMIT_SOURCE_DEFAULT = 2;      // the customer has no limit in force: the default ceiling of the Plan's line
+}
+
+// AdmitRequest is one attempt of one operation.
+message AdmitRequest {
+  string product = 1;        // the product whose Plan holds the meter
+  Scope scope = 2;           // the scope of the meter's line; a request with another scope is refused (reason scope), so one meter is never counted by customer and by organization
+  string scope_id = 3;       // the customer id or the organization id: opaque, never personal data; 1 to 128 printable ASCII octets, no space and no slash
+  string meter = 4;          // a meter of the product's Plan
+  int64 amount = 5;          // the units of this attempt, 1 to 2^53-1
+  string id = 6;             // the operation id and the idempotency key: a canonical lower-case UUIDv7 that the caller makes once and keeps for every retry; its time picks the period
+  bytes authorization = 7;   // opaque to the block: handed to the host's rules
+}
+
+// AdmitResponse is the decision.
+message AdmitResponse {
+  Outcome outcome = 1;             // admitted, exhausted or unavailable
+  bool flagged = 2;                // admitted without the store's answer, because the line fails open and the store did not answer; the amount is not counted, now or later. The caller records the flag
+  bool replayed = 3;               // an earlier attempt with the same id had been admitted, so this one counted nothing; total is the total of that first answer
+  string key = 4;                  // the counter's key: product/scope-id/meter/period
+  string period = 5;               // the period of the counter, as in its key: "2026-12" or "2026-12-10"
+  google.protobuf.Timestamp resets_at = 6;  // the instant the period ends and the counter starts again from 0
+  int64 ceiling = 7;               // the ceiling in force; 0 with limit_source unspecified when the limit could not be read
+  LimitSource limit_source = 8;    // where the ceiling came from
+  int64 total = 9;                 // the counter after this attempt; 0 when the counter gave no number (unavailable, flagged, exhausted)
+  int64 remaining = 10;            // the units left under the ceiling; 0 in the same cases
+  int32 http_status = 11;          // what a product answers: 200 admitted, 402 exhausted, 503 unavailable
+}
+
+// SetLimitRequest sets the limit of one customer for one meter. It replaces the stored limit whole and is last write wins.
+message SetLimitRequest {
+  string product = 1;                       // a product with a Plan
+  Scope scope = 2;                          // the scope of the meter's line
+  string scope_id = 3;                      // the customer or organization id, as for Admit
+  string meter = 4;                         // a meter of the product's Plan
+  int64 ceiling = 5;                        // the most units the counter admits in a period, 0 to 2^53-1; 0 admits nothing, which is how a product blocks a customer
+  google.protobuf.Timestamp valid_from = 6; // optional: before it the limit counts as absent and the default applies. Unset means in force at once
+  bytes authorization = 7;                  // opaque to the block: handed to the host's rules
+}
+
+// SetLimitResponse says the limit was written.
+message SetLimitResponse {}
+
+// GetLimitRequest names one customer's limit for one meter.
+message GetLimitRequest {
+  string product = 1;        // a product with a Plan
+  Scope scope = 2;           // the scope of the meter's line
+  string scope_id = 3;       // the customer or organization id
+  string meter = 4;          // a meter of the product's Plan
+  bytes authorization = 5;   // opaque to the block: handed to the host's rules
+}
+
+// GetLimitResponse is the stored limit, whether or not it is in force yet.
+message GetLimitResponse {
+  bool found = 1;                           // whether a limit is stored; when false the other fields are unset
+  int64 ceiling = 2;                        // the stored ceiling
+  google.protobuf.Timestamp updated_at = 3; // the time of the write, by the clock of the process that wrote it
+  google.protobuf.Timestamp valid_from = 4; // the instant it takes effect; unset means it was in force at once
+}
+
+// DeleteLimitRequest names the limit to remove.
+message DeleteLimitRequest {
+  string product = 1;        // a product with a Plan
+  Scope scope = 2;           // the scope of the meter's line
+  string scope_id = 3;       // the customer or organization id
+  string meter = 4;          // a meter of the product's Plan
+  bytes authorization = 5;   // opaque to the block: handed to the host's rules
+}
+
+// DeleteLimitResponse says the limit is gone; deleting a limit that was not there is the same answer.
+message DeleteLimitResponse {}
+
+// UsageRequest asks for the standing of one customer or organization, for a product's admin panel.
+message UsageRequest {
+  string product = 1;                // a product with a Plan
+  Scope scope = 2;                   // selects the meters: those of the Plan whose line has this scope
+  string scope_id = 3;               // the customer or organization id
+  google.protobuf.Timestamp at = 4;  // picks the period of each meter: the one the time falls in. Unset means now. A period older than the counters' margin reads as 0 used
+  bytes authorization = 5;           // opaque to the block: handed to the host's rules
+}
+
+// UsageResponse is the standing, ordered by meter name.
+message UsageResponse {
+  repeated MeterUsage meters = 1;  // empty when the Plan has no meter of the scope
+}
+
+// MeterUsage is the standing of one meter for one customer in one period.
+message MeterUsage {
+  string meter = 1;                         // the meter
+  string period = 2;                        // the period key, as in the counter's key: "2026-12" or "2026-12-10"
+  int64 used = 3;                           // the counter's value, 0 if the customer has no counter in the period; it may be above ceiling after a ceiling was lowered
+  int64 ceiling = 4;                        // the customer's stored limit if one is in force, else the default ceiling of the Plan's line
+  LimitSource limit_source = 5;             // which of the two
+  google.protobuf.Timestamp resets_at = 6;  // the instant the period ends and the counter starts again from 0
+  bool approximate = 7;                     // always true: a counter is approximate and for admission only; what was used, and so what is billed, is the usage log's (docs/decisions/0002, 0006)
+}
