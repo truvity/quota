@@ -1,4 +1,6 @@
-package quota
+// Package countertest holds a quota.Counter to the contract of the interface: the behavioural tests that quota.Memory passes and that
+// every adapter to a store (atoomstore) must pass too. It is written over quota.Counter alone.
+package countertest
 
 import (
 	"context"
@@ -8,11 +10,14 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/truvity/quota"
 )
 
-// runCounterContract holds a Counter to the contract of the interface. It is written over Counter alone, so the adapter to atoom's
-// store port runs it too, when there is one.
-func runCounterContract(t *testing.T, newCounter func(t *testing.T) Counter) {
+// Run holds a Counter to the contract of the interface, one subtest for each rule. newCounter makes an empty counter for each subtest;
+// the counters it makes must not share state. The expiry the tests give an add is a day from the real clock, so a store that checks
+// expiry by its own clock needs no fake time.
+func Run(t *testing.T, newCounter func(t *testing.T) quota.Counter) {
 	ctx := context.Background()
 	exp := time.Now().Add(24 * time.Hour)
 
@@ -31,7 +36,7 @@ func runCounterContract(t *testing.T, newCounter func(t *testing.T) Counter) {
 		if _, err := c.Add(ctx, "k", 9, 10, exp, "a"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := c.Add(ctx, "k", 2, 10, exp, "b"); !errors.Is(err, ErrCeiling) {
+		if _, err := c.Add(ctx, "k", 2, 10, exp, "b"); !errors.Is(err, quota.ErrCeiling) {
 			t.Fatalf("over the ceiling: %v", err)
 		}
 		got, err := c.Add(ctx, "k", 1, 10, exp, "c")
@@ -41,7 +46,7 @@ func runCounterContract(t *testing.T, newCounter func(t *testing.T) Counter) {
 	})
 	t.Run("a ceiling of zero refuses everything", func(t *testing.T) {
 		c := newCounter(t)
-		if _, err := c.Add(ctx, "k", 1, 0, exp, "a"); !errors.Is(err, ErrCeiling) {
+		if _, err := c.Add(ctx, "k", 1, 0, exp, "a"); !errors.Is(err, quota.ErrCeiling) {
 			t.Fatalf("got %v", err)
 		}
 	})
@@ -54,7 +59,7 @@ func runCounterContract(t *testing.T, newCounter func(t *testing.T) Counter) {
 		if err != nil || !got.Replayed || got.Total != 5 {
 			t.Fatalf("repeat: %+v, %v", got, err)
 		}
-		if _, err := c.Add(ctx, "k", 1, 5, exp, "op-2"); !errors.Is(err, ErrCeiling) {
+		if _, err := c.Add(ctx, "k", 1, 5, exp, "op-2"); !errors.Is(err, quota.ErrCeiling) {
 			t.Fatalf("a new id at the ceiling: %v", err)
 		}
 	})
@@ -73,7 +78,7 @@ func runCounterContract(t *testing.T, newCounter func(t *testing.T) Counter) {
 		if _, err := c.Add(ctx, "k", 5, 5, exp, "a"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := c.Add(ctx, "k", 1, 5, exp, "b"); !errors.Is(err, ErrCeiling) {
+		if _, err := c.Add(ctx, "k", 1, 5, exp, "b"); !errors.Is(err, quota.ErrCeiling) {
 			t.Fatal(err)
 		}
 		// The ceiling is the caller's per call, and may be raised; "b" was refused, so it is still new.
@@ -97,7 +102,7 @@ func runCounterContract(t *testing.T, newCounter func(t *testing.T) Counter) {
 				return err
 			},
 		} {
-			if err := f(); err == nil || errors.Is(err, ErrCeiling) {
+			if err := f(); err == nil || errors.Is(err, quota.ErrCeiling) {
 				t.Errorf("%s: got %v", name, err)
 			}
 		}
@@ -199,7 +204,7 @@ func runCounterContract(t *testing.T, newCounter func(t *testing.T) Counter) {
 				switch {
 				case err == nil:
 					admitted.Add(1)
-				case errors.Is(err, ErrCeiling):
+				case errors.Is(err, quota.ErrCeiling):
 					refused.Add(1)
 				default:
 					t.Errorf("unexpected: %v", err)

@@ -8,10 +8,6 @@ import (
 	"time"
 )
 
-func TestMemoryContract(t *testing.T) {
-	runCounterContract(t, func(*testing.T) Counter { return NewMemory() })
-}
-
 // fakeClock is a clock a test moves.
 type fakeClock struct {
 	mu sync.Mutex
