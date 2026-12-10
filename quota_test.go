@@ -61,6 +61,19 @@ type errCounter struct{ err error }
 func (e errCounter) Add(context.Context, string, int64, int64, time.Time, string) (AddResult, error) {
 	return AddResult{}, e.err
 }
+func (e errCounter) Get(context.Context, string) (int64, bool, error)      { return 0, false, e.err }
+func (e errCounter) PutItem(context.Context, string, []byte) error         { return e.err }
+func (e errCounter) GetItem(context.Context, string) ([]byte, bool, error) { return nil, false, e.err }
+func (e errCounter) DeleteItem(context.Context, string) error              { return e.err }
+
+// peek reads a counter of m for a test, and fails the read as 0 when it is absent.
+func peek(m *Memory, key string) (int64, bool) {
+	n, ok, err := m.Get(context.Background(), key)
+	if err != nil {
+		panic(err)
+	}
+	return n, ok
+}
 
 // spyCounter records the last call it forwards.
 type spyCounter struct {
@@ -99,7 +112,7 @@ func TestAdmitUntilTheCeiling(t *testing.T) {
 		t.Fatalf("attempt 101: %+v", d)
 	}
 	// A refusal is never metered: the counter stays at the ceiling.
-	if n, _ := mem.Get(d.Key); n != 100 {
+	if n, _ := peek(mem, d.Key); n != 100 {
 		t.Fatalf("counter after a refusal = %d, want 100", n)
 	}
 }
@@ -163,7 +176,7 @@ func TestAdmitIdempotent(t *testing.T) {
 			t.Fatalf("repeat: %+v, %v", d, err)
 		}
 	}
-	if n, _ := mem.Get(first.Key); n != 1 {
+	if n, _ := peek(mem, first.Key); n != 1 {
 		t.Fatalf("counter = %d after one operation and five repeats", n)
 	}
 }
@@ -235,10 +248,10 @@ func TestAdmitRetryAcrossMidnightCountsOnce(t *testing.T) {
 	if err != nil || !retry.Allowed() || !retry.Replayed || retry.Period != "2026-12" || retry.Key != first.Key || retry.Total != 1 {
 		t.Fatalf("retry after midnight: %+v, %v", retry, err)
 	}
-	if n, _ := mem.Get("url-shortener/cust-1/links.created/2027-01"); n != 0 {
+	if n, _ := peek(mem, "url-shortener/cust-1/links.created/2027-01"); n != 0 {
 		t.Fatalf("January counter = %d after a retry of a December operation", n)
 	}
-	if n, _ := mem.Get(first.Key); n != 1 {
+	if n, _ := peek(mem, first.Key); n != 1 {
 		t.Fatalf("December counter = %d, want 1", n)
 	}
 	// An operation first made after midnight is January's.
@@ -366,7 +379,7 @@ func TestAdmitLateRetryReplays(t *testing.T) {
 			if err != nil || !retry.Allowed() || !retry.Replayed || retry.Key != first.Key || retry.Total != 1 {
 				t.Fatalf("retry after %s: %+v, %v", late, retry, err)
 			}
-			if n, _ := mem.Get(first.Key); n != 1 {
+			if n, _ := peek(mem, first.Key); n != 1 {
 				t.Fatalf("counter = %d after an attempt and a late retry", n)
 			}
 		})
@@ -476,17 +489,25 @@ func TestAdmitCancelledContextIsNotAFailMode(t *testing.T) {
 
 func TestAdmitContextCancelledDuringTheCall(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	q := newTestQuota(t, cancellingCounter{cancel})
+	q := newTestQuota(t, cancellingCounter{errCounter{errors.New("interrupted")}, cancel})
 	if d, err := q.Admit(ctx, create("a")); !errors.Is(err, context.Canceled) {
 		t.Fatalf("%+v, %v; want context.Canceled, not an open-fail admission", d, err)
 	}
 }
 
-type cancellingCounter struct{ cancel func() }
+type cancellingCounter struct {
+	errCounter
+	cancel func()
+}
 
 func (c cancellingCounter) Add(context.Context, string, int64, int64, time.Time, string) (AddResult, error) {
 	c.cancel()
 	return AddResult{}, errors.New("interrupted")
+}
+
+func (c cancellingCounter) GetItem(context.Context, string) ([]byte, bool, error) {
+	c.cancel()
+	return nil, false, errors.New("interrupted")
 }
 
 func TestAdmitRefusesWhatItCannotDecide(t *testing.T) {

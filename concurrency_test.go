@@ -64,7 +64,7 @@ func TestBurstOf8At99Of100AdmitsExactlyOne(t *testing.T) {
 			t.Fatalf("round %d: admitted %d, refused %d, replayed %d, other %d; want 1, 7, 0, 0",
 				round, c.admitted.Load(), c.refused.Load(), c.replayed.Load(), c.other.Load())
 		}
-		if n, _ := mem.Get("url-shortener/cust-1/links.created/2026-12"); n != 100 {
+		if n, _ := peek(mem, "url-shortener/cust-1/links.created/2026-12"); n != 100 {
 			t.Fatalf("round %d: counter %d, want 100", round, n)
 		}
 	}
@@ -81,7 +81,7 @@ func TestManyCallersAdmitExactlyTheCeiling(t *testing.T) {
 	if c.admitted.Load() != 100 || c.refused.Load() != 900 || c.other.Load() != 0 {
 		t.Fatalf("admitted %d, refused %d, other %d; want 100, 900, 0", c.admitted.Load(), c.refused.Load(), c.other.Load())
 	}
-	if n, _ := mem.Get("url-shortener/cust-1/links.created/2026-12"); n != 100 {
+	if n, _ := peek(mem, "url-shortener/cust-1/links.created/2026-12"); n != 100 {
 		t.Fatalf("counter %d, want 100", n)
 	}
 }
@@ -97,7 +97,7 @@ func TestConcurrentRepeatsOfOneOperationCountOnce(t *testing.T) {
 	if c.admitted.Load() != 1 || c.replayed.Load() != 49 || c.refused.Load() != 0 || c.other.Load() != 0 {
 		t.Fatalf("admitted %d, replayed %d, refused %d, other %d; want 1, 49, 0, 0", c.admitted.Load(), c.replayed.Load(), c.refused.Load(), c.other.Load())
 	}
-	if n, _ := mem.Get("url-shortener/cust-1/links.created/2026-12"); n != 1 {
+	if n, _ := peek(mem, "url-shortener/cust-1/links.created/2026-12"); n != 1 {
 		t.Fatalf("counter %d, want 1", n)
 	}
 }
@@ -124,7 +124,7 @@ func TestConcurrentRetriesNearTheCeiling(t *testing.T) {
 	if c.other.Load() != 0 {
 		t.Fatalf("other %d", c.other.Load())
 	}
-	n, _ := mem.Get("url-shortener/cust-1/links.created/2026-12")
+	n, _ := peek(mem, "url-shortener/cust-1/links.created/2026-12")
 	if n > 100 || n != int64(len(won)) {
 		t.Fatalf("counter %d, distinct admitted operations %d; want equal and at most 100", n, len(won))
 	}

@@ -6,13 +6,19 @@ import (
 	"time"
 )
 
-// Counter is the counter store, as quota needs it. It is the shape of atoom's store port call Add plus an idempotency key, which
-// atoom is adding to the port (a change in review there); the adapter to atoom's store port is written when atoom releases it.
+// Counter is the store of quota, as quota needs it: the counters, and the small items that hold a customer's limit beside them
+// (docs/decisions/0004, 0006). Add is the shape of atoom's store port call Add plus an idempotency key, which atoom is adding to the
+// port (a change in review there); Get, PutItem, GetItem and DeleteItem are the port's Get, Put and Delete. The adapter to atoom's
+// store port is written when atoom releases the key.
+//
+// Every call is a point read or write of one key. The interface has no scan and no query, and no implementation may need one: the
+// role of a product over the table is GetItem, UpdateItem, PutItem and DeleteItem, and nothing wider (docs/decisions/0004).
 //
 // TODO: adapter over the store port of github.com/truvity/atoom/store (drivers dynamodb and memory): Counter.Add becomes one
-// ItemService.Add call, with the idempotency key as the call's own field. The contract below is what the adapter must hold. The tests of
-// it, runCounterContract in counter_contract_test.go, are written over Counter alone; they move to an importable package when the
-// adapter exists, and run against it and against atoom's DynamoDB Local.
+// ItemService.Add call, with the idempotency key as the call's own field; Get, PutItem, GetItem and DeleteItem become the port's Get,
+// Put and Delete on the same table. The contract below is what the adapter must hold. The tests of it, runCounterContract in
+// counter_contract_test.go, are written over Counter alone; they move to an importable package when the adapter exists, and run
+// against it and against atoom's DynamoDB Local.
 type Counter interface {
 	// Add adds delta to the counter at key in one atomic write, and answers the counter after the add.
 	//
@@ -23,6 +29,20 @@ type Counter interface {
 	//
 	// Any other error means the store did not answer, and says nothing about the counter.
 	Add(ctx context.Context, key string, delta, ceiling int64, expiresAt time.Time, idemKey string) (AddResult, error)
+
+	// Get reads the counter at key without adding to it, and says whether a live counter is there: an absent or expired counter is
+	// (0, false, nil). It is a point read, and it is approximate like the counter itself (docs/decisions/0002).
+	Get(ctx context.Context, key string) (total int64, found bool, err error)
+
+	// PutItem writes value at key, replacing what is there. An item has no expiry: it stays until DeleteItem. key is not empty.
+	// The keys of items and the keys of counters are disjoint by construction (docs/decisions/0004), so no call touches both.
+	PutItem(ctx context.Context, key string, value []byte) error
+
+	// GetItem reads the item at key, and says whether it exists. The caller must not change the bytes it gets.
+	GetItem(ctx context.Context, key string) (value []byte, found bool, err error)
+
+	// DeleteItem removes the item at key. Deleting an absent item is not an error.
+	DeleteItem(ctx context.Context, key string) error
 }
 
 // AddResult is the answer of an Add that the counter accepted.

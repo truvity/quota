@@ -1,6 +1,7 @@
 package quota
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"math"
@@ -15,6 +16,7 @@ type Memory struct {
 	mu    sync.Mutex
 	now   func() time.Time
 	items map[string]*memoryItem
+	docs  map[string][]byte // the items of PutItem
 }
 
 type memoryItem struct {
@@ -24,7 +26,9 @@ type memoryItem struct {
 }
 
 // NewMemory returns an empty Memory that reads the time of expiry from the system clock.
-func NewMemory() *Memory { return &Memory{now: time.Now, items: map[string]*memoryItem{}} }
+func NewMemory() *Memory {
+	return &Memory{now: time.Now, items: map[string]*memoryItem{}, docs: map[string][]byte{}}
+}
 
 // WithClock sets the clock that decides whether a counter has expired, and returns m. Call it before use.
 func (m *Memory) WithClock(now func() time.Time) *Memory { m.now = now; return m }
@@ -68,13 +72,64 @@ func (m *Memory) Add(ctx context.Context, key string, delta, ceiling int64, expi
 	return AddResult{Total: it.total}, nil
 }
 
-// Get returns the counter at key, and whether a live counter exists there. It is for tests and inspection, and is no part of Counter.
-func (m *Memory) Get(key string) (int64, bool) {
+// Get implements Counter.
+func (m *Memory) Get(ctx context.Context, key string) (int64, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, false, err
+	}
+	if key == "" {
+		return 0, false, fmt.Errorf("%w: key is empty", ErrInvalid)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	it, ok := m.items[key]
 	if !ok || (!it.expiresAt.IsZero() && !m.now().Before(it.expiresAt)) {
-		return 0, false
+		return 0, false, nil
 	}
-	return it.total, true
+	return it.total, true, nil
+}
+
+// PutItem implements Counter.
+func (m *Memory) PutItem(ctx context.Context, key string, value []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if key == "" {
+		return fmt.Errorf("%w: key is empty", ErrInvalid)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.docs[key] = bytes.Clone(value)
+	return nil
+}
+
+// GetItem implements Counter.
+func (m *Memory) GetItem(ctx context.Context, key string) ([]byte, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	if key == "" {
+		return nil, false, fmt.Errorf("%w: key is empty", ErrInvalid)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.docs[key]
+	if !ok {
+		return nil, false, nil
+	}
+	return bytes.Clone(v), true, nil
+}
+
+// DeleteItem implements Counter.
+func (m *Memory) DeleteItem(ctx context.Context, key string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if key == "" {
+		return fmt.Errorf("%w: key is empty", ErrInvalid)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.docs, key)
+	return nil
 }

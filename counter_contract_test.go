@@ -102,6 +102,90 @@ func runCounterContract(t *testing.T, newCounter func(t *testing.T) Counter) {
 			}
 		}
 	})
+	t.Run("Get reads a counter without adding", func(t *testing.T) {
+		c := newCounter(t)
+		if n, ok, err := c.Get(ctx, "k"); err != nil || ok || n != 0 {
+			t.Fatalf("absent counter: %d, %v, %v", n, ok, err)
+		}
+		if _, err := c.Add(ctx, "k", 3, 10, exp, "a"); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 { // a read changes nothing
+			if n, ok, err := c.Get(ctx, "k"); err != nil || !ok || n != 3 {
+				t.Fatalf("counter: %d, %v, %v", n, ok, err)
+			}
+		}
+		if got, err := c.Add(ctx, "k", 1, 10, exp, "b"); err != nil || got.Total != 4 {
+			t.Fatalf("add after reads: %+v, %v", got, err)
+		}
+	})
+	t.Run("Get refuses a call that breaks the contract", func(t *testing.T) {
+		c := newCounter(t)
+		if _, _, err := c.Get(ctx, ""); err == nil {
+			t.Error("empty key: no error")
+		}
+		cc, cancel := context.WithCancel(ctx)
+		cancel()
+		if _, _, err := c.Get(cc, "k"); err == nil {
+			t.Error("cancelled ctx: no error")
+		}
+	})
+	t.Run("items: put, get, overwrite, delete", func(t *testing.T) {
+		c := newCounter(t)
+		if v, ok, err := c.GetItem(ctx, "i"); err != nil || ok || v != nil {
+			t.Fatalf("absent item: %q, %v, %v", v, ok, err)
+		}
+		if err := c.PutItem(ctx, "i", []byte("one")); err != nil {
+			t.Fatal(err)
+		}
+		if v, ok, err := c.GetItem(ctx, "i"); err != nil || !ok || string(v) != "one" {
+			t.Fatalf("item: %q, %v, %v", v, ok, err)
+		}
+		if err := c.PutItem(ctx, "i", []byte("two")); err != nil {
+			t.Fatal(err)
+		}
+		if v, _, _ := c.GetItem(ctx, "i"); string(v) != "two" {
+			t.Fatalf("overwrite: %q", v)
+		}
+		if err := c.DeleteItem(ctx, "i"); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := c.GetItem(ctx, "i"); err != nil || ok {
+			t.Fatalf("after delete: %v, %v", ok, err)
+		}
+		if err := c.DeleteItem(ctx, "i"); err != nil {
+			t.Fatalf("deleting an absent item: %v", err)
+		}
+	})
+	t.Run("an item changes no counter", func(t *testing.T) {
+		c := newCounter(t)
+		if _, err := c.Add(ctx, "k", 2, 10, exp, "a"); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.PutItem(ctx, "i", []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+		if n, ok, _ := c.Get(ctx, "k"); !ok || n != 2 {
+			t.Fatalf("counter after an item: %d, %v", n, ok)
+		}
+	})
+	t.Run("items refuse a call that breaks the contract", func(t *testing.T) {
+		c := newCounter(t)
+		cc, cancel := context.WithCancel(ctx)
+		cancel()
+		for name, f := range map[string]func() error{
+			"put, empty key":     func() error { return c.PutItem(ctx, "", []byte("x")) },
+			"get, empty key":     func() error { _, _, err := c.GetItem(ctx, ""); return err },
+			"delete, empty key":  func() error { return c.DeleteItem(ctx, "") },
+			"put, cancelled ctx": func() error { return c.PutItem(cc, "i", []byte("x")) },
+			"get, cancelled ctx": func() error { _, _, err := c.GetItem(cc, "i"); return err },
+			"delete, cancelled":  func() error { return c.DeleteItem(cc, "i") },
+		} {
+			if err := f(); err == nil {
+				t.Errorf("%s: no error", name)
+			}
+		}
+	})
 	t.Run("a concurrent burst never passes the ceiling and loses no unit", func(t *testing.T) {
 		c := newCounter(t)
 		const callers, ceiling = 64, 40

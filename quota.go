@@ -78,12 +78,15 @@ type Decision struct {
 	Key      string
 	Period   string
 	ResetsAt time.Time
-	// Ceiling is the line's. Total is the counter after this attempt and Remaining the units left under the ceiling. Both are 0
+	// Ceiling is the ceiling in force: the customer's stored limit if one is in force, else the line's default ceiling, and
+	// LimitSource says which. Both are zero when the limit could not be read (an unavailable or flagged decision for that reason).
+	// Total is the counter after this attempt and Remaining the units left under the ceiling. Both are 0
 	// when the counter did not answer with a number: for an unavailable or flagged decision, and for an exhausted one, because the
 	// store's refusal does not carry the counter.
-	Ceiling   int64
-	Total     int64
-	Remaining int64
+	Ceiling     int64
+	LimitSource LimitSource
+	Total       int64
+	Remaining   int64
 }
 
 // Allowed reports whether the action may run.
@@ -110,6 +113,9 @@ type Quota struct {
 	margin  time.Duration
 	skew    time.Duration
 	maxAge  time.Duration // 0 until New: the margin
+
+	cacheTTL time.Duration // 0: no limit cache
+	cache    *limitCache
 }
 
 // Option changes a Quota at New.
@@ -129,6 +135,12 @@ func WithIDMaxAge(d time.Duration) Option { return func(q *Quota) { q.maxAge = d
 
 // WithMargin sets how long past its period a counter lives (DefaultMargin).
 func WithMargin(d time.Duration) Option { return func(q *Quota) { q.margin = d } }
+
+// WithLimitCache keeps the limits Admit reads in process memory for ttl, absent ones too, so that a hot meter costs one store read
+// fewer. The default is off, which reads the limit on every Admit. A limit set or deleted through this Quota is forgotten at once; one
+// changed by another process reaches this one within ttl, so a ceiling lowered elsewhere is enforced here ttl late at most. Usage and
+// GetLimit never read the cache. ttl is a short span, seconds; zero means off, and a negative ttl is refused by New.
+func WithLimitCache(ttl time.Duration) Option { return func(q *Quota) { q.cacheTTL = ttl } }
 
 // New returns a Quota over counter for plans, one for each product. It validates every plan.
 func New(counter Counter, plans []*Plan, opts ...Option) (*Quota, error) {
@@ -157,6 +169,12 @@ func New(counter Counter, plans []*Plan, opts ...Option) (*Quota, error) {
 	if q.skew <= 0 {
 		return nil, fmt.Errorf("%w: the id skew must be above zero", ErrInvalid)
 	}
+	if q.cacheTTL < 0 {
+		return nil, fmt.Errorf("%w: negative limit cache ttl", ErrInvalid)
+	}
+	if q.cacheTTL > 0 {
+		q.cache = &limitCache{m: map[string]limitEntry{}}
+	}
 	if q.maxAge == 0 {
 		q.maxAge = q.margin
 	}
@@ -171,8 +189,12 @@ func Key(product, scopeID, meter, period string) string {
 	return strings.Join([]string{product, scopeID, meter, period}, "/")
 }
 
-// Admit consumes on attempt: it adds r.Amount to the counter of r in one atomic write that refuses at the line's ceiling, with r.ID
-// as the idempotency key. There is no reservation and no refund (docs/decisions/0002).
+// Admit consumes on attempt: it adds r.Amount to the counter of r in one atomic write that refuses at the ceiling, with r.ID as the
+// idempotency key. There is no reservation and no refund (docs/decisions/0002).
+//
+// The ceiling is the customer's stored limit for the meter if there is one in force (SetLimit), else the line's default ceiling; a
+// default of 0 with no limit admits nothing (docs/decisions/0006). It costs one point read of the limit, through the cache of
+// WithLimitCache if there is one, and then the add.
 //
 // The period of the counter is the one the time inside r.ID falls in, and not the one of the clock, so that a retry just after the
 // end of a period counts once, in the period of its first attempt.
@@ -182,26 +204,18 @@ func Key(product, scopeID, meter, period string) string {
 // or whose time is more than the skew ahead of the clock or more than the maximum age behind it, or a cancelled context. None of them is a store failure, and no fail mode
 // applies.
 //
-// When the store does not answer, the line's fail mode decides: closed gives OutcomeUnavailable, open gives OutcomeAdmitted with
-// Flagged set.
+// When the store does not answer, on the read of the limit or on the add, the line's fail mode decides: closed gives
+// OutcomeUnavailable, open gives OutcomeAdmitted with Flagged set. A stored limit that cannot be read is the same as a store that does
+// not answer.
 func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
 	if err := ctx.Err(); err != nil {
 		return Decision{}, err
 	}
-	plan, ok := q.plans[r.Product]
-	if !ok {
-		return Decision{}, fmt.Errorf("%w: no plan for product %q", ErrInvalid, r.Product)
+	line, err := q.line(r.Product, r.Scope, r.ScopeID, r.Meter)
+	if err != nil {
+		return Decision{}, err
 	}
-	line, ok := plan.Line(r.Meter)
-	if !ok {
-		return Decision{}, fmt.Errorf("%w: product %q has no line for meter %q", ErrInvalid, r.Product, r.Meter)
-	}
-	switch {
-	case r.Scope != line.Scope:
-		return Decision{}, fmt.Errorf("%w: meter %q counts by %s, the request says %s", ErrInvalid, r.Meter, line.Scope, r.Scope)
-	case !validPart(r.ScopeID):
-		return Decision{}, fmt.Errorf("%w: scope id is empty, too long or has a space, a slash or a non-ASCII byte", ErrInvalid)
-	case r.Amount < 1 || r.Amount > MaxCeiling:
+	if r.Amount < 1 || r.Amount > MaxCeiling {
 		return Decision{}, fmt.Errorf("%w: amount %d must be between 1 and %d", ErrInvalid, r.Amount, int64(MaxCeiling))
 	}
 
@@ -222,19 +236,41 @@ func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
 		return Decision{}, fmt.Errorf("%w: counter key is %d bytes, the most is %d", ErrInvalid, len(key), maxKeyBytes)
 	}
 	end := line.Period.End(at)
-	d := Decision{Key: key, Period: period, ResetsAt: end, Ceiling: line.Ceiling}
+	d := Decision{Key: key, Period: period, ResetsAt: end}
 
-	res, err := q.counter.Add(ctx, key, r.Amount, line.Ceiling, end.Add(q.margin), r.ID)
+	// One read of the customer's limit (through the cache, if there is one), then the atomic add. A store that does not answer the
+	// read is a store that does not answer: the line's fail mode decides, as for the add.
+	lkey := LimitKey(r.Product, r.Scope, r.ScopeID, r.Meter)
+	if len(lkey) > maxKeyBytes {
+		return Decision{}, fmt.Errorf("%w: limit key is %d bytes, the most is %d", ErrInvalid, len(lkey), maxKeyBytes)
+	}
+	ceiling, src, err := q.ceilingFor(ctx, line, lkey, true)
+	if err != nil {
+		return q.storeFailed(ctx, d, line, err)
+	}
+	d.Ceiling, d.LimitSource = ceiling, src
+
+	res, err := q.counter.Add(ctx, key, r.Amount, ceiling, end.Add(q.margin), r.ID)
 	switch {
 	case err == nil:
 		d.Outcome = OutcomeAdmitted
 		d.Replayed = res.Replayed
 		d.Total = res.Total
-		d.Remaining = max(line.Ceiling-res.Total, 0)
+		d.Remaining = max(ceiling-res.Total, 0)
 	case errors.Is(err, ErrCeiling):
 		d.Outcome = OutcomeExhausted
+	default:
+		return q.storeFailed(ctx, d, line, err)
+	}
+	return d, nil
+}
+
+// storeFailed turns an error of the store, on the read of the limit or on the add, into the line's fail mode. A contract break is a
+// bug of ours or of the adapter and not an outage, and a cancelled context is the caller's.
+func (q *Quota) storeFailed(ctx context.Context, d Decision, line Line, err error) (Decision, error) {
+	switch {
 	case errors.Is(err, ErrInvalid):
-		return Decision{}, err // a bug of ours or of the adapter, not an outage
+		return Decision{}, err
 	case ctx.Err() != nil:
 		return Decision{}, ctx.Err() // the caller has gone; no fail mode speaks for it
 	case line.Fail == FailOpen:
