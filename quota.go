@@ -13,6 +13,12 @@ import (
 // arrive, and a reader may look at the counter after the period. The store's time to live removes the counter after that.
 const DefaultMargin = 7 * 24 * time.Hour
 
+// DefaultIDMaxAge is how far behind the clock the time of an operation id may be by default, and so how long after its first attempt
+// a retry may still replay: the counter keeps only its last few idempotency keys (atoom's store port, default 128), so an old retry
+// would find its key evicted and count again. An hour is a queue worker's retry, and short enough that the last 128 keys are still
+// the keys of the last hour on a counter that is not hot. WithIDMaxAge changes it, up to the margin.
+const DefaultIDMaxAge = time.Hour
+
 const (
 	maxKeyBytes = 512 // the longest key of atoom's store port
 	maxIDBytes  = 128 // of a scope id
@@ -48,7 +54,7 @@ type AdmitRequest struct {
 	// the caller makes once, when the operation first arrives, and keeps for every retry. A retry of the same operation carries the
 	// same ID and is counted once, in the period of the time the ID holds, wherever the clock is then. Admit refuses an ID that is not
 	// a canonical lower-case UUIDv7, one whose time is more than IDSkew ahead of the clock, and one whose time is more than the maximum age
-	// (WithIDMaxAge) behind it. A retry inside the maximum age, however late, gets the original decision back (docs/decisions/0002).
+	// (WithIDMaxAge) behind it. A retry inside the maximum age gets the original decision back while its ID is still among the counter's last keys (docs/decisions/0002).
 	ID string
 }
 
@@ -130,7 +136,9 @@ func WithIDSkew(d time.Duration) Option { return func(q *Quota) { q.skew = d } }
 
 // WithIDMaxAge sets how far behind the clock the time of an operation id may be, and so how long after its first attempt a retry still
 // gets the original decision back. It must be above zero and at most the margin (WithMargin), because the counter that remembers the
-// id lives until the end of the id's period plus the margin. The default is the margin, which is DefaultMargin (7 days) unless set.
+// id lives until the end of the id's period plus the margin. The default is DefaultIDMaxAge (1 hour), or the margin if that is lower.
+// A retry replays only while its id is also among the counter's last keys (atoom keeps 128 by default): a retry whose key has been
+// evicted counts again, which is accepted because counters are approximate (docs/decisions/0002).
 func WithIDMaxAge(d time.Duration) Option { return func(q *Quota) { q.maxAge = d } }
 
 // WithMargin sets how long past its period a counter lives (DefaultMargin).
@@ -176,7 +184,7 @@ func New(counter Counter, plans []*Plan, opts ...Option) (*Quota, error) {
 		q.cache = &limitCache{m: map[string]limitEntry{}}
 	}
 	if q.maxAge == 0 {
-		q.maxAge = q.margin
+		q.maxAge = min(DefaultIDMaxAge, q.margin)
 	}
 	if q.maxAge <= 0 || q.maxAge > q.margin {
 		return nil, fmt.Errorf("%w: the id max age %s must be above zero and at most the margin %s: the counter that remembers an id lives only until the end of its period plus the margin, so a retry older than that could not be replayed", ErrInvalid, q.maxAge, q.margin)

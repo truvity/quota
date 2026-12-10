@@ -313,8 +313,9 @@ func TestAdmitRefusesAnIDOutsideTheBounds(t *testing.T) {
 		{"3 minutes ahead", 3 * time.Minute, true},
 		{"a month ahead", 30 * 24 * time.Hour, true},
 		{"5 minutes behind", -5 * time.Minute, false},
-		{"just inside the max age", -DefaultMargin, false},
-		{"behind the max age", -DefaultMargin - time.Millisecond, true},
+		{"just inside the max age", -DefaultIDMaxAge, false},
+		{"behind the max age", -DefaultIDMaxAge - time.Millisecond, true},
+		{"2 hours behind", -2 * time.Hour, true},
 		{"8 days behind", -8 * 24 * time.Hour, true},
 		{"the epoch", -time.Duration(testNow.UnixNano()), true},
 	}
@@ -349,19 +350,35 @@ func TestAdmitIDSkewOption(t *testing.T) {
 
 func TestAdmitIDMaxAgeOption(t *testing.T) {
 	ctx := context.Background()
-	q := newTestQuota(t, NewMemory(), WithIDMaxAge(time.Hour))
-	if d, err := q.Admit(ctx, createAt(testNow.Add(-30*time.Minute), "x")); err != nil || !d.Allowed() {
-		t.Fatalf("30 minutes behind, with a max age of an hour: %+v, %v", d, err)
+	q := newTestQuota(t, NewMemory(), WithIDMaxAge(10*time.Minute))
+	if d, err := q.Admit(ctx, createAt(testNow.Add(-5*time.Minute), "x")); err != nil || !d.Allowed() {
+		t.Fatalf("5 minutes behind, with a max age of 10 minutes: %+v, %v", d, err)
 	}
-	if _, err := q.Admit(ctx, createAt(testNow.Add(-2*time.Hour), "y")); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("2 hours behind: %v; want ErrInvalid", err)
+	if _, err := q.Admit(ctx, createAt(testNow.Add(-30*time.Minute), "y")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("30 minutes behind: %v; want ErrInvalid", err)
+	}
+	long := newTestQuota(t, NewMemory(), WithIDMaxAge(3*24*time.Hour))
+	if d, err := long.Admit(ctx, createAt(testNow.Add(-2*24*time.Hour), "z")); err != nil || !d.Allowed() {
+		t.Fatalf("2 days behind, with a max age of 3 days: %+v, %v", d, err)
+	}
+}
+
+func TestAdmitIDMaxAgeDefault(t *testing.T) {
+	ctx := context.Background()
+	if DefaultIDMaxAge != time.Hour {
+		t.Fatalf("DefaultIDMaxAge = %s", DefaultIDMaxAge)
+	}
+	// A margin below the default lowers the default: the counter that remembers an id must outlive it.
+	q := newTestQuota(t, NewMemory(), WithMargin(30*time.Minute))
+	if _, err := q.Admit(ctx, createAt(testNow.Add(-45*time.Minute), "x")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("45 minutes behind, with a margin of 30 minutes: %v; want ErrInvalid", err)
 	}
 }
 
 // A queue worker retries long after the first attempt, on the id it was given: it gets the original decision, and the unit counts once.
 func TestAdmitLateRetryReplays(t *testing.T) {
 	ctx := context.Background()
-	for _, late := range []time.Duration{5 * time.Minute, time.Hour, 6 * 24 * time.Hour} {
+	for _, late := range []time.Duration{5 * time.Minute, 50 * time.Minute} {
 		t.Run(late.String(), func(t *testing.T) {
 			clock := &fakeClock{t: testNow}
 			mem := NewMemory().WithClock(clock.Now)
@@ -398,9 +415,9 @@ func TestAdmitRetryAfterTheMaxAgeIsRefused(t *testing.T) {
 	if d, err := q.Admit(ctx, r); err != nil || !d.Allowed() {
 		t.Fatalf("first: %+v, %v", d, err)
 	}
-	clock.Advance(8 * 24 * time.Hour)
+	clock.Advance(2 * time.Hour)
 	if d, err := q.Admit(ctx, r); !errors.Is(err, ErrInvalid) || d != (Decision{}) {
-		t.Fatalf("retry after 8 days: %+v, %v; want ErrInvalid", d, err)
+		t.Fatalf("retry after 2 hours: %+v, %v; want ErrInvalid", d, err)
 	}
 }
 

@@ -17,21 +17,32 @@ type Memory struct {
 	now   func() time.Time
 	items map[string]*memoryItem
 	docs  map[string][]byte // the items of PutItem
+	keys  int               // how many idempotency keys a counter remembers
 }
+
+// DefaultKeyLimit is how many idempotency keys a Memory counter remembers: the last 128, as atoom's store port does by default
+// (atoom record 0044). When a new key arrives at a full counter, the oldest is forgotten, and a repeat of that one counts again.
+const DefaultKeyLimit = 128
 
 type memoryItem struct {
 	total     int64
 	expiresAt time.Time // the zero time: no expiry
 	seen      map[string]struct{}
+	order     []string // the remembered keys, oldest first
 }
 
 // NewMemory returns an empty Memory that reads the time of expiry from the system clock.
 func NewMemory() *Memory {
-	return &Memory{now: time.Now, items: map[string]*memoryItem{}, docs: map[string][]byte{}}
+	return &Memory{now: time.Now, items: map[string]*memoryItem{}, docs: map[string][]byte{}, keys: DefaultKeyLimit}
 }
 
 // WithClock sets the clock that decides whether a counter has expired, and returns m. Call it before use.
 func (m *Memory) WithClock(now func() time.Time) *Memory { m.now = now; return m }
+
+// WithKeyLimit sets how many idempotency keys each counter remembers (DefaultKeyLimit), and returns m. It is at least 1. Like atoom's
+// store port, a Memory keeps the last n keys of a counter and evicts the oldest; it never refuses an Add because the set is full.
+// Call it before use.
+func (m *Memory) WithKeyLimit(n int) *Memory { m.keys = max(n, 1); return m }
 
 // Add implements Counter.
 func (m *Memory) Add(ctx context.Context, key string, delta, ceiling int64, expiresAt time.Time, idemKey string) (AddResult, error) {
@@ -68,6 +79,11 @@ func (m *Memory) Add(ctx context.Context, key string, delta, ceiling int64, expi
 	}
 	it.total += delta
 	it.seen[idemKey] = struct{}{}
+	it.order = append(it.order, idemKey)
+	if len(it.order) > m.keys {
+		delete(it.seen, it.order[0]) // the oldest key is forgotten: a repeat of it counts again
+		it.order = it.order[1:]
+	}
 	m.items[key] = it
 	return AddResult{Total: it.total}, nil
 }

@@ -1,6 +1,6 @@
 # 0004. Counter keys and the store
 
-Status: accepted, 2026-12-10
+Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour, and the counter remembers only its last N keys (see "The idempotency key").
 
 ## Context
 
@@ -28,7 +28,8 @@ Status: accepted, 2026-12-10
 
 - **The key of an add is the operation id,** the id of the product's usage message: a canonical lower-case UUIDv7 ([0002](0002-admission-consumes-on-attempt.md)). An add whose id the counter has accepted adds nothing, answers the counter as it is, and says it was a replay, even at the ceiling.
 - **atoom supplies it.** An idempotency key on `Add` is in review in atoom. quota is coded against a small interface of its own, `Counter.Add(ctx, key, delta, ceiling, expiresAt, idemKey)`, and the adapter to the store port is written when atoom releases. Until then `Memory` is the counter.
-- **The ids live as long as the counter.** The counter recognises a replay inside the period and its margin. `Admit` accepts an id only when its time is at most 2 minutes ahead of the clock and at most `IDMaxAge` behind it ([0002](0002-admission-consumes-on-attempt.md)). `IDMaxAge` defaults to the margin and may not exceed it, so an id that `Admit` accepts always has its counter still there: a late retry replays the original decision, and past `IDMaxAge` it is refused.
+- **The counter remembers its last N keys, not all of them.** atoom keeps the last N idempotency keys of a counter item, 128 by default (atoom record 0044), and evicts the oldest. It never refuses an add because the key set is full. A late retry therefore replays the original decision only while its key is still among the counter's last N **and** its id is within `IDMaxAge`. Past either, it counts again. That is accepted: counters are approximate and for admission only ([0002](0002-admission-consumes-on-attempt.md)), and the error is on the safe side for a ceiling. The in-memory `Memory` counter models the same eviction, with N set by `WithKeyLimit`.
+- **The ids live as long as the counter, and no longer than the last N.** `Admit` accepts an id only when its time is at most 2 minutes ahead of the clock and at most `IDMaxAge` behind it ([0002](0002-admission-consumes-on-attempt.md)). `IDMaxAge` defaults to 1 hour and may not exceed the margin, so an id that `Admit` accepts always has its counter still there; whether its key is still among the last N depends on how many operations reached that counter since.
 - **Open: the cost of the key.** A transaction that wrote a counter and an id record separately measured 91 to 149 a second on DynamoDB, against about 1,000 for a bare add ([0002](0002-admission-consumes-on-attempt.md)). atoom's design of the key decides whether it stays one conditional write on one item. quota's rule meanwhile: **gate only expensive, low-rate actions** (a link created, a document read by a vendor), never a cheap, high-rate one.
 - **Open: one hot item.** A product whose records carry one customer id puts every attempt on one item. A meter of that kind is not to be gated. atoom's issue on the DynamoDB hot partition is the place to measure it.
 

@@ -14,7 +14,7 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 - **Ownership:** the usage and quota track owns the repository, as it owns audit (README, AGENTS.md).
 
-- **`Admit` takes the period from the operation id.** `ID` must be a canonical lower-case UUIDv7, and the counter's period is the one of the id's time, so a retry just after midnight UTC counts once. An id that is not a UUIDv7, or whose time is more than `IDSkew` (2 minutes, `WithIDSkew`) ahead of the clock or more than `IDMaxAge` (7 days, the counter margin; `WithIDMaxAge`) behind it, is refused as a request error (`ErrInvalid`). A retry inside `IDMaxAge`, however late, replays the original decision and counts once.
+- **`Admit` takes the period from the operation id.** `ID` must be a canonical lower-case UUIDv7, and the counter's period is the one of the id's time, so a retry just after midnight UTC counts once. An id that is not a UUIDv7, or whose time is more than `IDSkew` (2 minutes, `WithIDSkew`) ahead of the clock or more than `IDMaxAge` (1 hour by default, at most the counter margin; `WithIDMaxAge`) behind it, is refused as a request error (`ErrInvalid`). A retry inside `IDMaxAge` replays the original decision and counts once, while its key is still among the counter's last N keys (atoom's store port keeps 128 by default and evicts the oldest). A retry whose key has been evicted counts again, which is accepted because counters are approximate. `Memory` models the same eviction (`WithKeyLimit`).
 
 ### Not built yet
 

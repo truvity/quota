@@ -24,8 +24,10 @@ type Counter interface {
 	//
 	// The add is refused with ErrCeiling, and nothing is written, when the sum would pass ceiling. An absent or expired counter starts
 	// from 0; expiresAt is read only when the counter is made. idemKey names the operation: an Add whose idemKey the counter has
-	// already accepted adds nothing, answers the counter as it is, and sets Replayed, even when the counter has since reached its
-	// ceiling. delta is at least 1, ceiling at least 0 and idemKey is not empty.
+	// already accepted, and still remembers, adds nothing, answers the counter as it is, and sets Replayed, even when the counter has
+	// since reached its ceiling. A counter remembers only its last N keys (atoom's store port: 128 by default, atoom record 0044) and
+	// evicts the oldest; it never refuses an Add because the set is full, and a repeat of an evicted key counts again. That is accepted:
+	// counters are approximate (docs/decisions/0002). delta is at least 1, ceiling at least 0 and idemKey is not empty.
 	//
 	// Any other error means the store did not answer, and says nothing about the counter.
 	Add(ctx context.Context, key string, delta, ceiling int64, expiresAt time.Time, idemKey string) (AddResult, error)
