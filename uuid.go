@@ -2,8 +2,9 @@ package quota
 
 import "time"
 
-// IDSkew is how far the time inside an operation id may be from the clock of Admit, ahead or behind. It is the same bound as the one
-// audit's emitter holds between a message's id and its record time. An id outside it is a request error (docs/decisions/0002).
+// IDSkew is how far ahead of the clock of Admit the time inside an operation id may be: the allowance for two clocks that disagree.
+// It is the same bound as the one audit's emitter holds between a message's id and its record time. An id further ahead is a request
+// error (docs/decisions/0002). How far behind the clock an id may be is IDMaxAge, which is not this.
 const IDSkew = 2 * time.Minute
 
 // idTime reads the time of a UUIDv7 (RFC 9562, section 5.7) in its canonical text form: 36 characters, lower-case hexadecimal, hyphens at

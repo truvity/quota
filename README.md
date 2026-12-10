@@ -9,14 +9,14 @@ d, err := q.Admit(ctx, quota.AdmitRequest{
     Product: "url-shortener", Scope: quota.ScopeCustomer, ScopeID: customerID,
     Meter: "links.created", Amount: 1, ID: operationID, // a lower-case UUIDv7, made once and kept for every retry
 })
-if err != nil { /* a malformed request, an id that is not a UUIDv7 or is 2 minutes off the clock: a bug, not a refusal */ }
+if err != nil { /* a malformed request, an id that is not a UUIDv7 or is outside the clock bounds: a bug, not a refusal */ }
 if !d.Allowed() { /* answer d.HTTPStatus(): 402 at the ceiling, 503 when the counter store is down */ }
 ```
 
 The rules, each decided in a [record](docs/decisions/README.md):
 
 - **Admit consumes on attempt.** One atomic add with a ceiling and the operation id as the idempotency key. No reservation, no commit, no refund ([0002](docs/decisions/0002-admission-consumes-on-attempt.md)).
-- **The operation id is a UUIDv7, and it picks the period.** The counter's period is the one of the id's time, so a retry just after midnight UTC counts once. An id that is not a canonical lower-case UUIDv7, or whose time is more than 2 minutes from the clock, is a request error ([0002](docs/decisions/0002-admission-consumes-on-attempt.md)).
+- **The operation id is a UUIDv7, and it picks the period.** The counter's period is the one of the id's time, so a retry just after midnight UTC counts once. An id that is not a canonical lower-case UUIDv7, or whose time is more than 2 minutes ahead of the clock or more than 7 days behind it, is a request error ([0002](docs/decisions/0002-admission-consumes-on-attempt.md)).
 - **A refusal is never metered, and maps to HTTP 402.** The counter does not move for a refused attempt.
 - **A Plan declares the limits.** A signed document per product: lines of meter, period (calendar month or day, UTC), ceiling, scope (customer or organization) and fail mode. No price ([0003](docs/decisions/0003-the-plan-document.md)).
 - **The fail mode is declared per meter, with no default.** When the counter store does not answer, `open` allows the action with a flagged result, and `closed` refuses it as *unavailable*, never as *exhausted*.

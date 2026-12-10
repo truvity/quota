@@ -47,7 +47,8 @@ type AdmitRequest struct {
 	// ID names the operation, and is the idempotency key: the id of the operation's usage message, a canonical lower-case UUIDv7 that
 	// the caller makes once, when the operation first arrives, and keeps for every retry. A retry of the same operation carries the
 	// same ID and is counted once, in the period of the time the ID holds, wherever the clock is then. Admit refuses an ID that is not
-	// a canonical lower-case UUIDv7, and one whose time is more than IDSkew from the clock (docs/decisions/0002).
+	// a canonical lower-case UUIDv7, one whose time is more than IDSkew ahead of the clock, and one whose time is more than the maximum age
+	// (WithIDMaxAge) behind it. A retry inside the maximum age, however late, gets the original decision back (docs/decisions/0002).
 	ID string
 }
 
@@ -108,6 +109,7 @@ type Quota struct {
 	now     func() time.Time
 	margin  time.Duration
 	skew    time.Duration
+	maxAge  time.Duration // 0 until New: the margin
 }
 
 // Option changes a Quota at New.
@@ -117,9 +119,13 @@ type Option func(*Quota)
 // pick the period: the time inside the id does.
 func WithClock(now func() time.Time) Option { return func(q *Quota) { q.now = now } }
 
-// WithIDSkew sets how far the time of an operation id may be from the clock (IDSkew), and so how long after its first attempt a retry
-// is still accepted. It must be above zero.
+// WithIDSkew sets how far ahead of the clock the time of an operation id may be (IDSkew). It must be above zero.
 func WithIDSkew(d time.Duration) Option { return func(q *Quota) { q.skew = d } }
+
+// WithIDMaxAge sets how far behind the clock the time of an operation id may be, and so how long after its first attempt a retry still
+// gets the original decision back. It must be above zero and at most the margin (WithMargin), because the counter that remembers the
+// id lives until the end of the id's period plus the margin. The default is the margin, which is DefaultMargin (7 days) unless set.
+func WithIDMaxAge(d time.Duration) Option { return func(q *Quota) { q.maxAge = d } }
 
 // WithMargin sets how long past its period a counter lives (DefaultMargin).
 func WithMargin(d time.Duration) Option { return func(q *Quota) { q.margin = d } }
@@ -151,6 +157,12 @@ func New(counter Counter, plans []*Plan, opts ...Option) (*Quota, error) {
 	if q.skew <= 0 {
 		return nil, fmt.Errorf("%w: the id skew must be above zero", ErrInvalid)
 	}
+	if q.maxAge == 0 {
+		q.maxAge = q.margin
+	}
+	if q.maxAge <= 0 || q.maxAge > q.margin {
+		return nil, fmt.Errorf("%w: the id max age %s must be above zero and at most the margin %s: the counter that remembers an id lives only until the end of its period plus the margin, so a retry older than that could not be replayed", ErrInvalid, q.maxAge, q.margin)
+	}
 	return q, nil
 }
 
@@ -167,7 +179,7 @@ func Key(product, scopeID, meter, period string) string {
 //
 // A refusal is a Decision, and the error is nil. The error is for a call that cannot be decided: a request that is malformed, names a
 // product or meter the Plans do not hold or a scope other than the line's, carries an ID that is not a canonical lower-case UUIDv7
-// or whose time is more than the skew from the clock, or a cancelled context. None of them is a store failure, and no fail mode
+// or whose time is more than the skew ahead of the clock or more than the maximum age behind it, or a cancelled context. None of them is a store failure, and no fail mode
 // applies.
 //
 // When the store does not answer, the line's fail mode decides: closed gives OutcomeUnavailable, open gives OutcomeAdmitted with
@@ -197,8 +209,11 @@ func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
 	if !ok {
 		return Decision{}, fmt.Errorf("%w: id is not a canonical lower-case UUIDv7", ErrInvalid)
 	}
-	if now := q.now(); at.Sub(now) > q.skew || now.Sub(at) > q.skew {
-		return Decision{}, fmt.Errorf("%w: the time of the id is %s from the clock, the most is %s", ErrInvalid, now.Sub(at).Abs().Round(time.Second), q.skew)
+	switch now := q.now(); {
+	case at.Sub(now) > q.skew:
+		return Decision{}, fmt.Errorf("%w: the time of the id is %s ahead of the clock, the most is %s", ErrInvalid, at.Sub(now).Round(time.Second), q.skew)
+	case now.Sub(at) > q.maxAge:
+		return Decision{}, fmt.Errorf("%w: the time of the id is %s behind the clock, the most is %s", ErrInvalid, now.Sub(at).Round(time.Second), q.maxAge)
 	}
 
 	period := line.Period.Key(at)
