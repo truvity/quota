@@ -6,14 +6,13 @@ import (
 	"time"
 )
 
-// Counter is the store of quota, as quota needs it: the counters, and the small items that hold a customer's limit beside them
-// (docs/decisions/0004, 0006). Add is the shape of atoom's store port call Add with its idempotency key (atoom v0.16.0); Get, PutItem,
-// GetItem and DeleteItem are the port's Get, Put and Delete. Memory is the in-process Counter, and package atoomstore is the adapter
-// to atoom's store port.
+// Counter is the store of quota's counters, and nothing else (docs/decisions/0004). Add is the shape of atoom's store port call Add
+// with its idempotency key (atoom v0.16.0); Get is the port's Get. A customer's limit is not a counter: it is read and written through
+// Limits, which the product supplies (docs/decisions/0006). Memory is the in-process Counter, and package atoomstore is the adapter to
+// atoom's store port.
 //
 // Every call is a point read or write of one key. The interface has no scan and no query, and no implementation may need one: the
-// role of a product over the table is GetItem, UpdateItem, PutItem and DeleteItem, and nothing wider (docs/decisions/0004). An
-// implementation must not need a conditional transaction either: PutItem and DeleteItem are one unconditional write each.
+// role of a product over its counters is point reads and writes only (docs/decisions/0004).
 //
 // The contract below is what an implementation must hold. Its tests are package countertest, which Memory and atoomstore pass.
 type Counter interface {
@@ -35,7 +34,16 @@ type Counter interface {
 	// Get reads the counter at key without adding to it, and says whether a live counter is there: an absent or expired counter is
 	// (0, false, nil). It is a point read, and it is approximate like the counter itself (docs/decisions/0002).
 	Get(ctx context.Context, key string) (total int64, found bool, err error)
+}
 
+// Items is a store of small items under a key, which ItemLimits turns into Limits. It is the part of the old Counter interface that
+// held a customer's limit beside its counters, kept so that a product that wants its limits in the same store as its counters can
+// still have that (docs/decisions/0006, amended 2026-12-11). Memory and atoomstore.Store implement it. It is not part of Counter, and
+// Quota never asks a Counter for it: a Quota reads limits through Limits only.
+//
+// Every call is a point read or write of one key, and an implementation must not need a conditional transaction: PutItem and
+// DeleteItem are one unconditional write each (docs/decisions/0004). Its tests are countertest.RunItems.
+type Items interface {
 	// PutItem writes value at key, replacing what is there. An item has no expiry: it stays until DeleteItem. key is not empty.
 	// The keys of items and the keys of counters are disjoint by construction (docs/decisions/0004), so no call touches both.
 	PutItem(ctx context.Context, key string, value []byte) error
@@ -59,7 +67,7 @@ var (
 	// ErrCeiling is the refusal of an Add whose sum would pass the ceiling. It is the one error that says the counter answered.
 	ErrCeiling = errors.New("quota: ceiling reached")
 
-	// ErrInvalid is a call that breaks the contract of Counter or of Admit: a bad delta, ceiling, key or id. It is a fault of the
+	// ErrInvalid is a call that breaks the contract of Counter, Limits or Admit: a bad delta, ceiling, key or id. It is a fault of the
 	// caller, never a store failure, and no fail mode applies to it.
 	ErrInvalid = errors.New("quota: invalid argument")
 )

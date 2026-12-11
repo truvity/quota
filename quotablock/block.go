@@ -16,14 +16,18 @@ import (
 
 // Options is what a host gives the block. The block looks nothing up: its dependencies and its rules are passed in.
 type Options struct {
-	// Counter is the store of the counters and the limits: atoom's store port through package atoomstore, or quota.Memory for a test.
-	// Used with Plans; not with Quota.
+	// Counter is the store of the counters: atoom's store port through package atoomstore, or quota.Memory for a test. Used with Limits
+	// and Plans; not with Quota.
 	Counter quota.Counter
+	// Limits is where the customers' limits live: the product's own data, read and written through quota.Limits (docs/decisions/0006),
+	// or quota.MemoryLimits for a test. It is separate from Counter, and there is no default. A host that wants both in one store gives
+	// quota.ItemLimits(store) over the store of Counter. Used with Counter and Plans; not with Quota.
+	Limits quota.Limits
 	// Plans is the host's declaration: one Plan for each product the block serves. They are trusted by their delivery path (the host's code or its own
-	// configuration, docs/decisions/0003); the block does not verify them. Used with Counter; not with Quota.
+	// configuration, docs/decisions/0003); the block does not verify them. Used with Counter and Limits; not with Quota.
 	Plans []*quota.Plan
 	// Quota is a quota.Quota that the host already has, for a host that also calls package quota directly and wants the handler to
-	// share its limit cache. Used instead of Counter and Plans.
+	// share its limit cache. Used instead of Counter, Limits and Plans.
 	Quota *quota.Quota
 	// QuotaOptions are the options of quota.New (WithClock, WithIDMaxAge, WithLimitCache, ...), for Counter and Plans.
 	QuotaOptions []quota.Option
@@ -48,8 +52,8 @@ func New(opts Options) (*Block, error) {
 	}
 	q := opts.Quota
 	switch {
-	case q != nil && (opts.Counter != nil || len(opts.Plans) > 0 || len(opts.QuotaOptions) > 0):
-		add("Quota: given with Counter, Plans or QuotaOptions: give the Quota alone, or the Counter and the Plans")
+	case q != nil && (opts.Counter != nil || opts.Limits != nil || len(opts.Plans) > 0 || len(opts.QuotaOptions) > 0):
+		add("Quota: given with Counter, Limits, Plans or QuotaOptions: give the Quota alone, or the Counter, the Limits and the Plans")
 	case q == nil:
 		if len(opts.Plans) == 0 {
 			add("Plans: the host declared no plan")
@@ -57,9 +61,12 @@ func New(opts Options) (*Block, error) {
 		if opts.Counter == nil {
 			add("Counter: no counter")
 		}
+		if opts.Limits == nil {
+			add("Limits: no limits (the customers' limits are the product's own store: quota.MemoryLimits for a test, quota.ItemLimits(store) to keep them beside the counters)")
+		}
 		if len(problems) == 0 {
 			var err error
-			if q, err = quota.New(opts.Counter, opts.Plans, opts.QuotaOptions...); err != nil {
+			if q, err = quota.New(opts.Counter, opts.Limits, opts.Plans, opts.QuotaOptions...); err != nil {
 				return nil, fmt.Errorf("quotablock: the options: %w", err)
 			}
 		}

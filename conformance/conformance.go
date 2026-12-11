@@ -5,7 +5,7 @@
 // kit gives them to quotablock.New. Every case writes under scope ids of its own run, so the kit can run again against the same store.
 // The cases that take the store down need Target.Outage; without it they are reported as skipped, and a skip is not a pass.
 //
-// The repository's own tests run the kit through the block's Connect handler in-process, over quota.Memory and over atoomstore's fake
+// The repository's own tests run the kit through the block's Connect handler in-process, over quota.Memory and quota.MemoryLimits and over atoomstore's fake
 // of the store port.
 package conformance
 
@@ -95,8 +95,12 @@ func Rules() quotablock.Rules {
 // ErrDown is what an Outage answers while it is down.
 var ErrDown = errors.New("conformance: the store is down")
 
-// Outage wraps a quota.Counter so that a host can take its store down for the kit's outage cases: while it is down, every call of the
-// Counter fails with ErrDown, which is a store that does not answer.
+// Outage wraps a quota.Counter so that a host can take its stores down for the kit's outage cases: while it is down, every call of the
+// Counter, and of the Limits that Limits makes, fails with ErrDown, which is a store that does not answer. The customers' limits are a
+// store of their own (docs/decisions/0006), so a host that runs the kit over a Counter and a Limits wraps both with one Outage:
+//
+//	out := conformance.NewOutage(counter)
+//	b, err := quotablock.New(quotablock.Options{Counter: out, Limits: out.Limits(limits), Plans: conformance.Plans(), Rules: conformance.Rules()})
 type Outage struct {
 	quota.Counter
 	down atomic.Bool
@@ -105,7 +109,7 @@ type Outage struct {
 // NewOutage returns an Outage over c, up.
 func NewOutage(c quota.Counter) *Outage { return &Outage{Counter: c} }
 
-// Set takes the store down (true) or brings it back (false).
+// Set takes the stores down (true) or brings them back (false).
 func (o *Outage) Set(down bool) { o.down.Store(down) }
 
 // Add implements quota.Counter.
@@ -124,28 +128,33 @@ func (o *Outage) Get(ctx context.Context, key string) (int64, bool, error) {
 	return o.Counter.Get(ctx, key)
 }
 
-// PutItem implements quota.Counter.
-func (o *Outage) PutItem(ctx context.Context, key string, value []byte) error {
-	if o.down.Load() {
-		return ErrDown
-	}
-	return o.Counter.PutItem(ctx, key, value)
+// Limits wraps l so that it goes down and comes back with this Outage.
+func (o *Outage) Limits(l quota.Limits) quota.Limits { return outageLimits{o: o, l: l} }
+
+type outageLimits struct {
+	o *Outage
+	l quota.Limits
 }
 
-// GetItem implements quota.Counter.
-func (o *Outage) GetItem(ctx context.Context, key string) ([]byte, bool, error) {
-	if o.down.Load() {
-		return nil, false, ErrDown
+func (x outageLimits) GetLimit(ctx context.Context, r quota.LimitRequest) (quota.Limit, bool, error) {
+	if x.o.down.Load() {
+		return quota.Limit{}, false, ErrDown
 	}
-	return o.Counter.GetItem(ctx, key)
+	return x.l.GetLimit(ctx, r)
 }
 
-// DeleteItem implements quota.Counter.
-func (o *Outage) DeleteItem(ctx context.Context, key string) error {
-	if o.down.Load() {
+func (x outageLimits) PutLimit(ctx context.Context, r quota.LimitRequest, l quota.Limit) error {
+	if x.o.down.Load() {
 		return ErrDown
 	}
-	return o.Counter.DeleteItem(ctx, key)
+	return x.l.PutLimit(ctx, r, l)
+}
+
+func (x outageLimits) DeleteLimit(ctx context.Context, r quota.LimitRequest) error {
+	if x.o.down.Load() {
+		return ErrDown
+	}
+	return x.l.DeleteLimit(ctx, r)
 }
 
 // Target is the block under test.

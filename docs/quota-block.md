@@ -1,6 +1,6 @@
 # The quota block
 
-`quota.v1alpha1.QuotaService`: admit a paid or limited action before it runs, keep a customer's own ceiling beside its counters, and read the standing of a customer's meters. The contract is [quota.proto](../proto/quota/v1alpha1/quota.proto); this page is its rules in prose, and the kit holds every implementation to them.
+`quota.v1alpha1.QuotaService`: admit a paid or limited action before it runs, keep a customer's own ceiling in the product's own store of limits, and read the standing of a customer's meters. The contract is [quota.proto](../proto/quota/v1alpha1/quota.proto); this page is its rules in prose, and the kit holds every implementation to them.
 
 It is a block in the sense of [atoom's record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md), decided in [0007](decisions/0007-quota-is-a-block.md): a contract with a kit, built from a port, with its dependencies passed in and its rules supplied by its host. It lives in this repository until its second consumer, and then moves into atoom. The Go implementation is the package `quota`; the package `quotablock` serves the contract over it. The decisions behind each rule are the [records](decisions/README.md), which this page links and does not restate.
 
@@ -8,7 +8,8 @@ It is a block in the sense of [atoom's record 0008](https://github.com/truvity/a
 
 | Dependency | What the block asks of it |
 | --- | --- |
-| the [store port](https://github.com/truvity/atoom/blob/master/store/docs/store-port.md) | `Add` with its idempotency key, `Get`, and one-write `Transact` for the limit items; no condition on any transaction ([0004](decisions/0004-counter-keys-and-store.md)). In Go, the package `atoomstore` serves it as the `quota.Counter`; `quota.Memory` is the in-process one for tests |
+| the [store port](https://github.com/truvity/atoom/blob/master/store/docs/store-port.md) | `Add` with its idempotency key and `Get`; no condition on any transaction ([0004](decisions/0004-counter-keys-and-store.md)). In Go, the package `atoomstore` serves it as the `quota.Counter`; `quota.Memory` is the in-process one for tests |
+| the product's own store of customers' limits | one limit by product, scope, scope id and meter: get, put and delete ([0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md), amended). In Go, the interface `quota.Limits`, which the product writes over its main database; `quota.MemoryLimits` is the in-process one for tests, and `limitstest` the kit for it. `quota.ItemLimits(store)` keeps limits beside the counters, for a product that wants one store |
 | the host | the Plans (one per product), the rules, and the options of the implementation (clock, id bounds, limit cache) |
 
 The host passes them in (`quotablock.Options`); the block looks nothing up.
@@ -125,14 +126,16 @@ The kit (package `conformance`) speaks the contract only. It declares its own Pl
 | `a_store_down_fails_open_and_flags` | `ADMITTED` with `flagged`, 200, nothing counted now or later |
 | `a_store_down_is_unavailable_to_the_limit_calls` | `unavailable/store` for the four other calls; a failed set wrote nothing |
 
-The tests of this repository run the kit through the handler in-process over `quota.Memory` (behind `conformance.NewOutage`) and over the `atoomstore` adapter on its fake of the store port, and fail unless every case ran. The second run also holds the adapter to the rule of [0004](decisions/0004-counter-keys-and-store.md): no `Transact` with a condition, and exactly one write. A third test shows that a host that allows everything fails the kit's rules cases. What the kit cannot test is in the package tests: the options, the rules' own refusals, a Quota shared with the host.
+The tests of this repository run the kit through the handler in-process over `quota.Memory` and `quota.MemoryLimits` (behind `conformance.NewOutage`, which takes both stores down with one switch) and over the `atoomstore` adapter on its fake of the store port, and fail unless every case ran. The second run also holds the adapter to the rule of [0004](decisions/0004-counter-keys-and-store.md): no `Transact` with a condition, and exactly one write. A third test shows that a host that allows everything fails the kit's rules cases. What the kit cannot test is in the package tests: the options, the rules' own refusals, a Quota shared with the host.
 
 ## Hosting the block
 
 ```go
 counter, _ := atoomstore.New(storeClient) // or quota.NewMemory() in a test
 b, err := quotablock.New(quotablock.Options{
-    Counter: counter, Plans: plans, // the host's declaration (not signed; see decisions/0003)
+    Counter: counter,
+    Limits:  limits, // the product's own store of limits (quota.MemoryLimits in a test); required, with no default
+    Plans:   plans,  // the host's declaration (not signed; see decisions/0003)
     Rules:   myRules,               // who may do what: the host's
     QuotaOptions: []quota.Option{quota.WithLimitCache(5 * time.Second)},
 })
@@ -142,6 +145,6 @@ res, err := client.Admit(ctx, connect.NewRequest(&quotav1alpha1.AdmitRequest{ /*
 ```
 
 - **In-process:** `Block.InProcess` is `socket.InProcess(b.Handler())` and `NewQuotaServiceClient(hc, "http://quota", call.ClientOptions()...)`, as atoom's blocks are hosted. **On a socket:** a host mounts `b.Handler()` on `socket.Serve`; moving between the two is configuration. A consumer in another language calls the block as a process over ConnectRPC with a client generated from the proto.
-- **A host that already has a `quota.Quota`** passes it as `Options.Quota`, so that the handler and its direct Go calls share the limit cache.
+- **A host that already has a `quota.Quota`** passes it as `Options.Quota` (and gives no `Counter`, `Limits` or `Plans` with it), so that the handler and its direct Go calls share the limit cache.
 - **No thin main is built.** One comes when a consumer that needs a process is named ([0007](decisions/0007-quota-is-a-block.md)).
 - **Regenerate** with `just generate`; `just generate-check` fails when `gen/` is not what buf makes from the proto.

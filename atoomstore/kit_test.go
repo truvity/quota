@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/truvity/quota"
 	"github.com/truvity/quota/conformance"
 	"github.com/truvity/quota/quotablock"
 )
@@ -21,7 +22,7 @@ func TestKit(t *testing.T) {
 	if err := s.Check(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	b, err := quotablock.New(quotablock.Options{Counter: s, Plans: conformance.Plans(), Rules: conformance.Rules()})
+	b, err := quotablock.New(quotablock.Options{Counter: s, Limits: quota.ItemLimits(s), Plans: conformance.Plans(), Rules: conformance.Rules()})
 	if err != nil {
 		t.Fatal(err)
 	}

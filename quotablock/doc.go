@@ -5,11 +5,12 @@
 // The package is a thin mapping. The implementation, the Plan, the idempotency rule and the fail modes stay in package quota; this
 // package turns a request message into the call of the same name, asks the host's rules first, and turns the answer or the error back
 // into a message or a Connect error with the Refusal detail. It reads and writes no store itself: the host passes in the Counter (atoom's
-// store port through package atoomstore, or quota.Memory) and the Plan, and supplies the rules.
+// store port through package atoomstore, or quota.Memory), the Limits (the product's own store of its customers' limits, or
+// quota.MemoryLimits) and the Plan, and supplies the rules.
 //
 // The host mounts Handler on a socket, or calls InProcess for the generated client over an in-memory transport (atoom's record 0009):
 //
-//	b, err := quotablock.New(quotablock.Options{Counter: counter, Plans: plans, Rules: myRules})
+//	b, err := quotablock.New(quotablock.Options{Counter: counter, Limits: limits, Plans: plans, Rules: myRules})
 //	client, stop := b.InProcess()
 //	defer stop()
 //	res, err := client.Admit(ctx, connect.NewRequest(&quotav1alpha1.AdmitRequest{...}))

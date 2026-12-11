@@ -111,9 +111,10 @@ func (d Decision) HTTPStatus() int {
 	}
 }
 
-// Quota admits actions against the Plans it holds, with the counters of one Counter.
+// Quota admits actions against the Plans it holds, with the counters of one Counter and the customers' limits of one Limits.
 type Quota struct {
 	counter Counter
+	limits  Limits
 	plans   map[string]*Plan
 	now     func() time.Time
 	margin  time.Duration
@@ -150,12 +151,17 @@ func WithMargin(d time.Duration) Option { return func(q *Quota) { q.margin = d }
 // GetLimit never read the cache. ttl is a short span, seconds; zero means off, and a negative ttl is refused by New.
 func WithLimitCache(ttl time.Duration) Option { return func(q *Quota) { q.cacheTTL = ttl } }
 
-// New returns a Quota over counter for plans, one for each product. It validates every plan.
-func New(counter Counter, plans []*Plan, opts ...Option) (*Quota, error) {
+// New returns a Quota over counter and limits for plans, one for each product. It validates every plan. The counters and the customers'
+// limits are two stores, and both are given: limits is the product's own data (docs/decisions/0006, amended 2026-12-11), and there is no
+// default that would put it into the counter store unasked. A product that wants both in one store passes ItemLimits(store).
+func New(counter Counter, limits Limits, plans []*Plan, opts ...Option) (*Quota, error) {
 	if counter == nil {
 		return nil, fmt.Errorf("%w: no counter", ErrInvalid)
 	}
-	q := &Quota{counter: counter, plans: map[string]*Plan{}, now: time.Now, margin: DefaultMargin, skew: IDSkew}
+	if limits == nil {
+		return nil, fmt.Errorf("%w: no limits", ErrInvalid)
+	}
+	q := &Quota{counter: counter, limits: limits, plans: map[string]*Plan{}, now: time.Now, margin: DefaultMargin, skew: IDSkew}
 	for _, p := range plans {
 		if p == nil {
 			return nil, fmt.Errorf("%w: nil plan", ErrInvalid)
@@ -201,8 +207,8 @@ func Key(product, scopeID, meter, period string) string {
 // idempotency key. There is no reservation and no refund (docs/decisions/0002).
 //
 // The ceiling is the customer's stored limit for the meter if there is one in force (SetLimit), else the line's default ceiling; a
-// default of 0 with no limit admits nothing (docs/decisions/0006). It costs one point read of the limit, through the cache of
-// WithLimitCache if there is one, and then the add.
+// default of 0 with no limit admits nothing (docs/decisions/0006). It costs one point read of the limit from Limits, through the
+// cache of WithLimitCache if there is one, and then the add on the Counter.
 //
 // The period of the counter is the one the time inside r.ID falls in, and not the one of the clock, so that a retry just after the
 // end of a period counts once, in the period of its first attempt.
@@ -252,7 +258,7 @@ func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
 	if len(lkey) > maxKeyBytes {
 		return Decision{}, invalid(ReasonKey, "scope_id", "limit key is %d bytes, the most is %d", len(lkey), maxKeyBytes)
 	}
-	ceiling, src, err := q.ceilingFor(ctx, line, lkey, true)
+	ceiling, src, err := q.ceilingFor(ctx, line, LimitRequest{Product: r.Product, Scope: r.Scope, ScopeID: r.ScopeID, Meter: r.Meter}, lkey, true)
 	if err != nil {
 		return q.storeFailed(ctx, d, line, err)
 	}

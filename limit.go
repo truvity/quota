@@ -29,7 +29,7 @@ func LimitKey(product string, scope Scope, scopeID, meter string) string {
 	return strings.Join([]string{"limit", product, string(scope), scopeID, meter}, "/")
 }
 
-// Limit is a customer's own ceiling for one meter, as stored beside its counters. It replaces the default ceiling of the Plan's line
+// Limit is a customer's own ceiling for one meter, as the product's Limits holds it. It replaces the default ceiling of the Plan's line
 // while it is in force (docs/decisions/0006). It has no expiry: it stays until DeleteLimit or the next SetLimit.
 type Limit struct {
 	// Ceiling is the most units the counter admits in a period, 0 to MaxCeiling. 0 admits nothing, which is how a product blocks a
@@ -84,6 +84,73 @@ type LimitRequest struct {
 	Scope   Scope
 	ScopeID string
 	Meter   string
+}
+
+// Limits is where a customer's own limits live, and the product supplies it: the limits are the product's data, in its own database
+// next to its other business data, and quota reads and writes them through this interface (docs/decisions/0006, amended 2026-12-11).
+// The counters are not here: they are in the Counter. Quota keeps the checks (the Plan holds the meter, the scope is the line's, the
+// ceiling is in bounds), so a Limits gets requests that are already well formed, and holds no rule of admission.
+//
+// Every call is a point read or write of one customer's limit for one meter, by the four parts of LimitRequest. There is no scan and
+// no query, and no implementation may need one: Usage reads one limit for each meter of the Plan, and a product that wants a list
+// keeps it in its own data. An implementation is safe for concurrent use. Its tests are package limitstest.
+//
+// An error from any call means the store did not answer, or holds something it cannot read: on the read of Admit the meter's fail mode
+// decides, and on the other calls the caller learns it. An error that wraps ErrInvalid is a call that breaks this contract, and no
+// fail mode hides it. Memory's sibling MemoryLimits is the in-process Limits for tests, and ItemLimits serves Limits from a store of
+// Items, such as atoomstore.Store, for a product that keeps its limits beside its counters.
+type Limits interface {
+	// GetLimit reads the limit of r, and says whether there is one. It returns a limit whether or not it is in force yet
+	// (Limit.InForce). Reading what is not there is (Limit{}, false, nil).
+	GetLimit(ctx context.Context, r LimitRequest) (Limit, bool, error)
+
+	// PutLimit stores l as the limit of r, replacing what is there whole: the ceiling, UpdatedAt and ValidFrom. Last write wins. The
+	// zero ValidFrom is stored as no ValidFrom, and a time that is set is stored to at least the millisecond.
+	PutLimit(ctx context.Context, r LimitRequest, l Limit) error
+
+	// DeleteLimit removes the limit of r. Deleting a limit that is not there is not an error.
+	DeleteLimit(ctx context.Context, r LimitRequest) error
+}
+
+// ItemLimits returns the Limits that keeps each limit as a small JSON item in items, under LimitKey: the value is {"ceiling",
+// "updated_at", optional "valid_from"}, with no expiry (docs/decisions/0004, "Limit items"). It is how a product that wants its
+// limits in the same store as its counters has them, with atoomstore.Store as items, and it holds every limit exactly as release v0.1
+// did: the same keys and the same values, so limits written then are read now. A stored value that cannot be decoded is an error of
+// GetLimit, and so a store that does not answer. ItemLimits(nil) is nil, which New refuses.
+//
+// With atoom's DynamoDB driver, the role over the table needs DeleteItem for DeleteLimit, beside the counter's actions
+// (docs/decisions/0004); a counter store whose limits are elsewhere does not need it.
+func ItemLimits(items Items) Limits {
+	if items == nil {
+		return nil
+	}
+	return itemLimits{items}
+}
+
+type itemLimits struct{ items Items }
+
+func (l itemLimits) GetLimit(ctx context.Context, r LimitRequest) (Limit, bool, error) {
+	b, found, err := l.items.GetItem(ctx, LimitKey(r.Product, r.Scope, r.ScopeID, r.Meter))
+	if err != nil || !found {
+		return Limit{}, false, err
+	}
+	lim, err := decodeLimit(b)
+	if err != nil {
+		return Limit{}, false, err
+	}
+	return lim, true, nil
+}
+
+func (l itemLimits) PutLimit(ctx context.Context, r LimitRequest, lim Limit) error {
+	b, err := encodeLimit(lim)
+	if err != nil {
+		return fmt.Errorf("quota: encode the limit: %w", err)
+	}
+	return l.items.PutItem(ctx, LimitKey(r.Product, r.Scope, r.ScopeID, r.Meter), b)
+}
+
+func (l itemLimits) DeleteLimit(ctx context.Context, r LimitRequest) error {
+	return l.items.DeleteItem(ctx, LimitKey(r.Product, r.Scope, r.ScopeID, r.Meter))
 }
 
 // SetLimitRequest sets the limit of one customer for one meter.
@@ -146,18 +213,15 @@ func (q *Quota) SetLimit(ctx context.Context, r SetLimitRequest) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	_, key, err := q.limitKey(LimitRequest{Product: r.Product, Scope: r.Scope, ScopeID: r.ScopeID, Meter: r.Meter})
+	lr := LimitRequest{Product: r.Product, Scope: r.Scope, ScopeID: r.ScopeID, Meter: r.Meter}
+	_, key, err := q.limitKey(lr)
 	if err != nil {
 		return err
 	}
 	if r.Ceiling < 0 || r.Ceiling > MaxCeiling {
 		return invalid(ReasonCeiling, "ceiling", "ceiling %d must be between 0 and %d", r.Ceiling, int64(MaxCeiling))
 	}
-	b, err := encodeLimit(Limit{Ceiling: r.Ceiling, UpdatedAt: q.now(), ValidFrom: r.ValidFrom})
-	if err != nil {
-		return fmt.Errorf("quota: encode the limit: %w", err)
-	}
-	err = q.counter.PutItem(ctx, key, b)
+	err = q.limits.PutLimit(ctx, lr, Limit{Ceiling: r.Ceiling, UpdatedAt: q.now(), ValidFrom: r.ValidFrom})
 	q.forget(key) // also after a failure: the store may have taken the write
 	if err != nil {
 		return fmt.Errorf("quota: set the limit: %w", err)
@@ -165,17 +229,16 @@ func (q *Quota) SetLimit(ctx context.Context, r SetLimitRequest) error {
 	return nil
 }
 
-// GetLimit reads the customer's stored limit for a meter, and says whether there is one. It reads the store, not the cache, and it
+// GetLimit reads the customer's stored limit for a meter, and says whether there is one. It reads the Limits, not the cache, and it
 // returns a limit whether or not it is in force yet (Limit.InForce). The ceiling Admit would use is in Usage.
 func (q *Quota) GetLimit(ctx context.Context, r LimitRequest) (Limit, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return Limit{}, false, err
 	}
-	_, key, err := q.limitKey(r)
-	if err != nil {
+	if _, _, err := q.limitKey(r); err != nil {
 		return Limit{}, false, err
 	}
-	l, found, err := q.readLimit(ctx, key)
+	l, found, err := q.limits.GetLimit(ctx, r)
 	if err != nil {
 		return Limit{}, false, fmt.Errorf("quota: get the limit: %w", err)
 	}
@@ -183,8 +246,7 @@ func (q *Quota) GetLimit(ctx context.Context, r LimitRequest) (Limit, bool, erro
 }
 
 // DeleteLimit removes the customer's stored limit for a meter, so that the Plan line's default ceiling applies again. Deleting a limit
-// that is not there is not an error. It needs DeleteItem on the table, which is the one reason the product's role has it
-// (docs/decisions/0004).
+// that is not there is not an error.
 func (q *Quota) DeleteLimit(ctx context.Context, r LimitRequest) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -193,7 +255,7 @@ func (q *Quota) DeleteLimit(ctx context.Context, r LimitRequest) error {
 	if err != nil {
 		return err
 	}
-	err = q.counter.DeleteItem(ctx, key)
+	err = q.limits.DeleteLimit(ctx, r)
 	q.forget(key)
 	if err != nil {
 		return fmt.Errorf("quota: delete the limit: %w", err)
@@ -201,30 +263,17 @@ func (q *Quota) DeleteLimit(ctx context.Context, r LimitRequest) error {
 	return nil
 }
 
-// readLimit reads one limit from the store: one point read.
-func (q *Quota) readLimit(ctx context.Context, key string) (Limit, bool, error) {
-	b, found, err := q.counter.GetItem(ctx, key)
-	if err != nil || !found {
-		return Limit{}, false, err
-	}
-	l, err := decodeLimit(b)
-	if err != nil {
-		return Limit{}, false, err
-	}
-	return l, true, nil
-}
-
 // cachedLimit is readLimit through the cache of WithLimitCache, if there is one. An absent limit is cached too, because it is the
 // common answer and the one a hot path would otherwise ask for on every call. A failure is never cached.
-func (q *Quota) cachedLimit(ctx context.Context, key string) (Limit, bool, error) {
+func (q *Quota) cachedLimit(ctx context.Context, r LimitRequest, key string) (Limit, bool, error) {
 	if q.cache == nil {
-		return q.readLimit(ctx, key)
+		return q.limits.GetLimit(ctx, r)
 	}
 	now := q.now()
 	if e, ok := q.cache.get(key, now); ok {
 		return e.limit, e.found, nil
 	}
-	l, found, err := q.readLimit(ctx, key)
+	l, found, err := q.limits.GetLimit(ctx, r)
 	if err != nil {
 		return Limit{}, false, err
 	}
@@ -241,16 +290,16 @@ func (q *Quota) forget(key string) {
 
 // ceilingFor is the ceiling in force for a customer's meter: the stored limit if there is one in force, else the line's default. The
 // read of the limit is one point read, through the cache when asked for.
-func (q *Quota) ceilingFor(ctx context.Context, line Line, key string, cached bool) (int64, LimitSource, error) {
+func (q *Quota) ceilingFor(ctx context.Context, line Line, r LimitRequest, key string, cached bool) (int64, LimitSource, error) {
 	var (
 		l     Limit
 		found bool
 		err   error
 	)
 	if cached {
-		l, found, err = q.cachedLimit(ctx, key)
+		l, found, err = q.cachedLimit(ctx, r, key)
 	} else {
-		l, found, err = q.readLimit(ctx, key)
+		l, found, err = q.limits.GetLimit(ctx, r)
 	}
 	if err != nil {
 		return 0, "", err

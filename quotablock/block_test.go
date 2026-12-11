@@ -21,7 +21,7 @@ import (
 // a pass.
 func TestKitOverMemory(t *testing.T) {
 	counter := conformance.NewOutage(quota.NewMemory())
-	b, err := quotablock.New(quotablock.Options{Counter: counter, Plans: conformance.Plans(), Rules: conformance.Rules()})
+	b, err := quotablock.New(quotablock.Options{Counter: counter, Limits: counter.Limits(quota.NewMemoryLimits()), Plans: conformance.Plans(), Rules: conformance.Rules()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestKitOverMemory(t *testing.T) {
 
 // TestKitRunsAgain: a second run against the same store starts clean, because each run writes under scope ids of its own.
 func TestKitRunsAgain(t *testing.T) {
-	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Plans: conformance.Plans(), Rules: conformance.Rules()})
+	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Limits: quota.NewMemoryLimits(), Plans: conformance.Plans(), Rules: conformance.Rules()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,8 @@ func TestKitRunsAgain(t *testing.T) {
 func TestNewRefusesWhatIsMissing(t *testing.T) {
 	plans := conformance.Plans()
 	mem := quota.NewMemory()
-	q, err := quota.New(mem, plans)
+	limits := quota.NewMemoryLimits()
+	q, err := quota.New(mem, limits, plans)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,10 +71,12 @@ func TestNewRefusesWhatIsMissing(t *testing.T) {
 		opts quotablock.Options
 		want string
 	}{
-		{"no rules", quotablock.Options{Counter: mem, Plans: plans}, "Rules"},
-		{"no counter", quotablock.Options{Plans: plans, Rules: quotablock.AllowAll()}, "Counter"},
-		{"no plans", quotablock.Options{Counter: mem, Rules: quotablock.AllowAll()}, "Plans"},
+		{"no rules", quotablock.Options{Counter: mem, Limits: limits, Plans: plans}, "Rules"},
+		{"no counter", quotablock.Options{Limits: limits, Plans: plans, Rules: quotablock.AllowAll()}, "Counter"},
+		{"no limits", quotablock.Options{Counter: mem, Plans: plans, Rules: quotablock.AllowAll()}, "Limits"},
+		{"no plans", quotablock.Options{Counter: mem, Limits: limits, Rules: quotablock.AllowAll()}, "Plans"},
 		{"a quota and a counter", quotablock.Options{Quota: q, Counter: mem, Rules: quotablock.AllowAll()}, "Quota"},
+		{"a quota and limits", quotablock.Options{Quota: q, Limits: limits, Rules: quotablock.AllowAll()}, "Quota"},
 		{"nothing", quotablock.Options{}, "Rules"},
 	}
 	for _, c := range cases {
@@ -82,14 +85,14 @@ func TestNewRefusesWhatIsMissing(t *testing.T) {
 		}
 	}
 	bad := []*quota.Plan{{Product: "Bad Name"}}
-	if _, err := quotablock.New(quotablock.Options{Counter: mem, Plans: bad, Rules: quotablock.AllowAll()}); !errors.Is(err, quota.ErrInvalid) {
+	if _, err := quotablock.New(quotablock.Options{Counter: mem, Limits: limits, Plans: bad, Rules: quotablock.AllowAll()}); !errors.Is(err, quota.ErrInvalid) {
 		t.Errorf("an invalid plan: err = %v, want quota.ErrInvalid", err)
 	}
 }
 
 // TestDenyAllRefusesEverything: no default allows a call; DenyAll refuses all five, with the reason rule.
 func TestDenyAllRefusesEverything(t *testing.T) {
-	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Plans: conformance.Plans(), Rules: quotablock.DenyAll()})
+	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Limits: quota.NewMemoryLimits(), Plans: conformance.Plans(), Rules: quotablock.DenyAll()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +128,7 @@ func TestRulesSeeTheCallAndItsOwnErrorsPass(t *testing.T) {
 		}
 		return nil
 	})
-	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Plans: conformance.Plans(), Rules: rules})
+	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Limits: quota.NewMemoryLimits(), Plans: conformance.Plans(), Rules: rules})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +155,7 @@ func TestRulesSeeTheCallAndItsOwnErrorsPass(t *testing.T) {
 
 // TestSharedQuota: a block over a quota.Quota that the host also calls directly sees the same counters and limits.
 func TestSharedQuota(t *testing.T) {
-	q, err := quota.New(quota.NewMemory(), conformance.Plans())
+	q, err := quota.New(quota.NewMemory(), quota.NewMemoryLimits(), conformance.Plans())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +177,7 @@ func TestSharedQuota(t *testing.T) {
 
 // TestKitHoldsAHostToItsRules: a host that allows every call fails the kit's rules cases, so the kit is more than a smoke test.
 func TestKitHoldsAHostToItsRules(t *testing.T) {
-	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Plans: conformance.Plans(), Rules: quotablock.AllowAll()})
+	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Limits: quota.NewMemoryLimits(), Plans: conformance.Plans(), Rules: quotablock.AllowAll()})
 	if err != nil {
 		t.Fatal(err)
 	}

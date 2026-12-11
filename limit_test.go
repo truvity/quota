@@ -11,7 +11,7 @@ import (
 
 // countingCounter counts the calls that reach the store, by kind, and can fail the reads of items.
 type countingCounter struct {
-	Counter
+	*Memory
 	getItems, adds, gets atomic.Int64
 	itemErr              error
 }
@@ -21,17 +21,17 @@ func (c *countingCounter) GetItem(ctx context.Context, key string) ([]byte, bool
 	if c.itemErr != nil {
 		return nil, false, c.itemErr
 	}
-	return c.Counter.GetItem(ctx, key)
+	return c.Memory.GetItem(ctx, key)
 }
 
 func (c *countingCounter) Add(ctx context.Context, key string, delta, ceiling int64, expiresAt time.Time, idemKey string) (AddResult, error) {
 	c.adds.Add(1)
-	return c.Counter.Add(ctx, key, delta, ceiling, expiresAt, idemKey)
+	return c.Memory.Add(ctx, key, delta, ceiling, expiresAt, idemKey)
 }
 
 func (c *countingCounter) Get(ctx context.Context, key string) (int64, bool, error) {
 	c.gets.Add(1)
-	return c.Counter.Get(ctx, key)
+	return c.Memory.Get(ctx, key)
 }
 
 func setLimit(ceiling int64) SetLimitRequest {
@@ -154,7 +154,7 @@ func TestDefaultCeilingOfZeroNeedsALimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, err := New(NewMemory(), []*Plan{p}, WithClock(func() time.Time { return testNow }))
+	q, err := New(NewMemory(), NewMemoryLimits(), []*Plan{p}, WithClock(func() time.Time { return testNow }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestUsageReadsLiveCountersAndThePeriodOfAt(t *testing.T) {
 
 func TestUsageIsPointReadsOnly(t *testing.T) {
 	ctx := context.Background()
-	cc := &countingCounter{Counter: NewMemory()}
+	cc := &countingCounter{Memory: NewMemory()}
 	q := newTestQuota(t, onlyPointReads{cc})
 	if _, err := q.Usage(ctx, UsageRequest{Product: "url-shortener", Scope: ScopeCustomer, ScopeID: "cust-1"}); err != nil {
 		t.Fatal(err)
@@ -257,8 +257,8 @@ func TestUsageIsPointReadsOnly(t *testing.T) {
 	}
 }
 
-// onlyPointReads exposes the Counter interface and nothing more: a Usage that needed a scan would not compile against it.
-type onlyPointReads struct{ c Counter }
+// onlyPointReads exposes the Counter and Items interfaces and nothing more: a Usage that needed a scan would not compile against it.
+type onlyPointReads struct{ c *countingCounter }
 
 func (o onlyPointReads) Add(ctx context.Context, key string, delta, ceiling int64, expiresAt time.Time, idemKey string) (AddResult, error) {
 	return o.c.Add(ctx, key, delta, ceiling, expiresAt, idemKey)
@@ -373,7 +373,8 @@ func TestGetLimitReturnsWhatWasSet(t *testing.T) {
 func TestLimitValidFrom(t *testing.T) {
 	ctx := context.Background()
 	clock := &fakeClock{t: testNow}
-	q, err := New(NewMemory().WithClock(clock.Now), []*Plan{testPlan(t)}, WithClock(clock.Now))
+	mem := NewMemory().WithClock(clock.Now)
+	q, err := New(mem, ItemLimits(mem), []*Plan{testPlan(t)}, WithClock(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +413,7 @@ func TestLimitReadFailureFollowsTheFailMode(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			mem := NewMemory().WithClock(func() time.Time { return testNow })
-			cc := &countingCounter{Counter: mem, itemErr: down} // the counter works, only the limit read fails
+			cc := &countingCounter{Memory: mem, itemErr: down} // the counter works, only the limit read fails
 			q := newTestQuota(t, cc)
 			d, err := q.Admit(ctx, tc.req)
 			if err != nil {
@@ -537,8 +538,8 @@ func TestSetLimitDuringAdmitIsSafe(t *testing.T) {
 func TestLimitCacheTTL(t *testing.T) {
 	ctx := context.Background()
 	clock := &fakeClock{t: testNow}
-	cc := &countingCounter{Counter: NewMemory().WithClock(clock.Now)}
-	q, err := New(cc, []*Plan{testPlan(t)}, WithClock(clock.Now), WithLimitCache(10*time.Second))
+	cc := &countingCounter{Memory: NewMemory().WithClock(clock.Now)}
+	q, err := New(cc, ItemLimits(cc), []*Plan{testPlan(t)}, WithClock(clock.Now), WithLimitCache(10*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -570,7 +571,7 @@ func TestLimitCacheTTL(t *testing.T) {
 	}
 
 	// Another process lowers the limit behind this one's back: this one enforces it within the ttl.
-	other, err := New(cc.Counter, []*Plan{testPlan(t)}, WithClock(clock.Now))
+	other, err := New(cc.Memory, ItemLimits(cc.Memory), []*Plan{testPlan(t)}, WithClock(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -601,7 +602,7 @@ func TestLimitCacheTTL(t *testing.T) {
 }
 
 func TestLimitCacheOffByDefaultReadsEveryTime(t *testing.T) {
-	cc := &countingCounter{Counter: NewMemory().WithClock(func() time.Time { return testNow })}
+	cc := &countingCounter{Memory: NewMemory().WithClock(func() time.Time { return testNow })}
 	q := newTestQuota(t, cc)
 	admitN(t, q, 1, 5)
 	if n := cc.getItems.Load(); n != 5 {
@@ -614,7 +615,7 @@ func TestLimitCacheOffByDefaultReadsEveryTime(t *testing.T) {
 
 func TestLimitCacheDoesNotCacheFailures(t *testing.T) {
 	ctx := context.Background()
-	cc := &countingCounter{Counter: NewMemory().WithClock(func() time.Time { return testNow }), itemErr: errors.New("down")}
+	cc := &countingCounter{Memory: NewMemory().WithClock(func() time.Time { return testNow }), itemErr: errors.New("down")}
 	q := newTestQuota(t, cc, WithLimitCache(time.Minute))
 	if d, _ := q.Admit(ctx, create("a")); d.Outcome != OutcomeUnavailable {
 		t.Fatalf("%+v", d)
@@ -642,10 +643,10 @@ func TestLimitCacheIsBounded(t *testing.T) {
 }
 
 func TestNewRefusesANegativeLimitCacheTTL(t *testing.T) {
-	if _, err := New(NewMemory(), []*Plan{testPlan(t)}, WithLimitCache(-time.Second)); !errors.Is(err, ErrInvalid) {
+	if _, err := New(NewMemory(), NewMemoryLimits(), []*Plan{testPlan(t)}, WithLimitCache(-time.Second)); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("got %v", err)
 	}
-	if _, err := New(NewMemory(), []*Plan{testPlan(t)}, WithLimitCache(0)); err != nil {
+	if _, err := New(NewMemory(), NewMemoryLimits(), []*Plan{testPlan(t)}, WithLimitCache(0)); err != nil {
 		t.Fatalf("a ttl of 0 is off: %v", err)
 	}
 }

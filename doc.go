@@ -7,8 +7,10 @@
 // interface, Counter, that atoom's store port serves through the adapter in package atoomstore (docs/decisions/0004); Memory is the
 // in-process one for tests, and package countertest holds any Counter to the contract.
 //
-// A customer's own limit is stored beside its counters (SetLimit, GetLimit, DeleteLimit) and replaces the default ceiling when it is
-// there; Usage reads the standing of every meter of a customer for a product's admin panel, with approximate counters
+// A customer's own limit (SetLimit, GetLimit, DeleteLimit) replaces the default ceiling when it is there. The limits are the product's
+// data, in its own database, and quota reads and writes them through a second small interface that the product supplies, Limits;
+// MemoryLimits is the in-process one for tests, package limitstest holds any Limits to the contract, and ItemLimits keeps limits
+// beside the counters for a product that wants one store. Usage reads the standing of every meter of a customer for a product's admin panel, with approximate counters
 // (docs/decisions/0006).
 //
 // The calls are also a contract, quota.v1alpha1.QuotaService, which package quotablock serves over this package and package conformance

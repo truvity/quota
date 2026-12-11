@@ -23,12 +23,16 @@ const (
 	reasonCeiling = "ceiling"
 )
 
-// Store is a quota.Counter over a client of atoom's store port. It holds no state and is safe for concurrent use as far as its client is.
+// Store is a quota.Counter, and quota.Items, over a client of atoom's store port. It holds no state and is safe for concurrent use as
+// far as its client is. Its Items are for quota.ItemLimits, which a product uses only when it keeps its limits beside its counters.
 type Store struct {
 	client storev1alpha1connect.ItemServiceClient
 }
 
-var _ quota.Counter = (*Store)(nil)
+var (
+	_ quota.Counter = (*Store)(nil)
+	_ quota.Items   = (*Store)(nil)
+)
 
 // New returns the Counter of a client of the store port. The client should be made with call.ClientOptions() of atoom's common library,
 // so that the deadline and the correlation id of a call reach the driver. Call Check once at start to hold the driver to what quota
@@ -103,7 +107,7 @@ func (s *Store) Get(ctx context.Context, key string) (int64, bool, error) {
 	return it.GetCounter(), true, nil
 }
 
-// GetItem implements quota.Counter: one ItemService.Get, answering the value of the item.
+// GetItem implements quota.Items: one ItemService.Get, answering the value of the item.
 func (s *Store) GetItem(ctx context.Context, key string) ([]byte, bool, error) {
 	it, found, err := s.get(ctx, "get item", key)
 	if err != nil || !found {
@@ -133,7 +137,7 @@ func (s *Store) get(ctx context.Context, op, key string) (*storev1alpha1.DriverI
 	return res.Msg.GetItem(), true, nil
 }
 
-// PutItem implements quota.Counter: one Transact with one put, no condition, no expiry, no index and no change-log row.
+// PutItem implements quota.Items: one Transact with one put, no condition, no expiry, no index and no change-log row.
 func (s *Store) PutItem(ctx context.Context, key string, value []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -146,7 +150,7 @@ func (s *Store) PutItem(ctx context.Context, key string, value []byte) error {
 	})
 }
 
-// DeleteItem implements quota.Counter: one Transact with one delete and no condition. The store does not refuse the delete of an
+// DeleteItem implements quota.Items: one Transact with one delete and no condition. The store does not refuse the delete of an
 // absent key.
 func (s *Store) DeleteItem(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {

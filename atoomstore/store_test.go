@@ -23,6 +23,7 @@ import (
 	"github.com/truvity/quota"
 	"github.com/truvity/quota/atoomstore"
 	"github.com/truvity/quota/countertest"
+	"github.com/truvity/quota/limitstest"
 )
 
 // recorder is a client of the store port that records every call and forwards it. It is how the tests see what the adapter sends.
@@ -107,6 +108,17 @@ func TestContract(t *testing.T) {
 		s, rec := newAdapter(t, newFakeStore())
 		recs = append(recs, rec)
 		return s
+	})
+	countertest.RunItems(t, func(t *testing.T) countertest.ItemCounter {
+		s, rec := newAdapter(t, newFakeStore())
+		recs = append(recs, rec)
+		return s
+	})
+	// The limits of a product that keeps them beside its counters: the contract of Limits over the adapter's items.
+	limitstest.Run(t, func(t *testing.T) quota.Limits {
+		s, rec := newAdapter(t, newFakeStore())
+		recs = append(recs, rec)
+		return quota.ItemLimits(s)
 	})
 	var transacts int
 	for _, r := range recs {
@@ -438,13 +450,13 @@ func opID(name string) string {
 	return s[0:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:]
 }
 
-func newQuota(t testing.TB, c quota.Counter) *quota.Quota {
+func newQuota(t testing.TB, c countertest.ItemCounter) *quota.Quota {
 	t.Helper()
 	p, err := quota.ParsePlan([]byte(plan))
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, err := quota.New(c, []*quota.Plan{p}, quota.WithClock(func() time.Time { return now }))
+	q, err := quota.New(c, quota.ItemLimits(c), []*quota.Plan{p}, quota.WithClock(func() time.Time { return now }))
 	if err != nil {
 		t.Fatal(err)
 	}

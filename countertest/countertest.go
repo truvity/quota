@@ -1,5 +1,6 @@
 // Package countertest holds a quota.Counter to the contract of the interface: the behavioural tests that quota.Memory passes and that
-// every adapter to a store (atoomstore) must pass too. It is written over quota.Counter alone.
+// every adapter to a store (atoomstore) must pass too. It is written over quota.Counter alone. RunItems holds a store of quota.Items,
+// which ItemLimits turns into Limits, to its contract; the contract of Limits itself is package limitstest.
 package countertest
 
 import (
@@ -160,8 +161,48 @@ func Run(t *testing.T, newCounter func(t *testing.T) quota.Counter) {
 			t.Error("cancelled ctx: no error")
 		}
 	})
-	t.Run("items: put, get, overwrite, delete", func(t *testing.T) {
+	t.Run("a concurrent burst never passes the ceiling and loses no unit", func(t *testing.T) {
 		c := newCounter(t)
+		const callers, ceiling = 64, 40
+		var admitted, refused atomic.Int64
+		var wg sync.WaitGroup
+		for i := range callers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, err := c.Add(ctx, "k", 1, ceiling, exp, fmt.Sprintf("op-%d", i))
+				switch {
+				case err == nil:
+					admitted.Add(1)
+				case errors.Is(err, quota.ErrCeiling):
+					refused.Add(1)
+				default:
+					t.Errorf("unexpected: %v", err)
+				}
+			}()
+		}
+		wg.Wait()
+		if admitted.Load() != ceiling || refused.Load() != callers-ceiling {
+			t.Fatalf("admitted %d, refused %d; want %d and %d", admitted.Load(), refused.Load(), ceiling, callers-ceiling)
+		}
+	})
+}
+
+// ItemCounter is a Counter that also holds Items: the store of a product that keeps its limits beside its counters.
+type ItemCounter interface {
+	quota.Counter
+	quota.Items
+}
+
+// RunItems holds the Items of a store to their contract, one subtest for each rule: put, get, overwrite, delete, and that an item
+// changes no counter. newStore makes an empty store for each subtest; the stores it makes must not share state. Memory and
+// atoomstore.Store pass it, and ItemLimits is only as good as they are.
+func RunItems(t *testing.T, newStore func(t *testing.T) ItemCounter) {
+	ctx := context.Background()
+	exp := time.Now().Add(24 * time.Hour)
+
+	t.Run("items: put, get, overwrite, delete", func(t *testing.T) {
+		c := newStore(t)
 		if v, ok, err := c.GetItem(ctx, "i"); err != nil || ok || v != nil {
 			t.Fatalf("absent item: %q, %v, %v", v, ok, err)
 		}
@@ -188,7 +229,7 @@ func Run(t *testing.T, newCounter func(t *testing.T) quota.Counter) {
 		}
 	})
 	t.Run("an item changes no counter", func(t *testing.T) {
-		c := newCounter(t)
+		c := newStore(t)
 		if _, err := c.Add(ctx, "k", 2, 10, exp, "a"); err != nil {
 			t.Fatal(err)
 		}
@@ -200,7 +241,7 @@ func Run(t *testing.T, newCounter func(t *testing.T) quota.Counter) {
 		}
 	})
 	t.Run("items refuse a call that breaks the contract", func(t *testing.T) {
-		c := newCounter(t)
+		c := newStore(t)
 		cc, cancel := context.WithCancel(ctx)
 		cancel()
 		for name, f := range map[string]func() error{
@@ -214,31 +255,6 @@ func Run(t *testing.T, newCounter func(t *testing.T) quota.Counter) {
 			if err := f(); err == nil {
 				t.Errorf("%s: no error", name)
 			}
-		}
-	})
-	t.Run("a concurrent burst never passes the ceiling and loses no unit", func(t *testing.T) {
-		c := newCounter(t)
-		const callers, ceiling = 64, 40
-		var admitted, refused atomic.Int64
-		var wg sync.WaitGroup
-		for i := range callers {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				_, err := c.Add(ctx, "k", 1, ceiling, exp, fmt.Sprintf("op-%d", i))
-				switch {
-				case err == nil:
-					admitted.Add(1)
-				case errors.Is(err, quota.ErrCeiling):
-					refused.Add(1)
-				default:
-					t.Errorf("unexpected: %v", err)
-				}
-			}()
-		}
-		wg.Wait()
-		if admitted.Load() != ceiling || refused.Load() != callers-ceiling {
-			t.Fatalf("admitted %d, refused %d; want %d and %d", admitted.Load(), refused.Load(), ceiling, callers-ceiling)
 		}
 	})
 }

@@ -42,8 +42,8 @@ type MeterUsage struct {
 // value, the ceiling in force and where it came from, and when the period ends. It is for a product's admin panel.
 //
 // It makes point reads only: one read of the counter and one of the limit for each meter, never a scan or a query, because the role
-// of a product over the table is GetItem, UpdateItem, PutItem and DeleteItem (docs/decisions/0004). It reads the store, not the limit
-// cache, so that the panel shows what the store holds. A customer with no counters has Used 0 for each meter; a Plan with no meter of
+// of a product over its counters is point reads and writes (docs/decisions/0004), and its Limits is asked for one limit. It reads the
+// stores, not the limit cache, so that the panel shows what they hold. A customer with no counters has Used 0 for each meter; a Plan with no meter of
 // the scope gives an empty list. Nothing is written.
 //
 // An error is a malformed request, or the store's own failure, with no fail mode: a panel shows an error and does not guess.
@@ -77,7 +77,7 @@ func (q *Quota) Usage(ctx context.Context, r UsageRequest) ([]MeterUsage, error)
 		if len(ckey) > maxKeyBytes || len(lkey) > maxKeyBytes {
 			return nil, invalid(ReasonKey, "scope_id", "the key of meter %q is longer than %d bytes", line.Meter, maxKeyBytes)
 		}
-		ceiling, src, err := q.ceilingFor(ctx, line, lkey, false)
+		ceiling, src, err := q.ceilingFor(ctx, line, LimitRequest{Product: r.Product, Scope: r.Scope, ScopeID: r.ScopeID, Meter: line.Meter}, lkey, false)
 		if err != nil {
 			return nil, q.usageErr(ctx, line.Meter, err)
 		}
