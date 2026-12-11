@@ -61,7 +61,7 @@ The rules, each decided in a [record](docs/decisions/README.md):
 - **Not billing.** It holds no price, plan name, balance or invoice, and it is not the truth of an invoice. [audit](https://github.com/truvity/audit) records what was used; a product builds its bills from that record.
 - **Not a rate limiter.** A counter counts units in a calendar period. A request rate per second is another problem.
 - **Not a ledger.** The counters never read the usage log or the consumption stream, and quota is not where a balance is kept. A product with a ledger of its own, such as a payments ledger, keeps that as its check, and may use quota for ceilings only.
-- **Not sluis.** sluis is the identity product. It checks limits only for its own operations, and it is not on the path of a product's calls.
+- **Not sluis.** sluis is the identity product, and it is not on the path of a product's calls. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). A product checks its own quota.
 - **Not a shared service.** It is a library, or a block, in each product's process or pod, on a store that product's project owns (an additional database in its own PostgreSQL cluster, or its own DynamoDB table). There is no central quota server.
 
 ## quota or atoom's state `Count`?
@@ -93,7 +93,7 @@ Plans are not signed, by design ([0003](docs/decisions/0003-the-plan-document.md
 
 ### Not built
 
-The sidecar (a thin main for the block), a reload of Plans, the move into atoom, and quota for sluis's own operations. See [the plan](docs/plan.md).
+The sidecar (a thin main for the block), a reload of Plans, and the move into atoom. See [the plan](docs/plan.md).
 
 ## The store
 
@@ -139,7 +139,7 @@ just check   # all of them, the generated code, and govulncheck
 |---|---|
 | [atoom](https://github.com/truvity/atoom) | Quota is built on atoom's store port: the counter is the port's `Add`, served by the `atoomstore` package (atoom v0.16.0). The Plan is not an atoom document and is not signed ([0003](docs/decisions/0003-the-plan-document.md)). |
 | [audit](https://github.com/truvity/audit) | A sibling. audit records what was used and never blocks; quota decides before the action and records nothing. The operation id is the message id only for a short action done inside the request; see above. |
-| [sluis](https://github.com/truvity/sluis) | The identity product. It may use quota for the limits of its own operations. |
+| [sluis](https://github.com/truvity/sluis) | The identity product. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). |
 | [url-shortener](https://github.com/truvity/url-shortener) | The first product to use it: v1.59.0, off by default ([the plan](docs/plan.md)). |
 
 ## Ownership
