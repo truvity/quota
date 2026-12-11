@@ -13,7 +13,7 @@ What is built and what comes next, in order. The decisions are the [records](dec
 
 - **The block** (v0.1.0). quota is a block in atoom's sense ([0007](decisions/0007-quota-is-a-block.md)): the contract `quota.v1alpha1.QuotaService` and its generated code, package `quotablock` (the handler, the in-process client, the rules hook) and the kit `conformance`, run over `Memory` and over the adapter. [The contract page](quota-block.md) is the reference.
 
-Plans are not signed, by design (owner decision, 2026-12-10): a Plan is trusted by its delivery path ([0003](decisions/0003-the-plan-document.md)). Not built: a reload of Plans (they are fixed at block start for v0.1.0), a thin main for the block, and steps 3 to 4 below.
+Plans are not signed, by design (owner decision, 2026-12-10): a Plan is trusted by its delivery path ([0003](decisions/0003-the-plan-document.md)). Not built: a reload of Plans (they are fixed at block start for v0.1.0), a thin main for the block, and step 3 below (step 4 is withdrawn).
 
 ## The steps
 
@@ -26,7 +26,7 @@ In order. Each step is one pull request or a few. A step that needs an atoom or 
 | 2 | **url-shortener, devel slice** (built: v1.59.0, off by default). Link `quota`, publish a Plan with `links.created` at a default of 100 a month per customer and `fail: closed`, call `Admit` before a link is created, answer 402; push a limit with `SetLimit` when a customer's plan changes, and show `Usage` in the admin panel. The acceptance test: **a burst of 8 creates at 99 of 100 admits exactly one**, against the real DynamoDB driver. The table of the project, and its IAM, are the deployment's | step 1; the project's table |
 | 3 | **The Go sidecar and the first non-Go product.** A process for the block (a thin main under `cmd/`, built when the first non-Go consumer is named, [0007](decisions/0007-quota-is-a-block.md)) with audit's Go emitter and atoom's Go DynamoDB driver in the same process, and a generated client in the product's language ([0005](decisions/0005-polyglot-sidecar.md)). One implementation of quota, in Go; no Rust twin. The product keeps any ledger it has, and uses quota for ceilings | step 2; atoom's socket host |
 | 3b | **The move into atoom.** At the block's second consumer, `quota`, `quotablock`, `conformance`, the proto and `gen` become atoom's `blocks/quota` ([0007](decisions/0007-quota-is-a-block.md)); a Go product that calls package `quota` directly changes its import path | the second consumer |
-| 4 | **sluis's own operations** limited through quota, by the keys sluis already uses for its own callers | step 2 |
+| 4 | ~~**sluis's own operations** limited through quota, by the keys sluis already uses for its own callers~~ **Withdrawn 2026-12-11.** sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). The step number is kept so that the links to it hold. | none |
 
 ## Open
 
