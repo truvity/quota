@@ -132,7 +132,7 @@ The tests of this repository run the kit through the handler in-process over `qu
 ```go
 counter, _ := atoomstore.New(storeClient) // or quota.NewMemory() in a test
 b, err := quotablock.New(quotablock.Options{
-    Counter: counter, Plans: plans, // the host's declaration, verified
+    Counter: counter, Plans: plans, // the host's declaration (not signed; see decisions/0003)
     Rules:   myRules,               // who may do what: the host's
     QuotaOptions: []quota.Option{quota.WithLimitCache(5 * time.Second)},
 })

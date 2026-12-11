@@ -1,6 +1,6 @@
 # 0001. Purpose, scope and neighbours
 
-Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed ([0003](0003-the-plan-document.md))
+Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed ([0003](0003-the-plan-document.md)). Amended 2026-12-11: the ids follow audit record 0035.
 
 ## Context
 
@@ -22,14 +22,14 @@ A product that sells by use, or that must cap what a customer can do, needs a ch
 - **Not a rate limiter.** A count per calendar month or day, not a rate per second.
 - **Not a service.** There is no central quota server and no shared table. A product's project runs the library against its own store, so that the failure of one project's store reaches that project only.
 - **Not an identity or authorization check.** Who may call is the identity provider's and the product's policy. quota is asked after that, with ids the product already has.
-- **Not an emitter.** quota records nothing in audit. The operation id the product passes to `Admit` is the id of the product's usage message, so that the counter and the usage log agree on what an operation is ([0002](0002-admission-consumes-on-attempt.md)).
+- **Not an emitter.** quota records nothing in audit. The product makes the operation id it passes to `Admit` once, at the start of the operation. For a short action done inside the request it can be the id of the product's usage message too. For an action finished later through an outbox, the message id is made when the message is built, and the operation id travels in the usage event as `data.request_id` ([audit 0035](https://github.com/truvity/audit/blob/master/docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md), [0002](0002-admission-consumes-on-attempt.md)).
 
 ### Neighbours
 
 | Neighbour | Relation |
 |---|---|
 | atoom | quota is a consumer: the store port, its DynamoDB driver and its memory driver for tests. atoom adds an idempotency key to `Add`, which quota needs ([0004](0004-counter-keys-and-store.md)). |
-| audit | A sibling. audit records usage with an idempotency key, and quota counts attempts with one; they share the operation id. Invoices come from audit's usage log, never from quota's counters, which are approximate and for admission only ([0002](0002-admission-consumes-on-attempt.md)). |
+| audit | A sibling. audit records usage with an idempotency key, and quota counts attempts with one. The operation id is the usage message id only for a short action done inside the request; otherwise it travels in the usage event as `data.request_id`. Invoices come from audit's usage log, never from quota's counters, which are approximate and for admission only ([0002](0002-admission-consumes-on-attempt.md)). |
 | sluis | The identity product. It limits its own operations and may use quota for them (step 4). It is not on the request path of other products and does not hold their counters. |
 | Products | Link quota, publish a Plan, pass an operation id, and map a refusal to their answer. A product with a ledger of its own may keep it and use quota for ceilings only. |
 

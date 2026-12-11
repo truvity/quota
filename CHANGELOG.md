@@ -4,13 +4,13 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 ## v0.1.0
 
-The first release: the admission check, the counters and customer limits in Go, and the quota block (a ConnectRPC contract, a handler over it, and a kit that tests it). Go module `github.com/truvity/quota`, built on atoom v0.16.0. **Plan signature verification is not in this release** (see the end).
+The first release: the admission check, the counters and customer limits in Go, and the quota block (a ConnectRPC contract, a handler over it, and a kit that tests it). Go module `github.com/truvity/quota`, built on atoom v0.16.0. Plans are not signed, by design; see [decisions/0003](docs/decisions/0003-the-plan-document.md).
 
 ### Added
 
 - **`Admit`, the check before an action.** It consumes on attempt: one atomic add on a counter with the ceiling, keyed by the operation id, either admits and counts or refuses at the ceiling, with no reservation, commit or refund ([0002](docs/decisions/0002-admission-consumes-on-attempt.md)). The `Decision` it returns is `admitted`, `exhausted` or `unavailable`, with the `flagged` and `replayed` marks and the `LimitSource`. A refusal is never metered. The fail mode (`open` or `closed`) is declared per meter, with no default, and decides what an unreachable counter store means.
 - **The operation id is a UUIDv7 and picks the period.** `ID` must be a canonical lower-case UUIDv7, and the counter's period is the one of the id's time, so a retry just after midnight UTC counts once. An id that is not a UUIDv7, more than `IDSkew` (2 minutes, `WithIDSkew`) ahead of the clock, or more than `IDMaxAge` (1 hour by default, at most the counter margin, `WithIDMaxAge`) behind it is refused as `ErrInvalid`. A retry inside `IDMaxAge` replays the first decision with the total of the first answer and counts once, while its key is among the counter's last N keys (atoom keeps 16 on DynamoDB and 128 in memory; quota does not raise it). A retry whose key was evicted may count again, which is accepted because counters are approximate.
-- **The Plan loader and the calendar periods.** A Plan is a document per product, with lines of meter, period (calendar month or day, UTC), default ceiling, scope (customer or organization) and fail mode, validated on load ([0003](docs/decisions/0003-the-plan-document.md)). It holds no price. The signature is not checked yet.
+- **The Plan loader and the calendar periods.** A Plan is a document per product, with lines of meter, period (calendar month or day, UTC), default ceiling, scope (customer or organization) and fail mode, validated on load ([0003](docs/decisions/0003-the-plan-document.md)). It holds no price. Plans are not signed, by design.
 - **Customer limits and `Usage`.** `SetLimit`, `GetLimit` and `DeleteLimit` store a customer's own ceiling for a meter as an item beside its counters, with no time to live. `Admit` uses the stored limit if there is one, else the Plan line's default ceiling; `WithLimitCache(ttl)` is an optional in-process cache, off by default. `Usage` returns, for each meter of the Plan with a scope, the period, the counter's value, the ceiling and its source, the reset time and `Approximate`, by point reads only ([0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)).
 - **`quota.InvalidError` and `quota.InvalidReason`:** an `ErrInvalid` that carries a reason (`product`, `meter`, `scope`, `scope_id`, `amount`, `id`, `id_time`, `ceiling`, `key`) and the field at fault. `errors.Is(err, ErrInvalid)` still holds.
 - **The `Counter` interface, `Memory` and `countertest`.** `Counter` has `Add`, `Get`, `PutItem`, `GetItem` and `DeleteItem`, all single-key. `Memory` is the in-memory counter and models atoom's last-N idempotency keys (`WithKeyLimit`, 128 by default). `countertest.Run` is the contract test every `Counter` runs; `Memory` and the adapter both pass it.
@@ -27,7 +27,6 @@ The first release: the admission check, the counters and customer limits in Go, 
 
 ### Not in this release
 
-- **Plan signature verification** with atoom's `signed` package. A Plan is loaded and validated but not verified; do not treat a Plan file as authenticated.
 - **A thin main** for the block (a process for a consumer in another language), which waits for the first such consumer.
 - **A move into atoom.** The block lives here until its second consumer; after the move, Go hosts use only the in-process client and the core API of package `quota` stops being public.
-- Everything in steps 2 to 4 of [the plan](docs/plan.md).
+- Everything in steps 2 to 4 of [the plan](docs/plan.md). Step 2 was built afterwards, in url-shortener v1.59.0.

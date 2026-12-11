@@ -1,6 +1,6 @@
 # 0002. Admission consumes on attempt
 
-Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour, and a late retry replays only while its key is among the counter's last N keys (see "The id's time is held to the clock").
+Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour, and a late retry replays only while its key is among the counter's last N keys (see "The id's time is held to the clock"). Amended 2026-12-11: the ids follow audit record 0035.
 
 ## Context
 
@@ -15,7 +15,7 @@ A fuller design is possible: reserve units before the action, commit them when i
 `Admit(ctx, AdmitRequest{Product, Scope, ScopeID, Meter, Amount, ID}) (Decision, error)` does one thing: it adds `Amount` to the counter of the request's key with the line's ceiling, and with `ID` as the idempotency key. The add is atomic and conditional, one write of the store.
 
 - **Consume on attempt.** The unit is counted when the check passes, before the action. There is no reservation, no commit and no refund. An action that fails after its check has used its unit.
-- **One id.** `ID` is the operation's id, the id of the product's usage message, made once when the operation first arrives and kept for every retry. The same `ID` asked again counts once and answers admitted, with `Replayed` set, even when the counter has since reached its ceiling. A new `ID` at the ceiling is refused.
+- **One id.** `ID` is the operation's id. The product makes it once, at the start of the operation, and reuses it on every retry. It is the usage message's id only for a short action done inside the request; for an action finished later through an outbox the message id is made when the message is built, and the operation id travels in the usage event as `data.request_id` ([audit 0035](https://github.com/truvity/audit/blob/master/docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). The same `ID` asked again counts once and answers admitted, with `Replayed` set, even when the counter has since reached its ceiling. A new `ID` at the ceiling is refused.
 - **The id is a canonical lower-case UUIDv7,** the form of audit's message ids (RFC 9562, section 5.7: 36 characters, lower-case hexadecimal, version 7, variant 10). `Admit` refuses anything else as a request error, an error and not a `Decision`: an upper-case, braced, URN or hyphen-less form, another version, or an opaque name. A caller that has an id of another kind makes a UUIDv7 once at the door and keeps it with the operation.
 - **The period comes from the id's time, not from the clock.** The counter's period is the one the 48-bit millisecond time inside the `ID` falls in, in UTC. The clock is read for one thing only: the skew check below. So a retry that reaches `Admit` just after midnight UTC, on the id of an attempt made just before it, lands in the first attempt's counter and counts once.
 - **The id's time is held to the clock by two bounds, one for each side.**
