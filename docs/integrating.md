@@ -401,11 +401,12 @@ An example integration will follow.
 The service never makes its tables. The product's migration does, with the role that owns the product's schemas:
 
 1. Create the schema `quota` with the driver's DDL for the pinned version of `github.com/truvity/atoom/store/postgres`. `store-postgres schema --schema quota` prints it, and `postgres.SchemaScript("quota", 0)` returns the same script to a Go migration.
-2. Grant the service's role `USAGE` on the schema, and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables. No `CREATE`, no `TRUNCATE`, and nothing outside the schema:
+2. Grant the service's role `USAGE` on the schema, `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables, and `USAGE` on their sequences (the table of idempotency keys has an identity column, and an add with an idempotency key writes to it). No `CREATE`, no `TRUNCATE`, and nothing outside the schema. The driver's advisory locks need no grant:
 
 ```sql
 GRANT USAGE ON SCHEMA quota TO service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA quota TO service_role;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA quota TO service_role;
 ```
 
 `service_role` is the role the service connects as. A new version of the driver may change the tables, and the driver migrates no data (see "Limits across a table change" below).
@@ -486,4 +487,4 @@ atoom's PostgreSQL driver migrates no data. Tables of another version are refuse
 
 ### Test
 
-`countertest.Run` also runs against `store/postgres` on a local PostgreSQL in this repository's CI (`postgrescontract/`, a module of its own). Your own tests use `quota.NewMemory()` as in step 9.
+`countertest.Run` also runs against `store/postgres` on a local PostgreSQL in this repository's CI (`postgrescontract/`, a module of its own), as a role that holds exactly the grants above, so a missing grant fails there. Your own tests use `quota.NewMemory()` as in step 9.
