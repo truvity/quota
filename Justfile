@@ -19,7 +19,7 @@ test:
     go test -race -count=1 ./...
 
 # The adapter's contract (countertest.Run) against atoom's store/postgres on a real PostgreSQL. It is a module of its own (postgrescontract/),
-# so the driver and pgx are not dependencies of quota. QUOTA_POSTGRES_DSN names the database (a libpq connection string); without it the
+# so the driver and pgx are not dependencies of quota. QUOTA_POSTGRES_DSN names the database (a libpq connection string of a role that may create schemas and roles; the driver runs as a role of its own with exactly the documented grants); without it the
 # test skips and says so, and QUOTA_REQUIRE_POSTGRES=1, which CI sets, makes a missing database a failure.
 test-postgres:
     cd postgrescontract && go test -race -count=1 ./...
