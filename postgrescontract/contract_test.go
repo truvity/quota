@@ -65,7 +65,7 @@ type served struct {
 
 // newServed makes an empty counter as a product would have it. The owner makes the schema with EnsureSchema (the product's migration)
 // and a role with LOGIN that holds exactly the grants the documentation gives the service: USAGE on the schema, SELECT, INSERT, UPDATE and
-// DELETE on the tables, USAGE on the sequences, and nothing else. The pool the driver uses is opened as that role, so a missing grant
+// DELETE on the tables, and nothing else (no grant on the sequences: the implicit nextval of an identity column is not permission-checked). The pool the driver uses is opened as that role, so a missing grant
 // fails the test. The schema and the role are dropped with the test.
 func (o *owner) newServed(t *testing.T) served {
 	t.Helper()
@@ -94,7 +94,6 @@ func (o *owner) newServed(t *testing.T) served {
 		"CREATE ROLE " + qr + " LOGIN PASSWORD '" + password + "'",
 		"GRANT USAGE ON SCHEMA " + qs + " TO " + qr,
 		"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA " + qs + " TO " + qr,
-		"GRANT USAGE ON ALL SEQUENCES IN SCHEMA " + qs + " TO " + qr,
 	} {
 		if _, err := o.pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
