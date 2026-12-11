@@ -23,9 +23,21 @@ func testPlan(t testing.TB) *Plan {
 	return p
 }
 
+// newTestQuota is a Quota over c. A counter that also holds Items keeps the limits beside its counters, through ItemLimits, which is the
+// compatibility path of release v0.1 and so runs every behaviour test below over it; any other counter gets MemoryLimits, apart.
 func newTestQuota(t testing.TB, c Counter, opts ...Option) *Quota {
 	t.Helper()
-	q, err := New(c, []*Plan{testPlan(t)}, append([]Option{WithClock(func() time.Time { return testNow })}, opts...)...)
+	var l Limits = NewMemoryLimits()
+	if it, ok := c.(Items); ok {
+		l = ItemLimits(it)
+	}
+	return newTestQuotaWith(t, c, l, opts...)
+}
+
+// newTestQuotaWith is a Quota over c and l.
+func newTestQuotaWith(t testing.TB, c Counter, l Limits, opts ...Option) *Quota {
+	t.Helper()
+	q, err := New(c, l, []*Plan{testPlan(t)}, append([]Option{WithClock(func() time.Time { return testNow })}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +219,7 @@ func TestAdmitPeriodRollsOver(t *testing.T) {
 	ctx := context.Background()
 	clock := &fakeClock{t: time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)}
 	mem := NewMemory().WithClock(clock.Now)
-	q, err := New(mem, []*Plan{testPlan(t)}, WithClock(clock.Now))
+	q, err := New(mem, ItemLimits(mem), []*Plan{testPlan(t)}, WithClock(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +245,7 @@ func TestAdmitRetryAcrossMidnightCountsOnce(t *testing.T) {
 	ctx := context.Background()
 	clock := &fakeClock{t: time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)}
 	mem := NewMemory().WithClock(clock.Now)
-	q, err := New(mem, []*Plan{testPlan(t)}, WithClock(clock.Now))
+	q, err := New(mem, ItemLimits(mem), []*Plan{testPlan(t)}, WithClock(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +394,7 @@ func TestAdmitLateRetryReplays(t *testing.T) {
 		t.Run(late.String(), func(t *testing.T) {
 			clock := &fakeClock{t: testNow}
 			mem := NewMemory().WithClock(clock.Now)
-			q, err := New(mem, []*Plan{testPlan(t)}, WithClock(clock.Now))
+			q, err := New(mem, ItemLimits(mem), []*Plan{testPlan(t)}, WithClock(clock.Now))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -407,7 +419,7 @@ func TestAdmitRetryAfterTheMaxAgeIsRefused(t *testing.T) {
 	ctx := context.Background()
 	clock := &fakeClock{t: testNow}
 	mem := NewMemory().WithClock(clock.Now)
-	q, err := New(mem, []*Plan{testPlan(t)}, WithClock(clock.Now))
+	q, err := New(mem, ItemLimits(mem), []*Plan{testPlan(t)}, WithClock(clock.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -596,11 +608,17 @@ func TestNew(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := New(tc.counter, tc.plans, tc.opts...)
+			_, err := New(tc.counter, NewMemoryLimits(), tc.plans, tc.opts...)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
 			}
 		})
+	}
+	if _, err := New(NewMemory(), nil, []*Plan{p}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("no limits: %v; want ErrInvalid, and no default that would keep them beside the counters", err)
+	}
+	if ItemLimits(nil) != nil {
+		t.Fatal("ItemLimits(nil) is not nil, so New would not refuse it")
 	}
 }
 

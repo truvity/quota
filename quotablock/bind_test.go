@@ -117,7 +117,7 @@ func bindingBlock(t *testing.T, next quotablock.Rules) quotav1alpha1connect.Quot
 	other.Product = "kit-b"
 	plans = append(plans, &other)
 	rules := quotablock.BindProducts(whoFromContext, map[string][]string{"a": {conformance.Product}, "b": {"kit-b"}}, next)
-	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Plans: plans, Rules: rules, QuotaOptions: []quota.Option{quota.WithClock(func() time.Time { return time.UnixMilli(opIDMillis) })}})
+	b, err := quotablock.New(quotablock.Options{Counter: quota.NewMemory(), Limits: quota.NewMemoryLimits(), Plans: plans, Rules: rules, QuotaOptions: []quota.Option{quota.WithClock(func() time.Time { return time.UnixMilli(opIDMillis) })}})
 	if err != nil {
 		t.Fatal(err)
 	}

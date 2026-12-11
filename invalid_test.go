@@ -11,7 +11,7 @@ import (
 // TestInvalidRequestsCarryTheirReason: every refusal of a request is an ErrInvalid with the reason and the field the Connect contract
 // turns into its Refusal detail.
 func TestInvalidRequestsCarryTheirReason(t *testing.T) {
-	q, err := quota.New(quota.NewMemory(), []*quota.Plan{{Product: "p", Lines: []quota.Line{
+	q, err := quota.New(quota.NewMemory(), quota.NewMemoryLimits(), []*quota.Plan{{Product: "p", Lines: []quota.Line{
 		{Meter: "m", Period: quota.PeriodMonth, Ceiling: 5, Scope: quota.ScopeCustomer, Fail: quota.FailClosed},
 	}}})
 	if err != nil {

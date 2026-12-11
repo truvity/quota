@@ -11,12 +11,13 @@ import (
 
 // Memory is a Counter in process memory. It holds the whole contract of Counter, so a test of Admit means what a test over the store
 // means, and it loses everything when the process ends: it is for tests and for a process that wants no backend, never for a limit
-// that must survive a restart.
+// that must survive a restart. It also holds the small items of Items (PutItem, GetItem and DeleteItem), so ItemLimits(memory) is a
+// Limits over it; MemoryLimits is the plain Limits for a test that keeps the two apart, as a product does.
 type Memory struct {
 	mu    sync.Mutex
 	now   func() time.Time
 	items map[string]*memoryItem
-	docs  map[string][]byte // the items of PutItem
+	docs  map[string][]byte // the items of PutItem (Items)
 	keys  int               // how many idempotency keys a counter remembers
 }
 
@@ -106,7 +107,7 @@ func (m *Memory) Get(ctx context.Context, key string) (int64, bool, error) {
 	return it.total, true, nil
 }
 
-// PutItem implements Counter.
+// PutItem implements Items.
 func (m *Memory) PutItem(ctx context.Context, key string, value []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -120,7 +121,7 @@ func (m *Memory) PutItem(ctx context.Context, key string, value []byte) error {
 	return nil
 }
 
-// GetItem implements Counter.
+// GetItem implements Items.
 func (m *Memory) GetItem(ctx context.Context, key string) ([]byte, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
@@ -137,7 +138,7 @@ func (m *Memory) GetItem(ctx context.Context, key string) ([]byte, bool, error) 
 	return bytes.Clone(v), true, nil
 }
 
-// DeleteItem implements Counter.
+// DeleteItem implements Items.
 func (m *Memory) DeleteItem(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -148,5 +149,55 @@ func (m *Memory) DeleteItem(ctx context.Context, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.docs, key)
+	return nil
+}
+
+var (
+	_ Counter = (*Memory)(nil)
+	_ Items   = (*Memory)(nil)
+	_ Limits  = (*MemoryLimits)(nil)
+)
+
+// MemoryLimits is a Limits in process memory, for tests and for a process that wants no backend: it keeps the Limit values as they
+// are, with no encoding, and loses them when the process ends. It holds the whole contract of Limits (package limitstest), so a test of
+// Admit over it means what a test over the product's own store means. It is safe for concurrent use.
+type MemoryLimits struct {
+	mu sync.Mutex
+	m  map[LimitRequest]Limit
+}
+
+// NewMemoryLimits returns an empty MemoryLimits.
+func NewMemoryLimits() *MemoryLimits { return &MemoryLimits{m: map[LimitRequest]Limit{}} }
+
+// GetLimit implements Limits.
+func (l *MemoryLimits) GetLimit(ctx context.Context, r LimitRequest) (Limit, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return Limit{}, false, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	v, ok := l.m[r]
+	return v, ok, nil
+}
+
+// PutLimit implements Limits.
+func (l *MemoryLimits) PutLimit(ctx context.Context, r LimitRequest, v Limit) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.m[r] = v
+	return nil
+}
+
+// DeleteLimit implements Limits.
+func (l *MemoryLimits) DeleteLimit(ctx context.Context, r LimitRequest) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.m, r)
 	return nil
 }

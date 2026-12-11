@@ -2,6 +2,24 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## v0.2.0 - 2026-12-11
+
+A breaking release of the Go API, as the rule above allows before 1.0: a customer's limits are read through an interface of their own, apart from the `Counter`. Decided by the owner on 2026-12-11: the limits are the product's data and stay in its main database, and the counters may move to an additional database of the product's own cluster ([0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md), amended; [0004](docs/decisions/0004-counter-keys-and-store.md)). The contract `quota.v1alpha1` is unchanged.
+
+### Changed (breaking)
+
+- **`quota.New` and `quotablock.Options` need a `Limits`.** `quota.New(counter, limits, plans, opts...)` takes the limits as its own argument, and `quotablock.New` refuses a block that has no `Options.Limits` (and refuses one given with `Options.Quota`). There is no default: one that kept the limits in the counter store when none is given would, for a product that moves its counters to an additional database and forgets `Limits`, write the limits there without a word.
+- **`Counter` is `Add` and `Get` only.** `PutItem`, `GetItem` and `DeleteItem` moved to the new interface `Items`. `Memory` and `atoomstore.Store` keep them as methods, so code that holds those types is unchanged; only code that called the item methods through the `quota.Counter` type must change.
+- **To keep v0.1's behaviour exactly, pass `quota.ItemLimits(store)`.** It keeps a limit as an item of the counter store, under the same key and in the same JSON item as v0.1, so a limit written by v0.1 is read now. `Memory` and `atoomstore.Store` are `Items`.
+
+### Added
+
+- **The `Limits` interface.** `GetLimit`, `PutLimit` and `DeleteLimit`, each a point read or write of one limit by `LimitRequest` (product, scope, scope id and meter); the product supplies it over its own database. quota keeps every check (the Plan holds the meter, the scope is the line's, the ceiling is in bounds), so a `Limits` gets well-formed requests and holds no rule of admission. An error from `Limits` is a store that does not answer, and the meter's fail mode decides on `Admit`; one that wraps `ErrInvalid` is a contract break and is never an outage. The limit cache, `valid_from`, `Usage` and `SetLimit`, `GetLimit` and `DeleteLimit` behave as before.
+- **`quota.NewMemoryLimits`, `limitstest` and `countertest.RunItems`.** `MemoryLimits` serves tests. `limitstest.Run` is the contract that every `Limits` passes, like `countertest` for a `Counter`; `countertest.RunItems` is the contract of the `Items` that `ItemLimits` reads through.
+- **`conformance.Outage.Limits`.** One `Outage` takes both stores of the block down, so the kit's cases of an unreachable store hold with the limits apart from the counters.
+- **The counter store's role needs four actions.** Over DynamoDB the role is GetItem, BatchGetItem, UpdateItem and PutItem; DeleteItem is needed only by a product that keeps its limits in the counter table through `ItemLimits`, and only for `DeleteLimit`.
+- **The adapter's contract runs against PostgreSQL in CI.** `countertest.Run` also runs against atoom's `store/postgres` on a PostgreSQL service container, as a role that holds exactly the documented grants (`postgrescontract/`, a module of its own, so the driver stays out of quota's dependencies). The decision records say that a product with its own PostgreSQL keeps its counters in an additional database of its own cluster ([0004](docs/decisions/0004-counter-keys-and-store.md)), and [the integration guide](docs/integrating.md) shows a `Limits` over `database/sql`.
+
 ## v0.1.0
 
 The first release: the admission check, the counters and customer limits in Go, and the quota block (a ConnectRPC contract, a handler over it, and a kit that tests it). Go module `github.com/truvity/quota`, built on atoom v0.16.0. Plans are not signed, by design; see [decisions/0003](docs/decisions/0003-the-plan-document.md).

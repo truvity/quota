@@ -100,9 +100,45 @@ func OpenDynamoDB(ctx context.Context, log *slog.Logger, d DynamoDB, opts Option
 
 Nothing here creates or describes the table. A missing table or a role that is too narrow shows at the first `Admit`, as an unavailable decision when the meter fails closed.
 
+### The customers' limits are a store of their own
+
+The table holds counters and nothing else. A customer's own limit is the product's data and stays in its main database, next to its other business data ([0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md), amended 2026-12-11). quota reads and writes it through `quota.Limits`, an interface of three point calls that the product supplies:
+
+```go
+type Limits interface {
+	GetLimit(ctx context.Context, r quota.LimitRequest) (quota.Limit, bool, error)
+	PutLimit(ctx context.Context, r quota.LimitRequest, l quota.Limit) error
+	DeleteLimit(ctx context.Context, r quota.LimitRequest) error
+}
+```
+
+`LimitRequest` is the product, the scope, the scope id and the meter; `Limit` is the ceiling, the time of the write (`UpdatedAt`) and an optional `ValidFrom`. quota has already checked the request against the Plan, so the implementation is a table and three statements. A sketch over `database/sql` (a table `customer_limit` with the four request fields as its key and the three value fields as its columns; it is an example, not part of the library):
+
+```go
+func (l sqlLimits) GetLimit(ctx context.Context, r quota.LimitRequest) (quota.Limit, bool, error) {
+	var lim quota.Limit
+	var from sql.NullTime
+	err := l.db.QueryRowContext(ctx,
+		`SELECT ceiling, updated_at, valid_from FROM customer_limit WHERE product = $1 AND scope = $2 AND scope_id = $3 AND meter = $4`,
+		r.Product, string(r.Scope), r.ScopeID, r.Meter).Scan(&lim.Ceiling, &lim.UpdatedAt, &from)
+	if errors.Is(err, sql.ErrNoRows) {
+		return quota.Limit{}, false, nil
+	}
+	if err != nil {
+		return quota.Limit{}, false, err // the store did not answer: the meter's fail mode decides
+	}
+	if from.Valid {
+		lim.ValidFrom = from.Time
+	}
+	return lim, true, nil
+}
+```
+
+`PutLimit` is an `INSERT ... ON CONFLICT (product, scope, scope_id, meter) DO UPDATE` of all three columns (a put replaces the limit whole, `valid_from` included), and `DeleteLimit` is a `DELETE` that does not mind an absent row. Run `limitstest.Run` against it in your tests. A product that wants its limits beside its counters, as release v0.1 kept them, passes `quota.ItemLimits(counter)` instead: the one-store option, with the items of [0004](decisions/0004-counter-keys-and-store.md), and it needs `DeleteItem` on the table (step 8).
+
 ## 3. Build the block with deny-by-default rules
 
-`quotablock.New` takes the counter, the Plans, the host's rules and the options of the core. The rules are asked before every call, and there is no default: `New` refuses a block without them. Write the narrowest rules that work. Here the only caller is the service itself, and the only thing it may do is `Admit` one unit of its own meter for a customer scope. Source: [`internal/business/admission/admission.go`, lines 121-136](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/admission.go#L121-L136).
+`quotablock.New` takes the counter, the limits, the Plans, the host's rules and the options of the core. The rules are asked before every call, and there is no default: `New` refuses a block without them. Write the narrowest rules that work. Here the only caller is the service itself, and the only thing it may do is `Admit` one unit of its own meter for a customer scope. Source: [`internal/business/admission/admission.go`, lines 121-136](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/admission.go#L121-L136).
 
 ```go
 // Rules are the host's rules for the block (deny by default): the only caller
@@ -133,6 +169,7 @@ func New(counter quota.Counter, opts Options) (*Admission, error) {
 	}
 	block, err := quotablock.New(quotablock.Options{
 		Counter:      counter,
+		Limits:       limits, // since v0.2.0: the product's own quota.Limits, apart from the counter
 		Plans:        []*quota.Plan{plan},
 		Rules:        Rules(),
 		QuotaOptions: opts.QuotaOptions,
@@ -369,19 +406,20 @@ quota records nothing in audit, and its counters never read the usage log. Bill 
 The service never creates a table. Your platform team provides the table and the role. Ask for:
 
 - **One DynamoDB table per project,** on demand, with a binary partition key `pk` and a binary sort key `sk`, a time-to-live attribute named `ttl`, and point-in-time recovery.
-- **A role for the workload,** on that table only, with exactly five actions: `GetItem`, `BatchGetItem`, `UpdateItem`, `PutItem` and `DeleteItem`.
+- **A role for the workload,** on that table only, with exactly four actions: `GetItem`, `BatchGetItem`, `UpdateItem` and `PutItem`. The customers' limits are in your own database, so the role has no `DeleteItem`. It needs it, as a fifth action, only if you keep the limits in this table through `quota.ItemLimits` (the one-store option), and then only for `DeleteLimit`.
 - **No `Scan`, no `Query`, no `TransactWriteItems`, no `ConditionCheckItem`, no index.** Every read of quota is a point read of one key ([0004](decisions/0004-counter-keys-and-store.md)).
 
 ## 9. Test
 
-- **`quota.NewMemory()`** is the in-memory counter. Use it under `quota.New` or `quotablock.New` in unit tests. It models atoom's last-N idempotency keys.
+- **`quota.NewMemory()`** is the in-memory counter and **`quota.NewMemoryLimits()`** the in-memory limits. Use them under `quota.New` or `quotablock.New` in unit tests. `Memory` models atoom's last-N idempotency keys.
 - **`quotablock.AllowAll()`** is the rules value for a test that is not about the rules. Never ship it: write your own rules, as in step 3, and test that they refuse the calls you did not allow.
 - **`countertest.Run`** is the contract that every `Counter` passes. Run it only if you write a `Counter`.
+- **`limitstest.Run`** is the contract that every `Limits` passes. Run it against the `Limits` you write over your own database: it tells you whether a limit put is the limit got, whole, and whether the four parts of a request are the identity of a limit.
 - **`conformance.Run`** is the kit that holds a host of the contract to its rules. Run it only if you host the block ([the contract page](quota-block.md)).
 
 ```go
 counter := quota.NewMemory()
-b, _ := quotablock.New(quotablock.Options{Counter: counter, Plans: []*quota.Plan{plan}, Rules: quotablock.AllowAll()})
+b, _ := quotablock.New(quotablock.Options{Counter: counter, Limits: quota.NewMemoryLimits(), Plans: []*quota.Plan{plan}, Rules: quotablock.AllowAll()})
 client, stop := b.InProcess()
 defer stop()
 ```
@@ -390,11 +428,11 @@ Then test the outcomes of step 6: a burst at the ceiling admits exactly the ceil
 
 ## Counters on PostgreSQL
 
-Steps 2 and 8 above are for a product that has no database and uses DynamoDB. A product that already runs PostgreSQL keeps its counters there instead, through atoom's [`store/postgres`](https://github.com/truvity/atoom/tree/master/store/postgres), so it has no cloud table, no cloud role and no second store to back up ([0004](decisions/0004-counter-keys-and-store.md)). Steps 1 and 3 to 7 do not change: only the store behind `atoomstore.New` does.
+Steps 2 and 8 above are for a product that has no database and uses DynamoDB. A product that already runs PostgreSQL keeps its counters there instead, through atoom's [`store/postgres`](https://github.com/truvity/atoom/tree/master/store/postgres), so it has no cloud table, no cloud role and no second store to back up ([0004](decisions/0004-counter-keys-and-store.md)). Steps 1 and 3 to 7 do not change: only the store behind `atoomstore.New` does. The `Limits` of step 2 is the same on either store.
 
 Choose it when the product already runs PostgreSQL. The counters go to an **additional database in the product's own cluster**: not the product's main database, and never a database or a cluster that another product shares. In that database quota has one schema, `quota`.
 
-A customer's limits are not counters and do not go there. They are the product's data and stay in its **main database**, next to its other business data; quota reads and writes them through a separate interface that the product supplies (owner decision, 2026-12-11, which amends [0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)). That interface is **planned and not built here**: until it ships, `SetLimit` and `GetLimit` still go through the `Counter` and so into the same additional database. A product with no database uses DynamoDB.
+A customer's limits are not counters and do not go there. They are the product's data and stay in its **main database**, next to its other business data; quota reads and writes them through a separate interface that the product supplies (owner decision, 2026-12-11, which amends [0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)). That interface is `Limits` (see [the customers' limits are a store of their own](#the-customers-limits-are-a-store-of-their-own)), and `quota.New` and `quotablock.New` need one, so the product passes its own over its main database and a limit never goes into the additional database. A product with no database uses DynamoDB.
 
 An example integration will follow.
 
