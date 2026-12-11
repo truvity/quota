@@ -4,6 +4,7 @@
 # CI reports it. It fails when any other job fails, is cancelled or is skipped, so that adding a job here needs no change in the rules.
 #
 # - build and test: `just build test` (go build, go vet, go test -race), on a runner of each architecture; nothing is cross-compiled.
+# - postgres: `just test-postgres`, the adapter's contract against atoom's store/postgres on a real PostgreSQL (a service container).
 # - lint: `just lint` (gofmt, golangci-lint, buf lint, actionlint over the workflows) and `just generate-check` (gen/ is what buf makes).
 # - supply chain: `just check-advisories` (govulncheck; it reaches vuln.go.dev).
 #
@@ -40,6 +41,39 @@ jobs:
       - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
       - run: devbox run -- just build test
 
+  # The contract of the adapter (countertest.Run) against atoom's PostgreSQL driver, on a PostgreSQL that the job starts as a service
+  # container. QUOTA_REQUIRE_POSTGRES makes a missing database a failure, not a skip. The test lives in postgrescontract/, a module of its
+  # own, so the driver and pgx stay out of the dependencies of quota.
+  postgres:
+    name: contract on PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_USER: quota
+          POSTGRES_HOST_AUTH_METHOD: trust # a throwaway database on a runner that lives for this job
+          POSTGRES_DB: quota
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quota -d quota"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      QUOTA_POSTGRES_DSN: postgres://quota@localhost:5432/quota?sslmode=disable
+      QUOTA_REQUIRE_POSTGRES: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
+      - run: devbox run -- just test-postgres
+
   lint:
     name: lint (Go, workflows)
     runs-on: ubuntu-24.04
@@ -71,7 +105,7 @@ jobs:
   check:
     name: check
     if: ${{ always() }}
-    needs: [build-test, lint, supply]
+    needs: [build-test, postgres, lint, supply]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
