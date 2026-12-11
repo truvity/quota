@@ -18,6 +18,8 @@ The steps, in order:
 
 Do you need quota, or atoom's state `Count`? See [the README](../README.md#quota-or-atooms-state-count).
 
+The steps wire a DynamoDB table. A product that runs PostgreSQL follows [Counters on PostgreSQL](#counters-on-postgresql) for the store and the platform request, and the other steps as they are.
+
 ## 1. Declare the limits in a Plan
 
 A Plan is a JSON document, one per product. Each line names a meter, a calendar period, a default ceiling, a scope and a fail mode ([0003](decisions/0003-the-plan-document.md)). The fail mode has no default. Source: [`internal/business/admission/plan.json`, lines 1-13](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/plan.json#L1-L13).
@@ -385,3 +387,103 @@ defer stop()
 ```
 
 Then test the outcomes of step 6: a burst at the ceiling admits exactly the ceiling, a repeat of one operation id counts once, and a store that is down gives your fail mode.
+
+## Counters on PostgreSQL
+
+Steps 2 and 8 above are for a product that has no database and uses DynamoDB. A product that already runs PostgreSQL keeps its counters and its customers' limits there instead, through atoom's [`store/postgres`](https://github.com/truvity/atoom/tree/master/store/postgres), so it has no cloud table, no cloud role and no second store to back up ([0004](decisions/0004-counter-keys-and-store.md)). Steps 1 and 3 to 7 do not change: only the store behind `atoomstore.New` does.
+
+Choose it when the product already runs PostgreSQL, and give quota a schema of its own (here `quota`) in the product's own database, never in a cluster or database that another product shares. A product with no database uses DynamoDB.
+
+An example integration will follow.
+
+### The migration makes the tables
+
+The service never makes its tables. The product's migration does, with the role that owns the product's schemas:
+
+1. Create the schema `quota` with the driver's DDL for the pinned version of `github.com/truvity/atoom/store/postgres`. `store-postgres schema --schema quota` prints it, and `postgres.SchemaScript("quota", 0)` returns the same script to a Go migration.
+2. Grant the service's role `USAGE` on the schema, and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables. No `CREATE`, no `TRUNCATE`, and nothing outside the schema:
+
+```sql
+GRANT USAGE ON SCHEMA quota TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA quota TO service_role;
+```
+
+`service_role` is the role the service connects as. A new version of the driver may change the tables, and the driver migrates no data (see "Limits across a table change" below).
+
+### The service code
+
+The service opens a pool, checks the tables, runs the driver in its own process, and gives the driver's in-process client to `atoomstore.New`. `Check` then holds the driver to what quota needs. The service calls `CheckSchema` at start and never `EnsureSchema`: `EnsureSchema` would try to create tables, which the service's role may not do, and the check refuses to start on tables that are missing or of another version. The sweeper runs beside it and deletes expired counters.
+
+```go
+import (
+	"context"
+	"fmt"
+
+	"github.com/truvity/atoom/common/call"
+	"github.com/truvity/atoom/socket"
+	"github.com/truvity/atoom/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
+	"github.com/truvity/atoom/store/postgres"
+
+	"github.com/truvity/quota"
+	"github.com/truvity/quota/atoomstore"
+)
+
+// OpenPostgres returns quota's Counter over the product's own PostgreSQL, and a function that stops what it started.
+func OpenPostgres(ctx context.Context, dsn string) (quota.Counter, func(), error) {
+	pool, err := postgres.Open(ctx, postgres.Settings{DSN: dsn})
+	if err != nil {
+		return nil, nil, fmt.Errorf("open the pool: %w", err)
+	}
+	// The migration made the tables. Refuse to start on missing tables or on tables of another version.
+	if err := postgres.CheckSchema(ctx, pool, "quota"); err != nil {
+		pool.Close()
+		return nil, nil, fmt.Errorf("the quota schema: %w", err)
+	}
+	svc, err := postgres.New(postgres.Options{Pool: pool, Schema: "quota"})
+	if err != nil {
+		pool.Close()
+		return nil, nil, fmt.Errorf("the PostgreSQL item driver: %w", err)
+	}
+
+	// The sweeper frees expired counters. It runs as the same role and only deletes.
+	sweepCtx, stopSweeper := context.WithCancel(context.Background())
+	swept := make(chan struct{})
+	go func() {
+		defer close(swept)
+		svc.RunSweeper(sweepCtx, postgres.SweepOptions{})
+	}()
+
+	hc, stopStore := socket.InProcess(svc.Handler())
+	stop := func() {
+		stopSweeper()
+		<-swept
+		stopStore()
+		pool.Close()
+	}
+	client := storev1alpha1connect.NewItemServiceClient(hc, "http://store", call.ClientOptions()...)
+	counter, err := atoomstore.New(client)
+	if err == nil {
+		err = counter.Check(ctx) // answered by the driver itself: counters, with their idempotency key
+	}
+	if err != nil {
+		stop()
+		return nil, nil, err
+	}
+	return counter, stop, nil
+}
+```
+
+Pass the returned `Counter` to `quotablock.New` as in step 3, and call the returned function when the service stops.
+
+### Durability
+
+- **The driver commits every session with `synchronous_commit = on` and refuses a server with `fsync` off.** That an acknowledged add survives a failover is the cluster's job: run it with a synchronous standby. Without one, a failover may lose the last adds and the last limit writes. For counters that is the approximation quota already accepts ([0002](decisions/0002-admission-consumes-on-attempt.md)).
+- **Back the database up.** The counters and the limits are in its backups. A cluster that keeps no backups loses its limits, with its counters, when it is rebuilt.
+
+### Open: limits across a table change
+
+atoom's PostgreSQL driver migrates no data. Tables of another version are refused, and the store's data must be made again. Counters can be dropped, because they are derived and approximate, but a customer's limit lives beside them ([0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)). Before a product relies on stored limits in production, an upgrade of the driver that changes the tables needs the limits exported and imported again. The tool for it is not decided.
+
+### Test
+
+`countertest.Run` also runs against `store/postgres` on a local PostgreSQL in this repository's CI (`postgrescontract/`, a module of its own). Your own tests use `quota.NewMemory()` as in step 9.

@@ -6,16 +6,23 @@ default:
     @just --list
 
 # Everything CI runs, in one go: build, format and lint, test, the generated code, the contract against the last release, advisories.
-check: build lint test generate-check proto-breaking check-advisories
+check: build lint test test-postgres generate-check proto-breaking check-advisories
 
 # Build the module and vet it.
 build:
     go build ./...
     go vet ./...
+    cd postgrescontract && go build ./... && go vet ./...
 
 # Test the module with the race detector, uncached.
 test:
     go test -race -count=1 ./...
+
+# The adapter's contract (countertest.Run) against atoom's store/postgres on a real PostgreSQL. It is a module of its own (postgrescontract/),
+# so the driver and pgx are not dependencies of quota. QUOTA_POSTGRES_DSN names the database (a libpq connection string); without it the
+# test skips and says so, and QUOTA_REQUIRE_POSTGRES=1, which CI sets, makes a missing database a failure.
+test-postgres:
+    cd postgrescontract && go test -race -count=1 ./...
 
 # Format check and lint, with the one configuration of the root, buf lint over the contract, and actionlint over the workflows.
 lint:
@@ -24,6 +31,7 @@ lint:
     unformatted=$(gofmt -l .)
     [ -z "$unformatted" ] || { echo "gofmt: these files are not formatted:" >&2; echo "$unformatted" >&2; exit 1; }
     golangci-lint run --config .golangci.yaml ./...
+    (cd postgrescontract && golangci-lint run --config ../.golangci.yaml ./...)
     buf lint
     actionlint
 
@@ -54,6 +62,7 @@ proto-breaking:
 # Known advisories in the Go standard library and the module's dependencies. Needs the network (vuln.go.dev).
 vuln:
     govulncheck ./...
+    cd postgrescontract && govulncheck ./...
 
 # What `check` and check.yaml's supply job run; the same as `vuln`.
 check-advisories: vuln
