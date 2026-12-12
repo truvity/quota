@@ -76,7 +76,7 @@ quota counts through atoom's store port, by the adapter `atoomstore`: the port's
 ### Built in v0.1.0
 
 - The Go package `github.com/truvity/quota`: `Admit`, the Plan loader, the period arithmetic, the `Counter` interface and the in-memory `Memory` counter.
-- The adapter to atoom's store port, package `atoomstore`, pinned to atoom v0.16.0.
+- The adapter to atoom's store port, package `atoomstore`, pinned to atoom v0.17.0.
 - Customer limits (`SetLimit`, `GetLimit`, `DeleteLimit`) and `Usage`.
 - Tests that prove exactly-ceiling admission and idempotent repeats under concurrency, and a contract (`countertest`) that `Memory` and the adapter both pass.
 - The block ([0007](docs/decisions/0007-quota-is-a-block.md)): the contract (`proto/`, generated code in `gen/`), the handler and the rules hook (`quotablock`), and the kit (`conformance`), run over `Memory` and over the adapter.
@@ -137,7 +137,7 @@ just check   # all of them, the generated code, and govulncheck
 
 | Repository | Relation |
 |---|---|
-| [atoom](https://github.com/truvity/atoom) | Quota is built on atoom's store port: the counter is the port's `Add`, served by the `atoomstore` package (atoom v0.16.0). The Plan is not an atoom document and is not signed ([0003](docs/decisions/0003-the-plan-document.md)). |
+| [atoom](https://github.com/truvity/atoom) | Quota is built on atoom's store port: the counter is the port's `Add`, served by the `atoomstore` package (atoom v0.17.0). The Plan is not an atoom document and is not signed ([0003](docs/decisions/0003-the-plan-document.md)). |
 | [audit](https://github.com/truvity/audit) | A sibling. audit records what was used and never blocks; quota decides before the action and records nothing. The operation id is the message id only for a short action done inside the request; see above. |
 | [sluis](https://github.com/truvity/sluis) | The identity product. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). |
 | [url-shortener](https://github.com/truvity/url-shortener) | The first product to use it, through its admission package; off by default ([the plan](docs/plan.md)). |

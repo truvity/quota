@@ -1,4 +1,4 @@
-// Package atoomstore serves quota's Counter from atoom's store port (github.com/truvity/atoom/store, tag v0.16.0): the counters of one
+// Package atoomstore serves quota's Counter from atoom's store port (github.com/truvity/atoom/store, tag v0.17.0): the counters of one
 // product's table, through the generated Connect client of atoom.store.v1alpha1.ItemService. It is the adapter of docs/decisions/0004.
 // A customer's limits are not counters and are the product's own data (docs/decisions/0006, amended 2026-12-11), so a Store is a
 // Counter and needs nothing else. It also serves quota.Items, so that a product that wants its limits beside its counters can have
