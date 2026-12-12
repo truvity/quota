@@ -83,13 +83,13 @@ quota counts through atoom's store port, by the adapter `atoomstore`: the port's
 
 Plans are not signed, by design ([0003](docs/decisions/0003-the-plan-document.md)).
 
-### Changed after v0.1.0, for v0.2.0 (not released)
+### Changed in v0.2.0, after v0.1.0
 
-- **A customer's limits are read through the interface `Limits`, apart from the `Counter`** ([0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md), amended 2026-12-11). Built: `Limits`, `MemoryLimits`, `ItemLimits` (the one-store compatibility), the kit `limitstest`, and a `Limits` argument of `quota.New` and field of `quotablock.Options`. This breaks the Go API: `quota.New` and `quotablock.Options` need a `Limits`, and `Counter` no longer has `PutItem`, `GetItem` and `DeleteItem` (they are now `Items`, used by `ItemLimits`). The contract `quota.v1alpha1` is unchanged. The version heading is declared in the changelog by its own change.
+- **A customer's limits are read through the interface `Limits`, apart from the `Counter`** ([0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md), amended 2026-12-11). Built: `Limits`, `MemoryLimits`, `ItemLimits` (the one-store compatibility), the kit `limitstest`, and a `Limits` argument of `quota.New` and field of `quotablock.Options`. This breaks the Go API: `quota.New` and `quotablock.Options` need a `Limits`, and `Counter` no longer has `PutItem`, `GetItem` and `DeleteItem` (they are now `Items`, used by `ItemLimits`). The contract `quota.v1alpha1` is unchanged.
 
 ### In use
 
-[url-shortener](https://github.com/truvity/url-shortener) v1.59.0 (2026-12-11) is the first product to use quota. Admission is off by default. On devel the ceiling was proven: 100 a month for one test customer, and the next create was refused with 402 semantics. It was then switched off again. [Integrating quota into a Go service](docs/integrating.md) follows that integration.
+[url-shortener](https://github.com/truvity/url-shortener) is the first product to use quota, through its admission package. Admission is off by default. On devel the ceiling was proven: 100 a month for one test customer, and the next create was refused with 402 semantics. It was then switched off again. [Integrating quota into a Go service](docs/integrating.md) follows that integration.
 
 ### Not built
 
@@ -140,7 +140,7 @@ just check   # all of them, the generated code, and govulncheck
 | [atoom](https://github.com/truvity/atoom) | Quota is built on atoom's store port: the counter is the port's `Add`, served by the `atoomstore` package (atoom v0.16.0). The Plan is not an atoom document and is not signed ([0003](docs/decisions/0003-the-plan-document.md)). |
 | [audit](https://github.com/truvity/audit) | A sibling. audit records what was used and never blocks; quota decides before the action and records nothing. The operation id is the message id only for a short action done inside the request; see above. |
 | [sluis](https://github.com/truvity/sluis) | The identity product. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). |
-| [url-shortener](https://github.com/truvity/url-shortener) | The first product to use it: v1.59.0, off by default ([the plan](docs/plan.md)). |
+| [url-shortener](https://github.com/truvity/url-shortener) | The first product to use it, through its admission package; off by default ([the plan](docs/plan.md)). |
 
 ## Ownership
 
