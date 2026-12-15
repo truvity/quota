@@ -13,7 +13,7 @@ What is built and what comes next, in order. The decisions are the [records](dec
 
 - **The block** (v0.1.0). quota is a block in atoom's sense ([0007](decisions/0007-quota-is-a-block.md)): the contract `quota.v1alpha1.QuotaService` and its generated code, package `quotablock` (the handler, the in-process client, the rules hook) and the kit `conformance`, run over `Memory` and over the adapter. [The contract page](quota-block.md) is the reference.
 
-Plans are not signed, by design (owner decision, 2026-12-10): a Plan is trusted by its delivery path ([0003](decisions/0003-the-plan-document.md)). Not built: a reload of Plans (they are fixed at block start for v0.1.0), a thin main for the block, and step 3 below (step 4 is withdrawn).
+Plans are not signed, by design (owner decision, 2026-12-10): a Plan is trusted by its delivery path ([0003](decisions/0003-the-plan-document.md)). Not built: a reload of Plans (they are fixed at block start for v0.1.0), the emit service of the thin main (the main `cmd/quota-sidecar` serves the quota calls, [0008](decisions/0008-the-sidecars-deployment-shape.md)), and step 3 below (step 4 is withdrawn).
 
 ## The steps
 

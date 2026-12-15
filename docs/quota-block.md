@@ -146,5 +146,5 @@ res, err := client.Admit(ctx, connect.NewRequest(&quotav1alpha1.AdmitRequest{ /*
 
 - **In-process:** `Block.InProcess` is `socket.InProcess(b.Handler())` and `NewQuotaServiceClient(hc, "http://quota", call.ClientOptions()...)`, as atoom's blocks are hosted. **On a socket:** a host mounts `b.Handler()` on `socket.Serve`; moving between the two is configuration. A consumer in another language calls the block as a process over ConnectRPC with a client generated from the proto.
 - **A host that already has a `quota.Quota`** passes it as `Options.Quota` (and gives no `Counter`, `Limits` or `Plans` with it), so that the handler and its direct Go calls share the limit cache.
-- **No thin main is built.** One comes when a consumer that needs a process is named ([0007](decisions/0007-quota-is-a-block.md)).
+- **The thin main is `cmd/quota-sidecar`** ([0008](decisions/0008-the-sidecars-deployment-shape.md), proposed). Built: the quota services on a UNIX socket behind atoom's guard, the exec probe and the check of the Plans. Not built: audit's emit service, which waits for audit's contract; its registration point is in `internal/sidecar/services.go`.
 - **Regenerate** with `just generate`; `just generate-check` fails when `gen/` is not what buf makes from the proto.
