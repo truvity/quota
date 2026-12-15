@@ -60,7 +60,7 @@ type Config struct {
 type EmitConfig struct {
 	// Product, Release, Scope and Component are emitter.Config's, the process's own (the request names none of them).
 	Product, Release, Scope, Component string
-	// Table is the action table, loaded once at start from --action-table (emitterblock.LoadTable).
+	// Table is the action table, loaded once at start from --audit-table (emitterblock.LoadTable).
 	Table *emitter.Table
 	// Socket is the socket of the transport port that the messages go to (--audit-socket).
 	Socket string

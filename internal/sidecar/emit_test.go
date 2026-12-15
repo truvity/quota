@@ -49,7 +49,7 @@ func writeTable(t *testing.T, content string) string {
 
 // emitArgs are the flags of the emit service; the socket of the transport is named but a test hands the sidecar a fake transport.
 func emitArgs(table string) []string {
-	return []string{"--action-table", table, "--audit-product", "demo", "--audit-release", "1.0.0", "--audit-scope", "test", "--audit-component", "demo", "--audit-socket", "/nonexistent/transport.sock"}
+	return []string{"--audit-table", table, "--audit-product", "demo", "--audit-release", "1.0.0", "--audit-scope", "test", "--audit-component", "demo", "--audit-socket", "/nonexistent/transport.sock"}
 }
 
 func emitClient(path string) emitterv1alpha1connect.EmitterServiceClient {
@@ -207,10 +207,10 @@ func TestEmitFlags(t *testing.T) {
 		msg  string
 	}{
 		{"a table that loads", append([]string{"check", "--services", "emit"}, emitArgs(good)...), 0, ""},
-		{"no product", []string{"check", "--services", "emit", "--action-table", good}, 2, "--audit-product is required"},
-		{"a table that is not there", append([]string{"check", "--services", "emit"}, emitArgs("/nonexistent/table.json")...), 1, "--action-table"},
-		{"a table with an unknown member", append([]string{"check", "--services", "emit"}, emitArgs(writeTable(t, `{"version":1,"rows":[],"schemas":{},"price":3}`))...), 1, "--action-table"},
-		{"both services need both sets of flags", append([]string{"check", "--services", "quota,emit", "--plan", writePlan(t, planJSON)}, "--action-table", good), 2, "--audit-product is required"},
+		{"no product", []string{"check", "--services", "emit", "--audit-table", good}, 2, "--audit-product is required"},
+		{"a table that is not there", append([]string{"check", "--services", "emit"}, emitArgs("/nonexistent/table.json")...), 1, "--audit-table"},
+		{"a table with an unknown member", append([]string{"check", "--services", "emit"}, emitArgs(writeTable(t, `{"version":1,"rows":[],"schemas":{},"price":3}`))...), 1, "--audit-table"},
+		{"both services need both sets of flags", append([]string{"check", "--services", "quota,emit", "--plan", writePlan(t, planJSON)}, "--audit-table", good), 2, "--audit-product is required"},
 	} {
 		var out, errb bytes.Buffer
 		if got := Run(context.Background(), "", c.args, &out, &errb, nil); got != c.want {
