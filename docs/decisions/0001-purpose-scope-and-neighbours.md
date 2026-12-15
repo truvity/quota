@@ -1,6 +1,6 @@
 # 0001. Purpose, scope and neighbours
 
-Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed ([0003](0003-the-plan-document.md)). Amended 2026-12-11: the ids follow audit record 0035. Amended 2026-12-11 (owner decision): sluis has no quota limits; the sluis row of the neighbours table and step 4 of the plan are withdrawn (see the note under the table).
+Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed ([0003](0003-the-plan-document.md)). Amended 2026-12-11: the ids follow audit record 0035. Amended 2026-12-11 (owner decision): sluis has no quota limits; the sluis row of the neighbours table and step 4 of the plan are withdrawn (see the note under the table). Amended 2026-12-15 (owner decision): metering the issuance of workload tokens, if it comes, is audit usage through a meter, not quota (see the note under the neighbours table).
 
 ## Context
 
@@ -34,6 +34,8 @@ A product that sells by use, or that must cap what a customer can do, needs a ch
 
 Note (2026-12-11): the sluis row above is withdrawn; the text is kept as accepted. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). It does not use quota, and step 4 of [the plan](../plan.md) is withdrawn. A product checks its own quota.
 | Products | Link quota, publish a Plan, pass an operation id, and map a refusal to their answer. A product with a ledger of its own may keep it and use quota for ceilings only. |
+
+Note (2026-12-15): metering the issuance of workload tokens, if it comes, is audit usage through a meter, not quota.
 
 ### Status of the work
 
