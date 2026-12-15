@@ -79,7 +79,7 @@ rules := quotablock.BindProducts(
 )
 ```
 
-A call is denied, and `next` is not asked, when the function finds no caller, when the caller has no entry, or when the product is not one of the caller's (an empty or unknown product included). Every denial is the same plain refusal, `permission_denied` with reason `rule`, so a caller learns nothing of which products exist, which callers exist, or which products another caller has; the rules run before the Plan is consulted. A call that passes goes to `next`, whose answer stands. The table is copied when the rules are built. A nil function or a nil `next` denies every call.
+A call is denied, and `next` is not asked, when the function finds no caller, when the caller has no entry, or when the product is not one of the caller's (an empty or unknown product included). Every denial is the same plain refusal, `permission_denied` with reason `rule`, so a caller learns nothing of which products exist, which callers exist, or which products another caller has; the rules run before the Plan is consulted. A call that passes goes to `next`, whose answer stands. The table is copied when the rules are built. A nil function or a nil `next` denies every call. A host behind a gate that verifies workload tokens takes the caller from the gate's verified workload name.
 
 ## Refusals
 
