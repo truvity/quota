@@ -1,0 +1,272 @@
+package sidecar
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/truvity/atoom/common/call"
+	"github.com/truvity/atoom/socket"
+	"github.com/truvity/atoom/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
+
+	"github.com/truvity/quota"
+	"github.com/truvity/quota/atoomstore"
+)
+
+// Main runs the command line of cmd/quota-sidecar and returns the exit status: 0 on success, 1 on a failure and 2 on a usage error.
+// serve runs until SIGINT or SIGTERM.
+func Main(version string, args []string, stdout, stderr io.Writer) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return Run(ctx, version, args, stdout, stderr, nil)
+}
+
+// Run is Main with its context, and with the dependencies of the services given (a test passes them; the command line passes nil, and
+// serve makes them from its flags).
+func Run(ctx context.Context, version string, args []string, stdout, stderr io.Writer, deps *Deps) int {
+	if len(args) == 0 {
+		_, _ = fmt.Fprintln(stderr, "usage: quota-sidecar serve|probe|check|version")
+		return 2
+	}
+	switch args[0] {
+	case "version", "--version":
+		_, _ = fmt.Fprintln(stdout, versionString(version))
+		return 0
+	case "serve":
+		return serve(ctx, args[1:], stderr, deps)
+	case "probe":
+		return probe(ctx, args[1:], stderr)
+	case "check":
+		return check(args[1:], stderr)
+	default:
+		_, _ = fmt.Fprintf(stderr, "quota-sidecar: unknown command %q (serve, probe, check or version)\n", args[0])
+		return 2
+	}
+}
+
+func versionString(stamped string) string {
+	if stamped != "" {
+		return stamped
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" {
+		return bi.Main.Version
+	}
+	return "(devel)"
+}
+
+// errUsage is a refusal of the command line.
+var errUsage = errors.New("usage")
+
+func usagef(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", errUsage, fmt.Sprintf(format, args...))
+}
+
+// flagsOf is the command line of serve and check.
+type flagsOf struct {
+	guard         socket.Flags
+	socket        string
+	services      string
+	plans         planList
+	cacheTTL      time.Duration
+	storeSocket   string
+	needSocket    bool
+	needStoreFlag bool
+}
+
+func (f *flagsOf) register(fs *flag.FlagSet) {
+	f.guard.Register(fs)
+	if f.needSocket {
+		fs.StringVar(&f.socket, "socket", "", "the UNIX socket to serve on (required)")
+	}
+	fs.StringVar(&f.services, "services", "", "the services to serve, a comma list of: "+strings.Join(ServiceNames(), ", ")+" (required, no default)")
+	fs.Var(&f.plans, "plan", "a Plan document, one for each product (repeatable); required with the quota service")
+	fs.DurationVar(&f.cacheTTL, "limit-cache-ttl", 0, "the time to live of the quota service's limit cache; without it there is no cache")
+	if f.needStoreFlag {
+		fs.StringVar(&f.storeSocket, "store-socket", "", "the socket of an atoom item-port driver that holds the counters; required with the quota service")
+	}
+}
+
+// config checks the flags and makes the configuration of the services.
+func (f *flagsOf) config() (Config, error) {
+	var names []string
+	if f.services != "" {
+		for _, n := range strings.Split(f.services, ",") {
+			names = append(names, strings.TrimSpace(n))
+		}
+	}
+	if err := checkServices(names); err != nil {
+		return Config{}, usagef("%v", err)
+	}
+	if f.cacheTTL < 0 {
+		return Config{}, usagef("--limit-cache-ttl must not be negative")
+	}
+	plans, err := f.plans.read()
+	if err != nil {
+		return Config{}, err
+	}
+	return Config{Services: names, Plans: plans, LimitCacheTTL: f.cacheTTL}, nil
+}
+
+// serve serves until ctx ends.
+func serve(ctx context.Context, args []string, stderr io.Writer, deps *Deps) int {
+	fs := flag.NewFlagSet("quota-sidecar serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	f := flagsOf{needSocket: true, needStoreFlag: true}
+	f.register(fs)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	cfg, sock, err := f.resolve(fs, true)
+	if err != nil {
+		return fail(stderr, "quota-sidecar serve", err)
+	}
+	d := Deps{}
+	if deps != nil {
+		d = *deps
+	} else if slicesContain(cfg.Services, "quota") {
+		if f.storeSocket == "" {
+			return fail(stderr, "quota-sidecar serve", usagef("--store-socket is required with the quota service"))
+		}
+		counter, err := openStore(ctx, f.storeSocket)
+		if err != nil {
+			return fail(stderr, "quota-sidecar serve", err)
+		}
+		d.Counter = counter
+	}
+	mux, err := mount(cfg, d)
+	if err != nil {
+		return fail(stderr, "quota-sidecar serve", err)
+	}
+	if err := socket.Serve(ctx, sock, "/", mux); err != nil {
+		return fail(stderr, "quota-sidecar serve", err)
+	}
+	return 0
+}
+
+// resolve checks the arguments left over and the flags, and makes the configuration of the services and of the socket.
+func (f *flagsOf) resolve(fs *flag.FlagSet, withSocket bool) (Config, socket.Config, error) {
+	if fs.NArg() != 0 {
+		return Config{}, socket.Config{}, usagef("unexpected argument %q", fs.Arg(0))
+	}
+	var sock socket.Config
+	if withSocket {
+		if f.socket == "" {
+			return Config{}, socket.Config{}, usagef("--socket is required")
+		}
+		var err error
+		if sock, err = f.guard.Config(f.socket); err != nil {
+			return Config{}, socket.Config{}, usagef("%v", err)
+		}
+		sock.Allow = withOwnUID(sock.Allow, ownUID())
+	}
+	cfg, err := f.config()
+	if err != nil {
+		return Config{}, socket.Config{}, err
+	}
+	return cfg, sock, nil
+}
+
+// check makes what serve would make from the same flags, and serves nothing: it holds the Plans and the flags to their rules, for CI.
+func check(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("quota-sidecar check", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	f := flagsOf{}
+	f.register(fs)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if _, _, err := f.resolve(fs, false); err != nil {
+		return fail(stderr, "quota-sidecar check", err)
+	}
+	return 0
+}
+
+// probe is the exec probe of the container.
+func probe(ctx context.Context, args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("quota-sidecar probe", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	path := fs.String("socket", "", "the UNIX socket of the sidecar (required)")
+	timeout := fs.Duration("timeout", DefaultProbeTimeout, "the time to wait for the answer")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *path == "" || fs.NArg() != 0 || *timeout <= 0 {
+		_, _ = fmt.Fprintln(stderr, "quota-sidecar probe: --socket is required, and --timeout must be above 0")
+		return 2
+	}
+	if err := Probe(ctx, *path, *timeout); err != nil {
+		_, _ = fmt.Fprintln(stderr, "quota-sidecar:", err)
+		return 1
+	}
+	return 0
+}
+
+// fail prints err and returns the exit status it calls for.
+func fail(stderr io.Writer, name string, err error) int {
+	_, _ = fmt.Fprintln(stderr, name+":", err)
+	if errors.Is(err, errUsage) {
+		return 2
+	}
+	return 1
+}
+
+// openStore is the counter store on the socket of an atoom item-port driver. Check refuses a driver that cannot serve counters or the
+// idempotency key; it does not call the store.
+func openStore(ctx context.Context, path string) (quota.Counter, error) {
+	client := storev1alpha1connect.NewItemServiceClient(socket.Client(path), "http://store", call.ClientOptions()...)
+	s, err := atoomstore.New(client)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Check(ctx); err != nil {
+		return nil, fmt.Errorf("--store-socket: %w", err)
+	}
+	return s, nil
+}
+
+func slicesContain(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// planList is a repeatable --plan.
+type planList []string
+
+func (l *planList) String() string { return strings.Join(*l, ",") }
+
+func (l *planList) Set(s string) error {
+	if s == "" {
+		return errors.New("a path")
+	}
+	*l = append(*l, s)
+	return nil
+}
+
+// read parses every Plan file. A message names the path and the Plan's own reason, never a value.
+func (l planList) read() ([]*quota.Plan, error) {
+	var plans []*quota.Plan
+	for _, p := range l {
+		b, err := os.ReadFile(p) //nolint:gosec // the path is the operator's flag
+		if err != nil {
+			return nil, fmt.Errorf("--plan: %s cannot be read", p)
+		}
+		plan, err := quota.ParsePlan(b)
+		if err != nil {
+			return nil, fmt.Errorf("--plan %s: %w", p, err)
+		}
+		plans = append(plans, plan)
+	}
+	return plans, nil
+}
