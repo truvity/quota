@@ -1,14 +1,35 @@
 # Tag-triggered release through truvity/ci-workflows release-public.yaml.
 #
-# A library: the tag is the Go module's version and needs no build step. No
-# binary is built yet, so `builds` is skipped; add one here when a command
-# is added, and archives follow from it.
+# A library and one command. The tag is the Go module's version. The command
+# is the sidecar (docs/decisions/0008): its binary is archived, and ko builds
+# its image from the package, as truvity/url-shortener's commands are (no
+# Dockerfile, no RUN, cross-compiled, so the multi-architecture image needs no
+# emulation). The workflow sets IMAGE_TAG (the tag without the leading v) and
+# KO_DOCKER_REPO (its `image-repo` input); ko appends the command's name, so the
+# image is <image-repo>/quota-sidecar.
 version: 2
 
 project_name: quota
 
 builds:
-  - skip: true
+  - id: quota-sidecar
+    main: ./cmd/quota-sidecar
+    binary: quota-sidecar
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+
+# `base_image` is pinned by tag and digest (the multi-architecture index), and
+# it is HERE that it matters: without it the base is goreleaser's own default,
+# `latest` alone, a different image on every release. It is the pin of
+# url-shortener's .goreleaser.yaml; renovate.json's custom manager moves it.
+kos:
+  - id: quota-sidecar
+    build: quota-sidecar
+    platforms: [linux/amd64, linux/arm64]
+    tags: ["{{ .Env.IMAGE_TAG }}"]
+    base_import_paths: true
+    base_image: cgr.dev/chainguard/static:latest@sha256:41e17ed83c594a64a9396b6ab96dd26d5ddc290dacf4c177464712ff21ad534f
 
 checksum:
   name_template: checksums.txt

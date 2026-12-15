@@ -2,5 +2,18 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>truvity/ci-workflows"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The sidecar image's base, pinned by tag AND digest in goreleaser's `kos:` block (the release).",
+      "managerFilePatterns": [
+        "/(^|/)\\.goreleaser\\.yaml$/"
+      ],
+      "matchStrings": [
+        "base_image: (?<depName>[^\\s:@]+):(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
   ]
 }
