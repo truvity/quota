@@ -3,7 +3,6 @@
 //
 // The sidecar serves on one UNIX socket, behind atoom's socket guard (github.com/truvity/atoom/socket), one http.ServeMux at "/". The mux
 // holds the path of each service that --services names, and the probe's path. A service is a path and an http.Handler; services.go has
-// the one registration point, which is where audit's emit service will mount when audit publishes its contract. Built here: the quota
-// service (quotablock over a counter store and the Plans), the probe and the guard. Not built: the emit service, which waits for audit
-// (decision 0008, Open).
+// the one registration point. Built: the quota service (quotablock over a counter store and the Plans), the emit service (audit's
+// emitterblock over audit's emitter, from emitter/v0.26.0), the probe and the guard.
 package sidecar

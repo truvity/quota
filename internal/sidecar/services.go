@@ -8,6 +8,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/truvity/atoom/common/call"
+	"github.com/truvity/atoom/socket"
+	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
+
+	"github.com/truvity/audit/emitter"
+	"github.com/truvity/audit/emitter/emitterblock"
+
 	"github.com/truvity/quota"
 	"github.com/truvity/quota/quotablock"
 )
@@ -25,6 +32,13 @@ type Deps struct {
 	Counter quota.Counter
 	// Limits is where the customers' limits live; nil means quota.ItemLimits over Counter.
 	Limits quota.Limits
+	// Transport is the transport port the emit service's emitter hands its messages to; nil means the client of --audit-socket. A test
+	// passes a fake.
+	Transport transportv1alpha1connect.TransportServiceClient
+	// Emitter is a ready emitter for the emit service; nil means one made from the flags. A test passes the kit's.
+	Emitter *emitter.Emitter
+	// EmitRules are the rules of the emit service; nil means emitterblock.AllowAll behind the guard. A test passes the kit's.
+	EmitRules emitterblock.Rules
 	// QuotaOptions are added to the options of quota.New, for a test's clock.
 	QuotaOptions []quota.Option
 }
@@ -37,6 +51,19 @@ type Config struct {
 	Plans []*quota.Plan
 	// LimitCacheTTL is the time to live of the limit cache of the quota service; 0 means no cache.
 	LimitCacheTTL time.Duration
+	// Emit is the configuration of the emit service: the emitter's own names, its action table and its transport target.
+	Emit EmitConfig
+}
+
+// EmitConfig is what audit's emitter needs, as package emitter requires it (emitter.Config): the product, the release, the scope and the
+// component, the product's action table, and the transport that carries the messages. It names no option of its own.
+type EmitConfig struct {
+	// Product, Release, Scope and Component are emitter.Config's, the process's own (the request names none of them).
+	Product, Release, Scope, Component string
+	// Table is the action table, loaded once at start from --action-table (emitterblock.LoadTable).
+	Table *emitter.Table
+	// Socket is the socket of the transport port that the messages go to (--audit-socket).
+	Socket string
 }
 
 // builder makes the Service of one name.
@@ -50,9 +77,7 @@ var (
 // register is the registration point of the sidecar's services: a service has a name, which --services takes, and a builder that
 // turns the configuration and the dependencies into a path and an http.Handler. The quota service registers itself below.
 //
-// The emit service of audit mounts here. It is not built, and nothing stands in for it: when audit publishes the contract of its
-// emit calls and the file form of its action table (decision 0008, Open), a file of this package registers "emit" with a builder that
-// returns the path and the handler of that contract, and the name becomes a value of --services. Until then --services takes "quota" only.
+// The two services register themselves below: "quota" (quotablock) and "emit" (audit's emitterblock, since emitter/v0.26.0).
 func register(name string, b builder) {
 	registryMu.Lock()
 	defer registryMu.Unlock()
@@ -130,7 +155,41 @@ func mount(cfg Config, d Deps) (*http.ServeMux, error) {
 	return mux, nil
 }
 
-func init() { register("quota", buildQuota) }
+func init() {
+	register("quota", buildQuota)
+	register("emit", buildEmit)
+}
+
+// buildEmit is the emit service: audit's emitterblock over an emitter built as package emitter requires. The rules are AllowAll behind
+// the guard, as for the quota service. No pseudonym key host is configured (audit's page says the way to reach one is planned), so an
+// event that names a subject is refused by the emitter.
+func buildEmit(c Config, d Deps) (Service, error) {
+	e := d.Emitter
+	if e == nil {
+		tr := d.Transport
+		if tr == nil {
+			tr = transportv1alpha1connect.NewTransportServiceClient(socket.Client(c.Emit.Socket), "http://transport", call.ClientOptions()...)
+		}
+		var err error
+		e, err = emitter.New(emitter.Config{
+			Product: c.Emit.Product, Release: c.Emit.Release, Scope: c.Emit.Scope, Component: c.Emit.Component,
+			Table: c.Emit.Table, Transport: tr,
+		})
+		if err != nil {
+			return Service{}, fmt.Errorf("the emitter: %w", err)
+		}
+	}
+	rules := d.EmitRules
+	if rules == nil {
+		rules = emitterblock.AllowAll()
+	}
+	b, err := emitterblock.New(emitterblock.Options{Emitter: e, Rules: rules})
+	if err != nil {
+		return Service{}, err
+	}
+	path, h := b.Handler()
+	return Service{Path: path, Handler: h}, nil
+}
 
 // buildQuota is the quota service: quotablock over the counter store and the Plans. The rules are AllowAll behind the guard: one pod has
 // one product, the guard is the wall, and the Plans name the products that the process serves (decision 0008).
