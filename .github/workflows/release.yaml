@@ -22,3 +22,6 @@ jobs:
       contents: write
       packages: write
     uses: truvity/ci-workflows/.github/workflows/release-public.yaml@f0cdced3f974d769e32919ca5e2852315fae4f1b # v7.1.0
+    with:
+      # The image of the sidecar goes to <image-repo>/quota-sidecar; the package is public (decision 0008).
+      image-repo: ghcr.io/truvity/quota
