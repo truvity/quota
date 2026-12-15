@@ -352,7 +352,7 @@ func TestCommandLine(t *testing.T) {
 		msg  string
 	}{
 		{"no services", []string{"serve", "--socket", "/nonexistent/q.sock", "--plan", good}, 2, "--services is required"},
-		{"emit without its flags", []string{"serve", "--socket", "/nonexistent/q.sock", "--services", "emit"}, 2, "--action-table is required with the emit service"},
+		{"emit without its flags", []string{"serve", "--socket", "/nonexistent/q.sock", "--services", "emit"}, 2, "--audit-table is required with the emit service"},
 		{"quota without a Plan", []string{"check", "--services", "quota"}, 2, "--plan is required with the quota service"},
 		{"an unknown service", []string{"serve", "--socket", "/nonexistent/q.sock", "--services", "quota,nothing"}, 2, `"nothing" is not a service`},
 		{"a service named twice", []string{"serve", "--socket", "/nonexistent/q.sock", "--services", "quota,quota", "--plan", good}, 2, "named twice"},
