@@ -17,6 +17,8 @@ import (
 	"github.com/truvity/atoom/socket"
 	"github.com/truvity/atoom/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
 
+	"github.com/truvity/audit/emitter/emitterblock"
+
 	"github.com/truvity/quota"
 	"github.com/truvity/quota/atoomstore"
 )
@@ -77,6 +79,12 @@ type flagsOf struct {
 	plans         planList
 	cacheTTL      time.Duration
 	storeSocket   string
+	actionTable   string
+	auditProduct  string
+	auditRelease  string
+	auditScope    string
+	auditComp     string
+	auditSocket   string
 	needSocket    bool
 	needStoreFlag bool
 }
@@ -89,6 +97,12 @@ func (f *flagsOf) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.services, "services", "", "the services to serve, a comma list of: "+strings.Join(ServiceNames(), ", ")+" (required, no default)")
 	fs.Var(&f.plans, "plan", "a Plan document, one for each product (repeatable); required with the quota service")
 	fs.DurationVar(&f.cacheTTL, "limit-cache-ttl", 0, "the time to live of the quota service's limit cache; without it there is no cache")
+	fs.StringVar(&f.actionTable, "action-table", "", "the product's action table, the JSON file of audit's emitterblock; required with the emit service")
+	fs.StringVar(&f.auditProduct, "audit-product", "", "the product's name in the audit records (emitter.Config.Product); required with the emit service")
+	fs.StringVar(&f.auditRelease, "audit-release", "", "the product's release (emitter.Config.Release); required with the emit service")
+	fs.StringVar(&f.auditScope, "audit-scope", "", "the scope of the records (emitter.Config.Scope); required with the emit service")
+	fs.StringVar(&f.auditComp, "audit-component", "", "the emitting component (emitter.Config.Component); required with the emit service")
+	fs.StringVar(&f.auditSocket, "audit-socket", "", "the socket of the transport port that the audit messages go to; required with the emit service")
 	if f.needStoreFlag {
 		fs.StringVar(&f.storeSocket, "store-socket", "", "the socket of an atoom item-port driver that holds the counters; required with the quota service")
 	}
@@ -112,7 +126,33 @@ func (f *flagsOf) config() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{Services: names, Plans: plans, LimitCacheTTL: f.cacheTTL}, nil
+	if slicesContain(names, "quota") && len(plans) == 0 {
+		return Config{}, usagef("--plan is required with the quota service")
+	}
+	cfg := Config{Services: names, Plans: plans, LimitCacheTTL: f.cacheTTL}
+	if slicesContain(names, "emit") {
+		if cfg.Emit, err = f.emitConfig(); err != nil {
+			return Config{}, err
+		}
+	}
+	return cfg, nil
+}
+
+// emitConfig checks the flags of the emit service and loads the action table, once.
+func (f *flagsOf) emitConfig() (EmitConfig, error) {
+	for _, r := range []struct{ flag, v string }{
+		{"--action-table", f.actionTable}, {"--audit-product", f.auditProduct}, {"--audit-release", f.auditRelease},
+		{"--audit-scope", f.auditScope}, {"--audit-component", f.auditComp}, {"--audit-socket", f.auditSocket},
+	} {
+		if r.v == "" {
+			return EmitConfig{}, usagef("%s is required with the emit service", r.flag)
+		}
+	}
+	table, err := emitterblock.LoadTable(f.actionTable)
+	if err != nil {
+		return EmitConfig{}, fmt.Errorf("--action-table %s: %w", f.actionTable, err)
+	}
+	return EmitConfig{Product: f.auditProduct, Release: f.auditRelease, Scope: f.auditScope, Component: f.auditComp, Table: table, Socket: f.auditSocket}, nil
 }
 
 // serve serves until ctx ends.

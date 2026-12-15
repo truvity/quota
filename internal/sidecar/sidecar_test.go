@@ -352,7 +352,8 @@ func TestCommandLine(t *testing.T) {
 		msg  string
 	}{
 		{"no services", []string{"serve", "--socket", "/nonexistent/q.sock", "--plan", good}, 2, "--services is required"},
-		{"emit is not a service yet", []string{"serve", "--socket", "/nonexistent/q.sock", "--services", "emit"}, 2, `"emit" is not a service`},
+		{"emit without its flags", []string{"serve", "--socket", "/nonexistent/q.sock", "--services", "emit"}, 2, "--action-table is required with the emit service"},
+		{"quota without a Plan", []string{"check", "--services", "quota"}, 2, "--plan is required with the quota service"},
 		{"an unknown service", []string{"serve", "--socket", "/nonexistent/q.sock", "--services", "quota,nothing"}, 2, `"nothing" is not a service`},
 		{"a service named twice", []string{"serve", "--socket", "/nonexistent/q.sock", "--services", "quota,quota", "--plan", good}, 2, "named twice"},
 		{"no socket", []string{"serve", "--services", "quota", "--plan", good}, 2, "--socket is required"},
@@ -376,12 +377,12 @@ func TestCommandLine(t *testing.T) {
 	}
 }
 
-// TestServeNeedsAPlan: the quota service has no default Plan, and a sidecar that cannot serve its Plans exits before it listens.
+// TestServeNeedsAPlan: the quota service has no default Plan, and a sidecar that cannot start leaves no socket.
 func TestServeNeedsAPlan(t *testing.T) {
 	path := sock(t)
 	var out, errb bytes.Buffer
 	code := Run(context.Background(), "", []string{"serve", "--socket", path, "--services", "quota"}, &out, &errb, &Deps{Counter: quota.NewMemory()})
-	if code != 1 || !strings.Contains(errb.String(), "--plan is required") {
+	if code != 2 || !strings.Contains(errb.String(), "--plan is required") {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
