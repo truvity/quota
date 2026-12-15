@@ -2,6 +2,19 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## v0.3.0 - 2026-12-15
+
+The quota block's thin main, the sidecar that a product not written in Go runs beside it, decided in [0008](docs/decisions/0008-the-sidecars-deployment-shape.md). The Go API and the contract `quota.v1alpha1` are unchanged.
+
+### Added
+
+- **`cmd/quota-sidecar`, the thin main of the quota block.** It serves `quota.v1alpha1.QuotaService` and audit's emit service (`emitterblock` of `github.com/truvity/audit/emitter` v0.26.0) on one UNIX socket behind atoom's socket guard, from a mux at `/`: `serve` (`--socket`, `--services`, `--plan`, `--limit-cache-ttl`, `--store-socket`, `--audit-table`, `--audit-product`, `--audit-release`, `--audit-scope`, `--audit-component`, `--audit-socket` and atoom's guard flags), `probe`, `check` and `version`. `--services` is required and takes `quota`, `emit` or both; `emit` alone is count-only mode, with no Plan and no store. A list of `--allow-uid` has the sidecar's own uid appended so that its probe is admitted.
+- **The sidecar's image,** `quota-sidecar` below the repository's name in GitHub's container registry, built by GoReleaser's `kos:` block on a digest-pinned static base and published by the release workflow; a Renovate rule keeps the base pin current. The package is made public by the organisation's setting after the first push.
+
+### Changed
+
+- The module requires `github.com/truvity/audit/emitter` v0.26.0 (a dependency of the sidecar's command and its tests) and `atoom/transport` v0.17.0.
+
 ## v0.2.0 - 2026-12-11
 
 A breaking release of the Go API, as the rule above allows before 1.0: a customer's limits are read through an interface of their own, apart from the `Counter`. Decided by the owner on 2026-12-11: the limits are the product's data and stay in its main database, and the counters may move to an additional database of the product's own cluster ([0006](docs/decisions/0006-a-customers-limit-is-stored-beside-its-counters.md), amended; [0004](docs/decisions/0004-counter-keys-and-store.md)). The contract `quota.v1alpha1` is unchanged.
