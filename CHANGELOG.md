@@ -2,9 +2,9 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
-## Unreleased
+## v0.4.0 - 2026-12-18
 
-The module moves to atoom v0.21.0 (from v0.17.0). The Go API of quota and the contract `quota.v1alpha1` are unchanged.
+The module moves to atoom v0.21.0 (from v0.17.0). The Go API of quota and the contract `quota.v1alpha1` are unchanged. It is a minor release because atoom v0.21.0 is a breaking minor of atoom: a program that requires quota v0.4.0 also builds with atoom v0.21.0 or later.
 
 ### Changed
 
