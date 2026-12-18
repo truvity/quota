@@ -23,6 +23,12 @@ import (
 	"github.com/truvity/quota/atoomstore"
 )
 
+// ReadMaxBytes is the most bytes the sidecar reads of one request message, compressed or not: atoom's default, 4 MiB, named here so that
+// a later change of atoom's default does not change the sidecar's. A larger request is answered resource_exhausted. A request of the
+// quota service has no repeated field: it is a few short strings and the caller's opaque authorization, so it is far below the limit;
+// the emit service reads at most audit's emitterblock.MaxRequestBytes, which is also 4 MiB.
+const ReadMaxBytes = socket.DefaultReadMaxBytes
+
 // Main runs the command line of cmd/quota-sidecar and returns the exit status: 0 on success, 1 on a failure and 2 on a usage error.
 // serve runs until SIGINT or SIGTERM.
 func Main(version string, args []string, stdout, stderr io.Writer) int {
@@ -206,6 +212,7 @@ func (f *flagsOf) resolve(fs *flag.FlagSet, withSocket bool) (Config, socket.Con
 			return Config{}, socket.Config{}, usagef("%v", err)
 		}
 		sock.Allow = withOwnUID(sock.Allow, ownUID())
+		sock.ReadMaxBytes = ReadMaxBytes
 	}
 	cfg, err := f.config()
 	if err != nil {
