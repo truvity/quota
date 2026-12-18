@@ -193,6 +193,30 @@ func TestPlanRefusals(t *testing.T) {
 	}
 }
 
+// TestRequestSizeBound: the sidecar reads at most ReadMaxBytes of a request message. A request with a large authorization that fits is
+// served, and one over the limit is answered resource_exhausted before the block sees it, so that a peer cannot make the process hold a
+// message of any size.
+func TestRequestSizeBound(t *testing.T) {
+	path := sock(t)
+	start(t, path, &Deps{Counter: quota.NewMemory()}, "--services", "quota", "--plan", writePlan(t, planJSON))
+	c := client(path)
+	req := func(authorization int) *connect.Request[pb.AdmitRequest] {
+		return connect.NewRequest(&pb.AdmitRequest{
+			Product: "demo", Scope: pb.Scope_SCOPE_CUSTOMER, ScopeId: "cust-1", Meter: "demo.things", Amount: 1, Id: newID(t),
+			Authorization: make([]byte, authorization),
+		})
+	}
+	if res, err := c.Admit(context.Background(), req(ReadMaxBytes/2)); err != nil || res.Msg.GetOutcome() != pb.Outcome_OUTCOME_ADMITTED {
+		t.Fatalf("a request of half the limit: %v, %v", res, err)
+	}
+	if _, err := c.Admit(context.Background(), req(ReadMaxBytes+1)); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("a request over the limit: want resource_exhausted, got %v", err)
+	}
+	if r := admit(t, c, "cust-2", newID(t)); r.GetOutcome() != pb.Outcome_OUTCOME_ADMITTED {
+		t.Fatalf("the sidecar must serve after a refused request: %v", r)
+	}
+}
+
 // TestProbe: the probe is the sidecar's own plain GET, as a function and as the subcommand the container runs.
 func TestProbe(t *testing.T) {
 	path := sock(t)

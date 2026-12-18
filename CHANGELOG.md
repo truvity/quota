@@ -2,6 +2,18 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## Unreleased
+
+The module moves to atoom v0.21.0 (from v0.17.0). The Go API of quota and the contract `quota.v1alpha1` are unchanged.
+
+### Changed
+
+- **The module requires atoom v0.21.0.** `github.com/truvity/atoom/common`, `socket`, `store` and `transport` in the root module, and the same three with `store/postgres` (and the indirect `driver`, `key` and `source`) in `postgrescontract/`, are at v0.21.0. quota calls none of the APIs that atoom's v0.18 to v0.21 releases removed or changed (the `signed` module and the signed mode of `policy` and `blocks/state`, the SPIFFE cluster name, the key and seal ports, the blob path depth, the `common/harden` memory path): the code builds and passes its tests unchanged.
+- **The sidecar names its request limit.** atoom v0.21.0 makes the Go socket server read at most 4 MiB of one request message, on the wire and once decompressed, and answer a larger one `resource_exhausted`. A request of the quota service has no repeated field, so it is far below the limit; the sidecar sets `ReadMaxBytes` to atoom's `socket.DefaultReadMaxBytes` (4 MiB) itself, so that a later change of atoom's default does not change it, and the emit service's own limit (`emitterblock.MaxRequestBytes`) is the same 4 MiB. A test (`TestRequestSizeBound`) holds it: a request of half the limit is served, and one over it is `resource_exhausted`.
+- **The idle close of atoom's network listener does not touch quota.** The sidecar serves on a UNIX socket only, and atoom's new idle and first-bytes timeouts are those of the TLS listener.
+- **A store whose write has an unknown outcome answers `unavailable`, not `aborted`.** atoom's stores now answer `unavailable` (reason `engine`) when they cannot tell whether a write was made, where some answered a refusal for a write that was made. `atoomstore` already takes every error but `invalid_argument` and the `ceiling` refusal as a store that does not answer, and the meter's fail mode decides; the retry of an `Admit` with the same id is the replay that the counter answers. No change.
+- **atoom's PostgreSQL driver answers the expiry the row holds and saturates an expiry that is out of range.** quota sends an expiry only with `Add`, and always as the end of the period plus the margin (a duration, at most about 292 years), so it is never out of range, and it reads no expiry from an answer: the counter is the only value it takes from `Add`. `postgrescontract` is unchanged, and still skips without `QUOTA_POSTGRES_DSN`.
+
 ## v0.3.0 - 2026-12-15
 
 The quota block's thin main, the sidecar that a product not written in Go runs beside it, decided in [0008](docs/decisions/0008-the-sidecars-deployment-shape.md). The Go API and the contract `quota.v1alpha1` are unchanged.
