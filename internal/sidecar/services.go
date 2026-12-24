@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/truvity/atoom/common/call"
-	"github.com/truvity/atoom/socket"
-	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
+	"atoom.id/common/call"
+	"atoom.id/socket"
+	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 
 	"github.com/truvity/audit/emitter"
 	"github.com/truvity/audit/emitter/emitterblock"

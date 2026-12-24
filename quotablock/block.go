@@ -7,8 +7,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/truvity/atoom/common/call"
-	"github.com/truvity/atoom/socket"
+	"atoom.id/common/call"
+	"atoom.id/socket"
 
 	"github.com/truvity/quota"
 	"github.com/truvity/quota/gen/quota/v1alpha1/quotav1alpha1connect"

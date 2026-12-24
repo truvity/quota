@@ -3,7 +3,7 @@ package sidecar
 import (
 	"os"
 
-	"github.com/truvity/atoom/socket"
+	"atoom.id/socket"
 )
 
 // withOwnUID returns allow, and with a list of uids that does not admit the sidecar's own uid, one that does. atoom's socket.AllowUIDs

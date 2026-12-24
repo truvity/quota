@@ -440,7 +440,7 @@ An example integration will follow.
 
 The service never makes its tables. The product's migration does, as the owner role of the additional database (the role that owns the database and the schema `quota`):
 
-1. Create the schema `quota` in the additional database with the driver's DDL for the pinned version of `github.com/truvity/atoom/store/postgres`. `store-postgres schema --schema quota` prints it, and `postgres.SchemaScript("quota", 0)` returns the same script to a Go migration.
+1. Create the schema `quota` in the additional database with the driver's DDL for the pinned version of `atoom.id/store/postgres`. `store-postgres schema --schema quota` prints it, and `postgres.SchemaScript("quota", 0)` returns the same script to a Go migration.
 2. Grant the service's role `USAGE` on the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables. No `CREATE`, no `TRUNCATE`, and nothing outside the schema. **No grant on sequences is needed:** the table of idempotency keys has an identity column, and the implicit `nextval` of an identity column is not permission-checked in PostgreSQL. The driver's advisory locks need no grant:
 
 ```sql
@@ -459,10 +459,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/truvity/atoom/common/call"
-	"github.com/truvity/atoom/socket"
-	"github.com/truvity/atoom/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
-	"github.com/truvity/atoom/store/postgres"
+	"atoom.id/common/call"
+	"atoom.id/socket"
+	"atoom.id/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
+	"atoom.id/store/postgres"
 
 	"github.com/truvity/quota"
 	"github.com/truvity/quota/atoomstore"

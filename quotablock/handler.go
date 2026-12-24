@@ -8,7 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/truvity/atoom/common/refusal"
+	"atoom.id/common/refusal"
 
 	"github.com/truvity/quota"
 	quotav1alpha1 "github.com/truvity/quota/gen/quota/v1alpha1"

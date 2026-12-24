@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/truvity/atoom/common/call"
-	"github.com/truvity/atoom/socket"
-	"github.com/truvity/atoom/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
+	"atoom.id/common/call"
+	"atoom.id/socket"
+	"atoom.id/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
 
 	"github.com/truvity/audit/emitter/emitterblock"
 

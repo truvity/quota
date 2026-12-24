@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/truvity/atoom/socket"
+	"atoom.id/socket"
 )
 
 // ProbePath is the path that the sidecar's own mux answers with 200 and no body once it is serving. It is a plain GET and not a Connect
