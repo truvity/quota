@@ -2,7 +2,7 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
-## Unreleased
+## v0.5.0 - 2026-12-24
 
 The module moves to atoom v0.24.0 (from v0.21.0), whose Go modules are now `atoom.id/<dir>`, and to `github.com/truvity/audit/emitter` v0.30.0 (from v0.26.0). The Go API of quota keeps its names and the contract `quota.v1alpha1` is unchanged. It is a breaking minor for a program that also imports atoom under the old path.
 
