@@ -2,6 +2,14 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## v0.5.1 - 2026-12-24
+
+The module moves to atoom v0.26.0 (from v0.24.0). The Go API of quota, the contract `quota.v1alpha1` and the sidecar are unchanged.
+
+### Changed
+
+- **The module requires atoom v0.26.0**, in the root module (`atoom.id/common`, `socket`, `store` and `transport`) and in `postgrescontract/` (the first three with `store/postgres`). None of these libraries changed in atoom v0.25.0 or v0.26.0: the versions move because atoom tags the whole repository with one number. The code builds and passes its tests unchanged.
+
 ## v0.5.0 - 2026-12-24
 
 The module moves to atoom v0.24.0 (from v0.21.0), whose Go modules are now `atoom.id/<dir>`, and to `github.com/truvity/audit/emitter` v0.30.0 (from v0.26.0). The Go API of quota keeps its names and the contract `quota.v1alpha1` is unchanged. It is a breaking minor for a program that also imports atoom under the old path.

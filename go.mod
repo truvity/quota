@@ -5,10 +5,10 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	atoom.id/common v0.24.0
-	atoom.id/socket v0.24.0
-	atoom.id/store v0.24.0
-	atoom.id/transport v0.24.0
+	atoom.id/common v0.26.0
+	atoom.id/socket v0.26.0
+	atoom.id/store v0.26.0
+	atoom.id/transport v0.26.0
 	connectrpc.com/connect v1.21.1
 	github.com/truvity/audit/emitter v0.30.0
 	google.golang.org/protobuf v1.36.12
