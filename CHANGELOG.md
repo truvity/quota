@@ -2,6 +2,18 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## Unreleased
+
+The module moves to atoom v0.24.0 (from v0.21.0), whose Go modules are now `atoom.id/<dir>`, and to `github.com/truvity/audit/emitter` v0.30.0 (from v0.26.0). The Go API of quota keeps its names and the contract `quota.v1alpha1` is unchanged. It is a breaking minor for a program that also imports atoom under the old path.
+
+### Changed (breaking)
+
+- **atoom is imported as `atoom.id/<dir>`** (it was `github.com/truvity/atoom/<dir>`), in the root module and in `postgrescontract/`. quota's API takes and returns atoom's generated types, for example the store client of `atoomstore.New`, so they are now those of the new path. In the same change that takes this release, a program moves its own atoom imports to `atoom.id/` at v0.24.0 or later, and every other library it uses that uses atoom moves too. A program that holds atoom under both paths panics at start, because both register the same protobuf files.
+
+### Changed
+
+- **The sidecar takes audit's emitter v0.30.0.** The format of the action table that `--audit-table` reads is unchanged, so a table made for v0.26.0 loads as it is. The sidecar's flags, its request limit and the records its emit service writes are unchanged. The emitter's new `Event.VerifiedCaller` and `Event.UnverifiedCaller` are not carried by the emit service's contract.
+
 ## v0.4.0 - 2026-12-18
 
 The module moves to atoom v0.21.0 (from v0.17.0). The Go API of quota and the contract `quota.v1alpha1` are unchanged. It is a minor release because atoom v0.21.0 is a breaking minor of atoom: a program that requires quota v0.4.0 also builds with atoom v0.21.0 or later.

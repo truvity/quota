@@ -1,4 +1,4 @@
-// Package postgrescontract holds quota's adapter to atoom's PostgreSQL driver (github.com/truvity/atoom/store/postgres) to the contract
+// Package postgrescontract holds quota's adapter to atoom's PostgreSQL driver (atoom.id/store/postgres) to the contract
 // of quota.Counter: its one test runs countertest.Run against the driver, mounted in process over a real local PostgreSQL.
 //
 // It is a module of its own, so that the driver and pgx stay out of the dependencies of every user of github.com/truvity/quota. Nothing
