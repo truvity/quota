@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"atoom.id/common/call"
+	"atoom.id/common/codec"
 	"atoom.id/socket"
 
 	"github.com/truvity/quota"
@@ -79,8 +80,11 @@ func New(opts Options) (*Block, error) {
 
 // Handler returns the path and the handler of QuotaService, to mount on a socket's mux or on an in-memory transport. A host adds its
 // interceptors here (who is calling goes into the context that Rules sees).
+//
+// The handler has atoom's JSON codec (codec.HandlerOptions): the answer to a JSON request that cannot be read holds no value of the
+// request, such as its authorization.
 func (b *Block) Handler(opts ...connect.HandlerOption) (string, http.Handler) {
-	return quotav1alpha1connect.NewQuotaServiceHandler(b, opts...)
+	return quotav1alpha1connect.NewQuotaServiceHandler(b, codec.HandlerOptions(opts...)...)
 }
 
 // InProcess serves the block on an in-memory transport (socket.InProcess, atoom's record 0009) and returns the generated client that

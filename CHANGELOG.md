@@ -2,6 +2,18 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## Unreleased
+
+The module moves to atoom v0.27.1 (from v0.26.0). The Go API of quota and the contract `quota.v1alpha1` are unchanged.
+
+### Fixed
+
+- **A JSON request that cannot be read is no longer repeated in the answer.** A field that could not be read, such as an `authorization` that is not base64, came back whole in the error. The handler of `quotablock` and both services of the sidecar now use atoom's JSON codec (`atoom.id/common/codec`, new in atoom v0.27.1), and answer with the line and the column only. Binary Protobuf requests, which the generated clients send, were not affected.
+
+### Changed
+
+- **The module requires atoom v0.27.1**, in the root module (`atoom.id/common`, `socket`, `store` and `transport`) and in `postgrescontract/` (the first three with `store/postgres`).
+
 ## v0.5.1 - 2026-12-24
 
 The module moves to atoom v0.26.0 (from v0.24.0). The Go API of quota, the contract `quota.v1alpha1` and the sidecar are unchanged.

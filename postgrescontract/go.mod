@@ -5,18 +5,18 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	atoom.id/common v0.26.0
-	atoom.id/socket v0.26.0
-	atoom.id/store v0.26.0
-	atoom.id/store/postgres v0.26.0
+	atoom.id/common v0.27.1
+	atoom.id/socket v0.27.1
+	atoom.id/store v0.27.1
+	atoom.id/store/postgres v0.27.1
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/truvity/quota v0.0.0
 )
 
 require (
-	atoom.id/driver v0.26.0 // indirect
-	atoom.id/key v0.26.0 // indirect
-	atoom.id/source v0.26.0 // indirect
+	atoom.id/driver v0.27.1 // indirect
+	atoom.id/key v0.27.1 // indirect
+	atoom.id/source v0.27.1 // indirect
 	connectrpc.com/connect v1.21.1 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
