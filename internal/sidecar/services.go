@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"atoom.id/common/call"
+	"atoom.id/common/codec"
 	"atoom.id/socket"
 	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 
@@ -187,7 +188,8 @@ func buildEmit(c Config, d Deps) (Service, error) {
 	if err != nil {
 		return Service{}, err
 	}
-	path, h := b.Handler()
+	// The codec is atoom's, so that the answer to a JSON request that cannot be read holds no value of the request.
+	path, h := b.Handler(codec.HandlerOptions()...)
 	return Service{Path: path, Handler: h}, nil
 }
 
