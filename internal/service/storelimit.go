@@ -149,9 +149,25 @@ func (b budgets) interceptor() connect.Interceptor {
 				defer own.place.done()
 			}
 			own.until = time.Now().Add(b.of(procedure))
-			return next(context.WithValue(ctx, budgetKey{}, own), req)
+			res, err := next(context.WithValue(ctx, budgetKey{}, own), req)
+			return res, reasoned(err)
 		}
 	})
+}
+
+// reasoned gives the end of a call's context its reason, when it comes without one: connect returns the context's own error for a
+// call whose time passed, or whose caller left, after its message was read and before the handler.
+func reasoned(err error) error {
+	if _, ok := refusal.Reason(err); ok {
+		return err
+	}
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return refusal.New(connect.CodeDeadlineExceeded, quotablock.ReasonDeadline, "")
+	case errors.Is(err, context.Canceled):
+		return refusal.New(connect.CodeCanceled, quotablock.ReasonCanceled, "")
+	}
+	return err
 }
 
 // cut gives every call of h a deadline of at most longest: a caller's longer one is cut to it. Reading the message is held to it

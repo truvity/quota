@@ -182,10 +182,12 @@ func (r *reporter) silent(product string) func(quota.Call) {
 	}
 }
 
-// panicked is told of a store call that panicked. A panic is a bug: each has its line, with where it was.
+// panicked is told of a store call that panicked. Each is counted; the line, with where the first one was, is held as every other.
 func (r *reporter) panicked(call quota.Call, stack []byte) {
 	r.panics.Add(context.Background(), 1, metric.WithAttributes(attribute.String("call", string(call))))
-	r.log.Error("a store call panicked", "call", string(call), "stack", string(stack))
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.say(context.Background(), "panic", slog.LevelError, "a store call panicked", slog.String("call", string(call)), slog.String("stack", string(stack)))
 }
 
 // busy is told of a call that found the service full.
