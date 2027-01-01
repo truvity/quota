@@ -24,6 +24,34 @@ test:
 test-postgres:
     cd postgrescontract && go test -race -count=1 ./...
 
+# The adapter's contracts (countertest, and limitstest over ItemLimits) against atoom's rqlite driver. QUOTA_RQLITED names an rqlited and
+# QUOTA_STORE_RQLITE atoom's store-rqlite of the release that go.mod requires: the recipe starts both on this machine and stops them. Or
+# QUOTA_RQLITE_STORE_SOCKET names the socket of a driver that runs already. With none of these the test skips and says so, and
+# QUOTA_REQUIRE_RQLITE=1 makes that a failure. CI does not run it.
+test-rqlite:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -z "${QUOTA_RQLITE_STORE_SOCKET:-}" ] && [ -n "${QUOTA_RQLITED:-}${QUOTA_STORE_RQLITE:-}" ]; then
+        : "${QUOTA_RQLITED:?set it together with QUOTA_STORE_RQLITE}" "${QUOTA_STORE_RQLITE:?set it together with QUOTA_RQLITED}"
+        dir=$(mktemp -d "${TMPDIR:-/tmp}/quota-rqlite.XXXXXX")
+        pids=()
+        trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; wait; rm -rf "$dir"' EXIT
+        http=$((20000 + RANDOM % 10000))
+        "$QUOTA_RQLITED" -http-addr "127.0.0.1:$http" -raft-addr "127.0.0.1:$((http + 10000))" "$dir/data" >"$dir/rqlited.log" 2>&1 &
+        pids+=($!)
+        export QUOTA_RQLITE_STORE_SOCKET="$dir/store.sock"
+        "$QUOTA_STORE_RQLITE" serve --socket "$QUOTA_RQLITE_STORE_SOCKET" --rqlite-url "http://127.0.0.1:$http" --namespace durable >"$dir/store.log" 2>&1 &
+        pids+=($!)
+        for _ in $(seq 600); do [ -S "$QUOTA_RQLITE_STORE_SOCKET" ] && break; sleep 0.1; done
+        # A busy port ends rqlited: the driver would then be talking to another program's server.
+        if ! [ -S "$QUOTA_RQLITE_STORE_SOCKET" ] || ! kill -0 "${pids[0]}" 2>/dev/null; then
+            tail -n 20 "$dir/rqlited.log" "$dir/store.log" >&2
+            echo "test-rqlite: rqlited and store-rqlite did not start" >&2
+            exit 1
+        fi
+    fi
+    go test -race -count=1 -v ./rqlitecontract/
+
 # Format check and lint, with the one configuration of the root, buf lint over the contract, and actionlint over the workflows.
 lint:
     #!/usr/bin/env bash
