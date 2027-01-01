@@ -154,6 +154,10 @@ func TestOverDrivers(t *testing.T) {
 		t.Fatalf("the help of init-limits: %s", out)
 	}
 
+	if _, out := command(t, "copy-limits", "-h"); !strings.Contains(out, "Nobody may write limits") {
+		t.Fatalf("the help of copy-limits: %s", out)
+	}
+
 	// A limit of the target that differs stays, unless --overwrite says otherwise.
 	blockedCeiling := func() int64 {
 		l, _, err := quota.ItemLimits(limitsMem).GetLimit(context.Background(), blocked)

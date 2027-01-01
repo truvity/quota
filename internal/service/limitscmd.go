@@ -228,6 +228,15 @@ func equalLimits(a, b quota.Limit) bool {
 	return a.Ceiling == b.Ceiling && a.UpdatedAt.Equal(b.UpdatedAt) && a.ValidFrom.Equal(b.ValidFrom)
 }
 
+// copyHelp is the help of copy-limits.
+const copyHelp = `usage: quota-service copy-limits --from <path> --to <path> --list <file> --plan <file>
+
+Copies the limit of each listed customer and meter from one store to the other, and then compares them.
+Nobody may write limits in either store while it runs: it reads a limit and then writes it, so a limit
+written in between is lost, and the comparison may not show it.
+
+`
+
 // copyLimitsCommand is quota-service copy-limits.
 func copyLimitsCommand(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("quota-service copy-limits", flag.ContinueOnError)
@@ -239,6 +248,10 @@ func copyLimitsCommand(ctx context.Context, args []string, stdout, stderr io.Wri
 	showIDs := fs.Bool("show-ids", false, "name the customer's id in a line about a difference")
 	overwrite := fs.Bool("overwrite", false, "replace a limit of the target that differs from the source's")
 	fs.Var(&plans, "plan", "the product's Plan document, which the list is held to (required)")
+	fs.Usage = func() {
+		_, _ = io.WriteString(stderr, copyHelp)
+		fs.PrintDefaults()
+	}
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
