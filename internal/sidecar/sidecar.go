@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -66,15 +65,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 // newLogger is the log of the sidecar: one line of key=value pairs for each event, on stderr.
 func newLogger(stderr io.Writer) *slog.Logger { return slog.New(slog.NewTextHandler(stderr, nil)) }
 
-func versionString(stamped string) string {
-	if stamped != "" {
-		return stamped
-	}
-	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" {
-		return bi.Main.Version
-	}
-	return "(devel)"
-}
+func versionString(stamped string) string { return host.Version(stamped) }
 
 // errUsage is a refusal of the command line.
 var errUsage = errors.New("usage")
@@ -288,20 +279,10 @@ func check(args []string, stderr io.Writer) int {
 	return 0
 }
 
-// checkTelemetry holds the OTEL_ settings of the environment to atoom's rules, as serve does. atoom.id/otel has no call that only
-// judges them, so it is started and shut down at once: Start opens no connection, and a Shutdown whose time is already over sends
-// nothing. No listener is opened for the metrics.
+// checkTelemetry holds the OTEL_ settings of the environment to atoom's rules, as serve does (host.CheckTelemetry).
 func checkTelemetry(options otel.Options, cfg Config, metrics bool) error {
 	options.Service, options.Ports = serviceName, ports(cfg.Services)
-	options.Stderr, options.Prometheus = slog.DiscardHandler, metrics
-	t, err := otel.Start(context.Background(), options)
-	if err != nil {
-		return err
-	}
-	over, cancel := context.WithDeadline(context.Background(), time.Unix(0, 0))
-	defer cancel()
-	t.Shutdown(over)
-	return nil
+	return host.CheckTelemetry(options, metrics)
 }
 
 // probe is the exec probe of the container.
