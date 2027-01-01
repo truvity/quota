@@ -178,25 +178,21 @@ func TestAPanicInAStoreCallIsInternal(t *testing.T) {
 		}
 		wantRefused(t, err, connect.CodeInternal, "internal")
 	}
-	calls := 0
 	for _, meter := range []string{meterOpen, meterClosed} { // the add panics
 		admit(meter)
-		calls++
 	}
 	wantRefused(t, setLimit(context.Background(), c, 1), connect.CodeInternal, "internal")
-	calls++
 	reads.Store(true) // the read of the limit panics
 	admit(meterOpen)
-	calls++
 	for _, call := range fiveCalls[2:] {
 		wantRefused(t, call.do(context.Background(), c, product), connect.CodeInternal, "internal")
-		calls++
 	}
 	if s := in.probe(t, "/livez"); s != http.StatusOK {
 		t.Fatal(s)
 	}
 	log := logged(in)
-	if strings.Count(log, "a store call panicked") != calls || strings.Contains(log, "c-secret") {
+	// Many panics, one line a minute.
+	if strings.Count(log, "a store call panicked") != 1 || strings.Contains(log, "c-secret") {
 		t.Fatal(log)
 	}
 	for _, line := range []string{"admitted without the store's answer", "the store gives no answer", "refused a call as malformed"} {
@@ -211,12 +207,26 @@ type onWire struct {
 	next      http.RoundTripper
 	timeoutMS string
 	stall     bool
+	endAfter  time.Duration // the whole message is sent at once, and its end this much later
 }
 
 func (o onWire) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	if o.timeoutMS != "" {
 		r.Header.Set("Connect-Timeout-Ms", o.timeoutMS)
+	}
+	if o.endAfter > 0 {
+		message, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		body, send := io.Pipe()
+		go func() {
+			_, _ = send.Write(message)
+			time.Sleep(o.endAfter)
+			_ = send.Close()
+		}()
+		r.Body, r.GetBody, r.ContentLength = body, nil, -1
 	}
 	if o.stall {
 		body, send := io.Pipe()
@@ -292,6 +302,11 @@ func TestEveryNoAnswerHasAReason(t *testing.T) {
 		}
 		check(t, "a slow message, "+call.name, call.do(ctx, e.wire(t, in, onWire{timeoutMS: "200", stall: true}), product),
 			connect.CodeDeadlineExceeded, "deadline")
+	}
+	// The time passes after the last byte of the message and before its end: the reading succeeds, and the handler is not run.
+	for _, call := range fiveCalls {
+		late := e.wire(t, in, onWire{timeoutMS: "200", endAfter: 250 * time.Millisecond})
+		check(t, "a message that ends late, "+call.name, call.do(ctx, late, product), connect.CodeDeadlineExceeded, "deadline")
 	}
 	check(t, "a slow message, no deadline of the caller's", fiveCalls[0].do(ctx, e.wire(t, in, onWire{stall: true}), product),
 		connect.CodeDeadlineExceeded, "deadline")
