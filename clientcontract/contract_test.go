@@ -117,6 +117,7 @@ func TestClientAgainstTheBlock(t *testing.T) {
 		},
 		Tokens:   staticToken{},
 		NoAnswer: map[string]client.Rule{conformance.MeterClosed: client.Refuse, "no-such-meter": client.LetPass},
+		Hooks:    client.Hooks{Decided: func(context.Context, client.Event) {}},
 	})
 	if err != nil {
 		t.Fatal(err)

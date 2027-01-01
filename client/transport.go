@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/http/httptrace"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -24,6 +25,13 @@ type observed struct {
 	status   int
 	isJSON   bool
 	body     bytes.Buffer // the start of a JSON body with another status than 200
+
+	// The connection of the request; all but ended are guarded by peers.mu.
+	peers *peers
+	peer  *peer
+	known bool // the transport reported the connection
+	over  bool // the call has ended
+	ended chan struct{}
 }
 
 type observedKey struct{}
@@ -32,7 +40,10 @@ type observedKey struct{}
 const maxErrorBody = 64 << 10
 
 // watched is a transport that fills the observed of each request's context.
-type watched struct{ next http.RoundTripper }
+type watched struct {
+	next  http.RoundTripper
+	peers *peers
+}
 
 // RoundTrip implements [http.RoundTripper].
 func (w watched) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -41,7 +52,9 @@ func (w watched) RoundTrip(r *http.Request) (*http.Response, error) {
 		return w.next.RoundTrip(r)
 	}
 	o.sent = true
-	res, err := w.next.RoundTrip(r)
+	w.peers.begin(o)
+	trace := &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) { w.peers.got(o, i.Conn) }}
+	res, err := w.next.RoundTrip(r.WithContext(httptrace.WithClientTrace(r.Context(), trace)))
 	if err != nil || res == nil {
 		return res, err
 	}
@@ -109,6 +122,9 @@ func call[Req, Res any](ctx context.Context, cl *connect.Client[Req, Res], token
 	req := connect.NewRequest(msg)
 	req.Header().Set("Authorization", "Bearer "+token)
 	res, err := cl.CallUnary(context.WithValue(ctx, observedKey{}, o), req)
+	if o.peers != nil {
+		o.peers.end(o, err == nil)
+	}
 	if err != nil {
 		return nil, o, err
 	}

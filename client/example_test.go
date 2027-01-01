@@ -21,15 +21,18 @@ func Example() {
 		return
 	}
 	roots := x509.NewCertPool()
-	roots.AppendCertsFromPEM(ca)
+	if !roots.AppendCertsFromPEM(ca) {
+		return
+	}
 
 	quota, err := client.New(client.Config{
 		BaseURL: "https://quota-service.example.svc:8443",
 		NewTransport: func() http.RoundTripper { // a new pool of connections on every call
 			return &http.Transport{
-				TLSClientConfig:   &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
-				ForceAttemptHTTP2: true,
-				IdleConnTimeout:   time.Minute,
+				TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
+				ForceAttemptHTTP2:   true,
+				TLSHandshakeTimeout: 5 * time.Second,
+				IdleConnTimeout:     time.Minute,
 			}
 		},
 		Tokens:   client.FileToken("/var/run/quota/token"),

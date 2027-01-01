@@ -46,7 +46,7 @@ func TestDependencies(t *testing.T) {
 func TestDefaultTimes(t *testing.T) {
 	want := client.Times{
 		Total: 500 * time.Millisecond, FirstTry: 200 * time.Millisecond, Pause: 50 * time.Millisecond,
-		PauseJitter: 20 * time.Millisecond, AlertAfter: 5 * time.Minute, Plain: 2 * time.Second,
+		PauseJitter: 20 * time.Millisecond, AlertAfter: 5 * time.Minute, Plain: 2 * time.Second, PlainMax: 30 * time.Second,
 	}
 	if got := client.DefaultTimes(); got != want {
 		t.Errorf("DefaultTimes() = %+v, want %+v (record 0011)", got, want)
@@ -77,6 +77,7 @@ func TestNewRefuses(t *testing.T) {
 		"no rules":               func(c *client.Config) { c.NoAnswer = nil },
 		"a meter without a rule": func(c *client.Config) { c.NoAnswer = map[string]client.Rule{meter: 0} },
 		"a rule that is none":    func(c *client.Config) { c.NoAnswer = map[string]client.Rule{meter: 3} },
+		"LetPass without a hook": func(c *client.Config) { c.NoAnswer = map[string]client.Rule{meter: client.LetPass} },
 		"a negative time":        func(c *client.Config) { c.Times.Pause = -1 },
 		"a first try of it all":  func(c *client.Config) { c.Times.FirstTry = time.Second },
 	} {

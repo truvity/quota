@@ -11,8 +11,8 @@ import (
 )
 
 // The plain calls: one request with the sign-in, under the caller's context, and no repeat. A context without a deadline gets the
-// Plain time, 2 seconds by default. A caller that gets no answer to a write does not know whether it was done; record 0011 says how
-// the writer of limits repeats.
+// Plain time, 2 seconds by default, and no call takes longer than PlainMax, 30 seconds by default. A caller that gets no answer to a
+// write does not know whether it was done; record 0011 says how the writer of limits repeats.
 //
 // The error is the caller's context error, or a *connect.Error with the service's code and a message that holds the call and the
 // reason word only.
@@ -50,12 +50,12 @@ func plain[Req, Res any](ctx context.Context, c *Client, name string, of func(*c
 	cn := c.current()
 	defer c.release(cn)
 
-	limited := ctx
+	longest := c.times.PlainMax
 	if _, ok := ctx.Deadline(); !ok {
-		var cancel context.CancelFunc
-		limited, cancel = context.WithTimeout(ctx, c.times.Plain)
-		defer cancel()
+		longest = min(c.times.Plain, longest)
 	}
+	limited, cancel := context.WithTimeout(ctx, longest)
+	defer cancel()
 
 	var (
 		res    *Res
@@ -75,7 +75,7 @@ func plain[Req, Res any](ctx context.Context, c *Client, name string, of func(*c
 			var what kind
 			what, code, reason = classify(limited, err, met)
 			switch what {
-			case noAnswer:
+			case noAnswer, notExamined:
 				c.drop(cn)
 			case unauthenticated:
 				_, _ = c.token(limited, true) // read again for the next call; this one is not repeated

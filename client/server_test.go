@@ -39,6 +39,7 @@ type behaviour struct {
 		ContentType string `json:"contentType"`
 		Body        string `json:"body"`
 		Location    string `json:"location"`
+		Then        string `json:"then"`
 	} `json:"raw"`
 	Hang     bool `json:"hang"`
 	Drop     bool `json:"drop"`
@@ -153,8 +154,24 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Location", b.Raw.Location)
 		}
 		w.Header().Set("Content-Type", b.Raw.ContentType)
+		if b.Raw.Then != "" {
+			w.Header().Set("Content-Length", strconv.Itoa(len(b.Raw.Body)+100))
+		}
 		w.WriteHeader(b.Raw.Status)
 		_, _ = io.WriteString(w, b.Raw.Body)
+		if b.Raw.Then == "" {
+			return
+		}
+		_ = http.NewResponseController(w).Flush()
+		if b.Raw.Then == "hang" {
+			<-r.Context().Done()
+			return
+		}
+		time.Sleep(50 * time.Millisecond) // let it arrive
+		if c, ok := r.Context().Value(netConnKey{}).(*tls.Conn); ok {
+			_ = c.NetConn().Close()
+		}
+		panic(http.ErrAbortHandler)
 	case b.Error != nil:
 		// The message holds what must never reach an error or a hook of the client.
 		var req quotav1alpha1.AdmitRequest
@@ -222,6 +239,9 @@ func newClient(t *testing.T, s *server, rule client.Rule, change ...func(*client
 	}
 	for _, f := range change {
 		f(&cfg)
+	}
+	if cfg.Hooks.Decided == nil { // LetPass needs it
+		cfg.Hooks.Decided = func(context.Context, client.Event) {}
 	}
 	c, err := client.New(cfg)
 	if err != nil {
