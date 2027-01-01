@@ -1,11 +1,11 @@
-// Command quota-service is the network front of the quota block, one for each product (docs/decisions/0011, a draft): it serves
+// Command quota-service is the network front of the quota block, one for each product (docs/decisions/0011): it serves
 // quota.v1alpha1.QuotaService on atoom's network listener, TLS 1.3 with a projected ServiceAccount token on every call.
 //
 //	quota-service serve --listen HOST:PORT --tls-cert FILE --tls-key FILE
 //	                    --token-issuer URL --token-audience quota-service.PROJECT
 //	                    --caller sa:NAMESPACE/NAME=spend|limits|spend,limits [--caller ...]
-//	                    --plan FILE [--plan FILE]... --store-socket PATH --health-listen HOST:PORT
-//	quota-service version  (also --version)
+//	                    --plan FILE --store-socket PATH --limits-store-socket PATH --health-listen HOST:PORT
+//	quota-service check|init-limits|copy-limits|version
 //
 // The exit status is 0 on success, 1 on a failure and 2 on a usage error. The documentation is in package internal/service.
 package main

@@ -10,22 +10,27 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"connectrpc.com/connect"
+	otelapi "go.opentelemetry.io/otel"
 
+	"atoom.id/otel"
 	"atoom.id/socket"
+	"atoom.id/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
 
 	"github.com/truvity/quota"
+	"github.com/truvity/quota/gen/quota/v1alpha1/quotav1alpha1connect"
 	"github.com/truvity/quota/internal/host"
 	"github.com/truvity/quota/quotablock"
 )
 
 const (
+	// serviceName is service.name of the telemetry; OTEL_SERVICE_NAME replaces it.
+	serviceName = "quota-service"
 	// audiencePrefix begins the audience of the callers' tokens: quota-service.<project>.
 	audiencePrefix = "quota-service."
 	// maxTokenLifetime is the longest life of a token that is accepted; --token-max-lifetime can make it shorter only. A stolen token
@@ -40,60 +45,49 @@ const (
 
 // Deps are what a test gives in place of what the flags make.
 type Deps struct {
-	// Counter is the store of the counters. With Limits nil the limits are kept beside the counters, as quota.ItemLimits(Counter).
+	// Counter is the store of the counters.
 	Counter quota.Counter
-	// Limits is where the customers' limits live.
-	Limits quota.Limits
+	// LimitItems is the store of the customers' limits.
+	LimitItems quota.Items
 	// QuotaOptions are added to the options of quota.New.
 	QuotaOptions []quota.Option
 	// Listening, when set, is told the two addresses once both ports are bound.
 	Listening func(calls, health net.Addr)
 }
 
+const usage = "usage: quota-service serve|check|init-limits|copy-limits|version"
+
 // Main runs the command line of cmd/quota-service and returns the exit status. serve runs until SIGINT or SIGTERM.
 func Main(version string, args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	slog.SetDefault(slog.New(slog.NewTextHandler(stderr, nil))) // atoom's lines about refused callers go there
+	slog.SetDefault(slog.New(slog.NewTextHandler(stderr, nil))) // atoom's own lines go there
 	return Run(ctx, version, args, stdout, stderr, nil)
 }
 
 // Run is Main with its context and, for a test, its dependencies; the command line passes nil, and serve makes them from its flags.
 func Run(ctx context.Context, version string, args []string, stdout, stderr io.Writer, deps *Deps) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: quota-service serve|version")
+		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
+	name := "quota-service " + args[0]
 	switch args[0] {
 	case "version", "--version":
-		_, _ = fmt.Fprintln(stdout, versionString(version))
+		_, _ = fmt.Fprintln(stdout, host.Version(version))
 		return 0
 	case "serve":
-		err := serve(ctx, version, args[1:], stderr, deps)
-		switch {
-		case err == nil:
-			return 0
-		case errors.Is(err, errUsage):
-			_, _ = fmt.Fprintln(stderr, "quota-service serve:", err)
-			return 2
-		default:
-			_, _ = fmt.Fprintln(stderr, "quota-service serve:", err)
-			return 1
-		}
+		return serve(ctx, version, args[1:], stderr, deps)
+	case "check":
+		return exit(stderr, name, check(args[1:], stderr))
+	case "init-limits":
+		return exit(stderr, name, initLimits(ctx, args[1:], stdout, stderr))
+	case "copy-limits":
+		return exit(stderr, name, copyLimitsCommand(ctx, args[1:], stdout, stderr))
 	default:
-		_, _ = fmt.Fprintf(stderr, "quota-service: unknown command %q (serve or version)\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "quota-service: unknown command %q\n%s\n", args[0], usage)
 		return 2
 	}
-}
-
-func versionString(stamped string) string {
-	if stamped != "" {
-		return stamped
-	}
-	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" {
-		return bi.Main.Version
-	}
-	return "(devel)"
 }
 
 // errUsage is a refusal of the command line.
@@ -103,23 +97,39 @@ func usagef(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", errUsage, fmt.Sprintf(format, args...))
 }
 
+// exit prints err, if there is one, and returns the exit status it calls for.
+func exit(stderr io.Writer, name string, err error) int {
+	if err == nil {
+		return 0
+	}
+	_, _ = fmt.Fprintln(stderr, name+":", err)
+	if errors.Is(err, errUsage) {
+		return 2
+	}
+	return 1
+}
+
 // listenerFlags are the flags of atoom's network listener that this service takes. Its --spiffe-* flags are not here: a caller proves
 // itself with a token. --token-max-lifetime is registered apart, to bound it.
 var listenerFlags = []string{
 	"listen", "tls-cert", "tls-key", "token-issuer", "token-audience", "token-jwks-url", "token-jwks-ca", "token-jwks-bearer-file",
 }
 
-// settings are the flags of serve.
+// settings are the flags of serve and check.
 type settings struct {
 	listener     *flag.FlagSet // atoom's TLSFlags, registered apart
 	tls          socket.TLSFlags
 	callers      callers
 	plans        host.PlanList
 	storeSocket  string
+	limitsSocket string
 	healthListen string
 	lifetime     time.Duration
 	deadline     time.Duration
 	storeTimeout time.Duration
+	// metrics and telemetry are atoom's flags --metrics and --otel-allow-plain-http.
+	metrics   socket.Metrics
+	telemetry otel.Options
 }
 
 func (s *settings) register(fs *flag.FlagSet) {
@@ -140,82 +150,186 @@ func (s *settings) register(fs *flag.FlagSet) {
 	})
 	s.callers = callers{}
 	fs.Var(s.callers, "caller", "a caller and its rights, sa:<namespace>/<name>=spend|limits|spend,limits (repeatable, at least one)")
-	fs.Var(&s.plans, "plan", "a Plan document, one for each product (repeatable, at least one)")
-	fs.StringVar(&s.storeSocket, "store-socket", "", "the socket of an atoom item-port driver that holds the counters and the limits (required)")
-	fs.StringVar(&s.healthListen, "health-listen", "", "the TCP address of the health port: GET /livez and /readyz (required)")
+	fs.Var(&s.plans, "plan", "the Plan document of the one product (at least one)")
+	fs.StringVar(&s.storeSocket, "store-socket", "", "the socket of an atoom item-port driver that holds the counters (required by serve)")
+	fs.StringVar(&s.limitsSocket, "limits-store-socket", "", "the socket of another driver, over the limits' own table (required by serve)")
+	fs.StringVar(&s.healthListen, "health-listen", "", "the TCP address of the health port: GET /livez and /readyz (required by serve)")
 	fs.DurationVar(&s.deadline, "default-deadline", defaultDeadline, "the deadline of a call that carries none")
 	fs.DurationVar(&s.storeTimeout, "store-timeout", defaultStoreTimeout, "the limit of all store calls of one question")
+	s.metrics.Register(fs)
+	s.telemetry.Register(fs)
 }
 
 // audience is the value of --token-audience.
 func (s *settings) audience() string { return s.listener.Lookup("token-audience").Value.String() }
 
-// check refuses what the service does not start without, beyond what atoom's listener flags ask for (the address, the certificate and
-// its key, the issuer).
-func (s *settings) check(withStore bool) error {
+// load refuses what does not hold by itself, whatever the installation, and reads the Plans. serve asks for more: the listener, the
+// health port and the stores.
+func (s *settings) load(fs *flag.FlagSet) ([]*quota.Plan, error) {
+	if fs.NArg() != 0 {
+		return nil, usagef("unexpected argument %q", fs.Arg(0))
+	}
 	// The audience is held to its form, so that a token of another service can never be what this one asks for.
 	if project, ok := strings.CutPrefix(s.audience(), audiencePrefix); !ok || project == "" {
-		return usagef("--token-audience is required, as %s<project>", audiencePrefix)
+		return nil, usagef("--token-audience is required, as %s<project>", audiencePrefix)
 	}
 	switch {
 	case len(s.callers) == 0:
-		return usagef("--caller is required: the service has no default caller")
+		return nil, usagef("--caller is required: the service has no default caller")
 	case len(s.plans) == 0:
-		return usagef("--plan is required")
-	case s.healthListen == "":
-		return usagef("--health-listen is required")
-	case withStore && s.storeSocket == "":
-		return usagef("--store-socket is required")
+		return nil, usagef("--plan is required")
 	case s.deadline <= 0 || s.storeTimeout <= 0:
-		return usagef("--default-deadline and --store-timeout must be above 0")
+		return nil, usagef("--default-deadline and --store-timeout must be above 0")
 	case s.storeTimeout >= s.deadline:
-		return usagef("--store-timeout must be below --default-deadline")
+		return nil, usagef("--store-timeout must be below --default-deadline")
+	case s.storeSocket != "" && s.limitsSocket != "" && samePath(s.storeSocket, s.limitsSocket):
+		return nil, usagef("--limits-store-socket is the socket of --store-socket: the limits have a table and a driver of their own")
+	}
+	plans, err := s.plans.Read()
+	if err != nil {
+		return nil, err
+	}
+	return plans, oneProduct(plans)
+}
+
+// oneProduct refuses Plans of more than one product: one service serves one product, so that a fault reaches one (record 0011).
+func oneProduct(plans []*quota.Plan) error {
+	for _, p := range plans {
+		if p.Product != plans[0].Product {
+			return usagef("--plan: Plans of two products: a quota-service serves exactly one")
+		}
 	}
 	return nil
 }
 
-func serve(ctx context.Context, version string, args []string, stderr io.Writer, deps *Deps) error {
-	fs := flag.NewFlagSet("quota-service serve", flag.ContinueOnError)
+// ports are the calls the service serves and makes: atoom counts them and their errors.
+func ports() *otel.Ports {
+	return &otel.Ports{
+		Serves: []string{
+			quotav1alpha1connect.QuotaServiceAdmitProcedure, quotav1alpha1connect.QuotaServiceSetLimitProcedure,
+			quotav1alpha1connect.QuotaServiceGetLimitProcedure, quotav1alpha1connect.QuotaServiceDeleteLimitProcedure,
+			quotav1alpha1connect.QuotaServiceUsageProcedure,
+		},
+		Calls: []string{storev1alpha1connect.ItemServiceName},
+	}
+}
+
+// check holds the flags, the Plan and the OTEL_ settings to the rules that serve holds them to, for CI: it opens no port and no store,
+// reads no certificate and fetches no key.
+func check(args []string, stderr io.Writer) error {
+	fs := flag.NewFlagSet("quota-service check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var s settings
 	s.register(fs)
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
-	if fs.NArg() != 0 {
-		return usagef("unexpected argument %q", fs.Arg(0))
-	}
-	if err := s.check(deps == nil); err != nil {
-		return err
-	}
-	plans, err := s.plans.Read()
+	plans, err := s.load(fs)
 	if err != nil {
 		return err
 	}
-	if err := oneProduct(plans); err != nil {
+	empty := quota.NewMemory()
+	if _, err := quota.New(empty, quota.ItemLimits(empty), plans); err != nil {
 		return err
 	}
+	options := s.telemetry
+	options.Service, options.Ports = serviceName, ports()
+	if err := host.CheckTelemetry(options, s.metrics.Wanted()); err != nil {
+		return usagef("%v", err)
+	}
+	return nil
+}
 
-	// The verifier of the tokens fetches keys until the listener has stopped, not only until the signal.
-	keys, stopKeys := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopKeys()
+// serve serves until ctx ends, and returns the exit status.
+func serve(ctx context.Context, version string, args []string, stderr io.Writer, deps *Deps) int {
+	const name = "quota-service serve"
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var s settings
+	s.register(fs)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	plans, err := s.load(fs)
+	if err == nil {
+		switch {
+		case s.healthListen == "":
+			err = usagef("--health-listen is required")
+		case deps == nil && s.storeSocket == "":
+			err = usagef("--store-socket is required")
+		case deps == nil && s.limitsSocket == "":
+			err = usagef("--limits-store-socket is required")
+		}
+	}
+	if err != nil {
+		return exit(stderr, name, err)
+	}
+
+	// Telemetry (atoom.id/otel): nothing is sent and no port is opened without an OTEL_ address or --metrics. stderr keeps its lines.
+	options := s.telemetry
+	options.Service, options.Version, options.Ports = serviceName, host.Version(version), ports()
+	options.Stderr = slog.NewTextHandler(stderr, nil)
+	before := slog.Default()
+	return otel.Run(ctx, options, &s.metrics, stderr, func(ctx context.Context) int {
+		log := slog.New(slog.NewTextHandler(stderr, nil))
+		// Where logs are sent, otel.Run has made the logger that sends the default one; it writes the same line to stderr.
+		if sending := slog.Default(); sending != before {
+			log = sending
+		}
+		return exit(stderr, name, s.run(ctx, version, plans, log, deps))
+	})
+}
+
+func (s *settings) run(ctx context.Context, version string, plans []*quota.Plan, log *slog.Logger, deps *Deps) error {
+	// What runs beside the calls (the verifier's fetch of keys, the watch of the marker) goes on until the listener has stopped, not
+	// only until the signal.
+	beside, stopBeside := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopBeside()
 	if err := s.listener.Set("token-max-lifetime", s.lifetime.String()); err != nil {
 		return err
 	}
-	cfg, err := s.tls.Config(keys)
+	cfg, err := s.tls.Config(beside)
 	if err != nil {
 		return usagef("%v", err)
 	}
+	report, err := newReporter(ctx, log, otelapi.GetMeterProvider(), plans)
+	if err != nil {
+		return err
+	}
+	stopLog := report.start()
+	defer stopLog()
 	cfg.Allow = s.callers.allow()
 	cfg.DefaultDeadline = s.deadline
+	cfg.OnRefused = report.refused
+	cfg.Logger = slog.New(withoutRefusals{log.Handler()})
 
 	d := Deps{}
 	if deps != nil {
 		d = *deps
-	} else if d.Counter, err = host.OpenStore(ctx, s.storeSocket); err != nil {
-		return err
+	} else {
+		if d.Counter, err = host.OpenStore(ctx, s.storeSocket); err != nil {
+			return err
+		}
+		if d.LimitItems, err = openItems(ctx, "--limits-store-socket", s.limitsSocket); err != nil {
+			return err
+		}
 	}
-	block, err := newBlock(d, plans, s.storeTimeout)
+	if d.Counter == nil || d.LimitItems == nil {
+		return errors.New("no store of the counters, or none of the limits")
+	}
+	limits := newMarked(d.LimitItems)
+	limits.missing = report.markerMissing
+	// The first read of the marker is before the port opens, so that the first questions are not decided without it. A store that
+	// does not answer it keeps nothing from starting.
+	limits.checkWithin(beside)
+	go limits.watch(beside)
+
+	store := bounded{counter: d.Counter, limits: limits, limit: s.storeTimeout}
+	// The rules are AllowAll: who may call is decided by the listener's guard, by procedure, and the Plan says which product is served.
+	block, err := quotablock.New(quotablock.Options{
+		Counter: store, Limits: store, Plans: plans, Rules: quotablock.AllowAll(),
+		QuotaOptions: append(slices.Clone(d.QuotaOptions), quota.WithObserver(report.quotaEvent)),
+	})
 	if err != nil {
 		return err
 	}
@@ -234,15 +348,8 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 	closeHealth := serveHealth(healthLn, func() bool { return ctx.Err() == nil && cfg.Ready() })
 	defer closeHealth()
 
-	log := slog.New(slog.NewTextHandler(stderr, nil))
-	products := make([]string, 0, len(plans))
-	for _, p := range plans {
-		products = append(products, p.Product)
-	}
-	slices.Sort(products)
-	log.Info("quota-service serves", "version", versionString(version), "audience", s.audience(),
-		"callers", s.callers.String(), "products", strings.Join(products, ","),
-		"token_max_lifetime", s.lifetime, "default_deadline", s.deadline, "store_timeout", s.storeTimeout)
+	log.Info("quota-service serves", "version", host.Version(version), "audience", s.audience(), "callers", s.callers.String(),
+		"product", plans[0].Product, "token_max_lifetime", s.lifetime, "default_deadline", s.deadline, "store_timeout", s.storeTimeout)
 	if d.Listening != nil {
 		d.Listening(bound.Addr(), healthLn.Addr())
 	}
@@ -251,37 +358,7 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 	if err := bound.Serve(ctx, path, h); err != nil {
 		return err
 	}
+	stopLog() // before the last line, so that it is the last
 	log.Info("quota-service stopped")
 	return nil
-}
-
-// oneProduct refuses Plans of more than one product: one service serves one product, so that a fault reaches one (record 0011).
-func oneProduct(plans []*quota.Plan) error {
-	for _, p := range plans {
-		if p.Product != plans[0].Product {
-			return usagef("--plan: Plans of two products: a quota-service serves exactly one")
-		}
-	}
-	return nil
-}
-
-// newBlock makes the quota block over the store, with the budget of the store calls. The rules are AllowAll: who may call is decided by the
-// listener's guard, by procedure, and the Plans say which products are served.
-func newBlock(d Deps, plans []*quota.Plan, storeTimeout time.Duration) (*quotablock.Block, error) {
-	if d.Counter == nil {
-		return nil, errors.New("no counter store")
-	}
-	limits := d.Limits
-	if limits == nil {
-		items, ok := d.Counter.(quota.Items)
-		if !ok {
-			return nil, errors.New("the counter store keeps no items, so the limits cannot live beside the counters")
-		}
-		// To be replaced: record 0011 puts the limits in a table of their own with a marker, which waits for a decision.
-		limits = quota.ItemLimits(items)
-	}
-	store := bounded{counter: d.Counter, limits: limits, limit: storeTimeout}
-	return quotablock.New(quotablock.Options{
-		Counter: store, Limits: store, Plans: plans, Rules: quotablock.AllowAll(), QuotaOptions: d.QuotaOptions,
-	})
 }

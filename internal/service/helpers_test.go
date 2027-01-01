@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,6 +94,7 @@ type instance struct {
 	addr, health string
 	stop         context.CancelFunc // the stop signal
 	done         chan int           // the exit status
+	log          *syncBuffer
 }
 
 // start runs one service on ports of the loopback and returns once both are bound. It does not wait for the keys of the tokens.
@@ -102,7 +104,7 @@ func (e *env) start(t testing.TB, deps service.Deps, extra ...string) *instance 
 	stderr := &syncBuffer{}
 	bound := make(chan [2]string, 1)
 	deps.Listening = func(calls, health net.Addr) { bound <- [2]string{calls.String(), health.String()} }
-	in := &instance{stop: cancel, done: make(chan int, 1)}
+	in := &instance{stop: cancel, done: make(chan int, 1), log: stderr}
 	exited := make(chan struct{})
 	go func() {
 		defer close(exited)
@@ -282,19 +284,40 @@ func (d *deaf) GetItem(_ context.Context, key string) ([]byte, bool, error) {
 	return d.Memory.GetItem(context.Background(), key)
 }
 
-// faulty is quota.Memorywith a store that can fail, hang, be slow or hold its adds.
+// withMarker is items with the marker of a store of limits written, as init-limits writes it.
+func withMarker(items quota.Items) quota.Items {
+	if err := items.PutItem(context.Background(), service.MarkerKey, []byte(service.MarkerValue)); err != nil {
+		panic(err)
+	}
+	return items
+}
+
+// over are the dependencies with counter as the store of the counters, and a marked store of limits of its own.
+func over(counter quota.Counter) service.Deps {
+	return service.Deps{Counter: counter, LimitItems: withMarker(quota.NewMemory())}
+}
+
+func memory() service.Deps { return over(quota.NewMemory()) }
+
+// faulty is quota.Memory with a store that can fail, hang, be slow or hold its adds.
 type faulty struct {
 	*quota.Memory
-	failing            bool
-	hangAdd, hangItems bool
+	failing            atomic.Bool
+	hangAdd, hangItems atomic.Bool
 	slow               time.Duration
 	entered, release   chan struct{} // when set, an Add says that it is there and waits for release
 }
 
+func newFaulty(slow time.Duration) *faulty {
+	f := &faulty{Memory: quota.NewMemory(), slow: slow}
+	withMarker(f.Memory)
+	return f
+}
+
 func (f *faulty) do(ctx context.Context, hang bool) error {
 	switch {
-	case f.failing:
-		return fmt.Errorf("the store is down")
+	case f.failing.Load():
+		return fmt.Errorf("the store is down at the key of c-secret")
 	case hang:
 		<-ctx.Done()
 		return ctx.Err()
@@ -316,35 +339,35 @@ func (f *faulty) Add(ctx context.Context, key string, delta, ceiling int64, expi
 			return quota.AddResult{}, ctx.Err()
 		}
 	}
-	if err := f.do(ctx, f.hangAdd); err != nil {
+	if err := f.do(ctx, f.hangAdd.Load()); err != nil {
 		return quota.AddResult{}, err
 	}
 	return f.Memory.Add(ctx, key, delta, ceiling, expiresAt, idem)
 }
 
 func (f *faulty) Get(ctx context.Context, key string) (int64, bool, error) {
-	if err := f.do(ctx, f.hangAdd); err != nil {
+	if err := f.do(ctx, f.hangAdd.Load()); err != nil {
 		return 0, false, err
 	}
 	return f.Memory.Get(ctx, key)
 }
 
 func (f *faulty) GetItem(ctx context.Context, key string) ([]byte, bool, error) {
-	if err := f.do(ctx, f.hangItems); err != nil {
+	if err := f.do(ctx, f.hangItems.Load()); err != nil {
 		return nil, false, err
 	}
 	return f.Memory.GetItem(ctx, key)
 }
 
 func (f *faulty) PutItem(ctx context.Context, key string, value []byte) error {
-	if err := f.do(ctx, f.hangItems); err != nil {
+	if err := f.do(ctx, f.hangItems.Load()); err != nil {
 		return err
 	}
 	return f.Memory.PutItem(ctx, key, value)
 }
 
 func (f *faulty) DeleteItem(ctx context.Context, key string) error {
-	if err := f.do(ctx, f.hangItems); err != nil {
+	if err := f.do(ctx, f.hangItems.Load()); err != nil {
 		return err
 	}
 	return f.Memory.DeleteItem(ctx, key)
