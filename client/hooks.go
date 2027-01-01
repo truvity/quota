@@ -7,8 +7,8 @@ import (
 	"connectrpc.com/connect"
 )
 
-// Hooks tell the product what happened, for its log and counters. A hook may be nil. It runs on the goroutine of the call and should
-// not block. Nothing it is given holds a token, a customer id or an operation id.
+// Hooks tell the product what happened, for its log and counters. A hook may be nil. It runs on the goroutine of the call, on many
+// at once, and should not block. Nothing it is given holds a token, a customer id or an operation id.
 type Hooks struct {
 	// Decided is called for every decision of Admit. It is not called when Admit returns an error.
 	Decided func(context.Context, Event)
