@@ -1,0 +1,56 @@
+project: example-shop
+replicaCount: 3
+image:
+  digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+plans:
+  existingConfigMap: shop-plans
+  files: [example-shop.json]
+callers:
+  - {namespace: shop, serviceAccount: shop-api, rights: [spend], podSelector: {matchLabels: {app: shop-api}}}
+  - {namespace: shop, serviceAccount: shop-billing, rights: [limits, spend]}
+tokens:
+  issuer: https://kubernetes.default.svc.cluster.local
+  jwksURL: https://kubernetes.default.svc.cluster.local/openid/v1/jwks
+  serviceAccountToken: true
+  maxLifetime: 5m
+tls:
+  certificate:
+    create: true
+    issuerRef: {name: internal-ca}
+metrics:
+  enabled: true
+timeouts:
+  defaultDeadline: 900ms
+  store: 150ms
+  storeWrite: 1s
+extraEnv:
+  - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: https://collector.telemetry.svc:4318}
+storeDriver:
+  repository: registry.example.com/atoom-store-postgres
+  digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+database:
+  host: db.shop.svc
+  name: shop_quota
+  tls:
+    ca: {secretName: db-ca}
+    serverName: db.shop.svc
+  counters: {role: quota_counters, secretName: db-counters, auth: certificate}
+  limits: {role: quota_limits, secretName: db-limits}
+  owner: {role: quota_owner, secretName: db-owner}
+limits:
+  writeMarker: true
+schemaJob:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+networkPolicy:
+  enabled: true
+  databaseEgress:
+    - podSelector: {matchLabels: {cnpg.io/cluster: db}}
+  keysEgress:
+    to:
+      - ipBlock: {cidr: 10.0.0.1/32}
+  metricsIngress:
+    - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+  telemetryEgress:
+    to:
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: telemetry}}

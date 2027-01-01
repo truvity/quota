@@ -1,0 +1,61 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+# In from the listed callers, out to the database, DNS and the server of the token keys. The kubelet's probes come from the
+# node, which Kubernetes lets through. README.md, "Connections".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "quota-service.fullname" . }}
+  labels:
+    {{- include "quota-service.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "quota-service.serverLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- range $c := .Values.callers }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $c.namespace }}
+          {{- with $c.podSelector }}
+          podSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- end }}
+      ports:
+        - {protocol: TCP, port: {{ int .Values.service.port }}}
+    {{- with $np.healthIngress }}
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ int $.Values.health.port }}}
+    {{- end }}
+    {{- if and .Values.metrics.enabled $np.metricsIngress }}
+    - from:
+        {{- toYaml $np.metricsIngress | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ int .Values.metrics.port }}}
+    {{- end }}
+  egress:
+    - to:
+        {{- toYaml $np.databaseEgress | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ int .Values.database.port }}}
+    - to:
+        {{- toYaml $np.dnsEgress | nindent 8 }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        {{- toYaml $np.keysEgress.to | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ int $np.keysEgress.port }}}
+    {{- with $np.telemetryEgress.to }}
+    - to:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ int $np.telemetryEgress.port }}}
+    {{- end }}
+{{- end }}

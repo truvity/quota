@@ -1,0 +1,10 @@
+quota-service listens on {{ include "quota-service.fullname" . }}.{{ .Release.Namespace }}.svc:{{ int .Values.service.port }} (TLS 1.3, a ServiceAccount token
+with the audience quota-service.{{ .Values.project }} on every call).
+{{- if .Values.limits.writeMarker }}
+
+limits.writeMarker is on. Turn it off now: the next install or upgrade fails while the marker is there already.
+{{- else }}
+
+The limits' table needs the marker of the product once. Without it, reading a limit counts as a store that does not answer.
+For the first install set limits.writeMarker=true (README.md, "The first install").
+{{- end }}

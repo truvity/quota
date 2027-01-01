@@ -397,6 +397,82 @@
         }
       }
     },
+    "kubeconform@0.8.0": {
+      "last_modified": "2026-12-31T06:48:56Z",
+      "resolved": "github:NixOS/nixpkgs/2996381a2e5e795cb45c4fa0d24255d4684a71f1#kubeconform",
+      "source": "devbox-search",
+      "version": "0.8.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/5x9b701pcqsyw34vl7hq0lq09x89pbaf-kubeconform-0.8.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/5x9b701pcqsyw34vl7hq0lq09x89pbaf-kubeconform-0.8.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/vinhg1hw8vjz2qm6dqw9gqb27a9wbbxz-kubeconform-0.8.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/vinhg1hw8vjz2qm6dqw9gqb27a9wbbxz-kubeconform-0.8.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/l6vp131rrvbf6wl5pkdggcasmzi7yy8p-kubeconform-0.8.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/l6vp131rrvbf6wl5pkdggcasmzi7yy8p-kubeconform-0.8.0"
+        }
+      }
+    },
+    "kubernetes-helm@4.2.4": {
+      "last_modified": "2026-09-13T01:58:51Z",
+      "resolved": "github:NixOS/nixpkgs/02f5696b0e6097e589076d886b317b83ff0437d7#kubernetes-helm",
+      "source": "devbox-search",
+      "version": "4.2.4",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/iliy66ljfwgsqlwhsiw4mv17q5zarxsm-kubernetes-helm-4.2.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/iliy66ljfwgsqlwhsiw4mv17q5zarxsm-kubernetes-helm-4.2.4"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/6lhz67pghv20aihdb0g4ma498f4w0fg2-kubernetes-helm-4.2.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/6lhz67pghv20aihdb0g4ma498f4w0fg2-kubernetes-helm-4.2.4"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/69m712ydd319xm8bg7s744wqfca27fqj-kubernetes-helm-4.2.4",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/69m712ydd319xm8bg7s744wqfca27fqj-kubernetes-helm-4.2.4"
+        }
+      }
+    },
     "protoc-gen-go@1.36.12": {
       "last_modified": "2026-12-08T14:15:20Z",
       "resolved": "github:NixOS/nixpkgs/9215894a320ddc5c43b6bae70a5aee66b7fe061a#protoc-gen-go",

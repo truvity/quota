@@ -1,0 +1,169 @@
+{{- if .Values.schemaJob.enabled }}
+{{- $v := .Values }}
+{{- $name := printf "%s-schema" (include "quota-service.fullname" . | trunc 56 | trimSuffix "-") }}
+{{- $planFiles := include "quota-service.planFiles" . | fromJsonArray }}
+{{- $marker := $v.limits.writeMarker }}
+# The hooks run before the release's ordinary objects, so what the Job needs is a hook too, with a lower weight.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "quota-service.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+automountServiceAccountToken: false
+{{- if and $marker $v.plans.inline }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-plans
+  labels:
+    {{- include "quota-service.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+data:
+  {{- include "quota-service.planData" . | trim | nindent 2 }}
+{{- end }}
+{{- if $v.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "quota-service.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "quota-service.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: schema
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        {{- toYaml $v.networkPolicy.databaseEgress | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ int $v.database.port }}}
+    - to:
+        {{- toYaml $v.networkPolicy.dnsEgress | nindent 8 }}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "quota-service.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+    {{- with $v.schemaJob.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  backoffLimit: {{ int $v.schemaJob.backoffLimit }}
+  activeDeadlineSeconds: {{ int $v.schemaJob.activeDeadlineSeconds }}
+  template:
+    metadata:
+      # Not the Deployment's selector: these pods serve nothing.
+      labels:
+        {{- include "quota-service.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: schema
+    spec:
+      # OnFailure keeps the limits driver running while init-limits is tried again.
+      restartPolicy: OnFailure
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      {{- with $v.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "quota-service.podSecurityContext" . | nindent 8 }}
+      {{- with $v.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- $steps := list "counters" }}
+      {{- if $marker }}{{ $steps = list "counters" "limits" }}{{ end }}
+      initContainers:
+        {{- range $part := $steps }}
+        - name: create-schema-{{ $part }}
+          image: {{ include "quota-service.driverImage" $ | quote }}
+          imagePullPolicy: {{ $v.storeDriver.pullPolicy }}
+          args:
+            - create-schema
+            {{- include "quota-service.connectionArgs" (dict "root" $ "part" "owner" "schema" (index $v.database $part).schema) | nindent 12 }}
+          securityContext:
+            {{- include "quota-service.securityContext" $ | nindent 12 }}
+          resources:
+            {{- toYaml $v.resources.job | nindent 12 }}
+          volumeMounts:
+            {{- include "quota-service.connectionMounts" (dict "root" $ "part" "owner") | nindent 12 }}
+        {{- end }}
+        {{- if $marker }}
+        {{- include "quota-service.driverContainer" (dict "root" . "part" "limits") | nindent 8 }}
+        {{- end }}
+      containers:
+        {{- if $marker }}
+        - name: init-limits
+          image: {{ include "quota-service.image" . | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          args:
+            - init-limits
+            - --limits-store-socket=/run/quota/limits/store.sock
+            {{- range $file := $planFiles }}
+            - --plan=/etc/quota/plans/{{ $file }}
+            {{- end }}
+          securityContext:
+            {{- include "quota-service.securityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml $v.resources.job | nindent 12 }}
+          volumeMounts:
+            - name: socket-limits
+              mountPath: /run/quota/limits
+            - name: plans
+              mountPath: /etc/quota/plans
+              readOnly: true
+        {{- else }}
+        - name: create-schema-limits
+          image: {{ include "quota-service.driverImage" . | quote }}
+          imagePullPolicy: {{ $v.storeDriver.pullPolicy }}
+          args:
+            - create-schema
+            {{- include "quota-service.connectionArgs" (dict "root" . "part" "owner" "schema" $v.database.limits.schema) | nindent 12 }}
+          securityContext:
+            {{- include "quota-service.securityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml $v.resources.job | nindent 12 }}
+          volumeMounts:
+            {{- include "quota-service.connectionMounts" (dict "root" . "part" "owner") | nindent 12 }}
+        {{- end }}
+      volumes:
+        {{- include "quota-service.connectionVolume" (dict "root" . "part" "owner") | nindent 8 }}
+        {{- include "quota-service.dbCAVolume" . | nindent 8 }}
+        {{- if $marker }}
+        {{- include "quota-service.connectionVolume" (dict "root" . "part" "limits") | nindent 8 }}
+        - name: socket-limits
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: plans
+          configMap:
+            name: {{ if $v.plans.inline }}{{ $name }}-plans{{ else }}{{ $v.plans.existingConfigMap }}{{ end }}
+        {{- end }}
+{{- end }}

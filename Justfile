@@ -6,7 +6,18 @@ default:
     @just --list
 
 # Everything CI runs, in one go: build, format and lint, test, the generated code, the contract against the last release, advisories.
-check: build lint test test-postgres test-service-postgres generate-check proto-breaking check-advisories
+check: build lint test test-chart test-postgres test-service-postgres generate-check proto-breaking check-advisories
+
+# The Helm chart of quota-service (charts/quota-service): lint, every refusal of testdata/refusals.txt, the committed renders of
+# testdata/values/ (a template change shows as a diff that a reviewer reads), and those renders held to the Kubernetes API's
+# schemas. kubeconform fetches the schemas, so it needs the network.
+test-chart:
+    helm lint charts/quota-service -f charts/quota-service/testdata/values/minimal.yaml
+    bash charts/quota-service/testdata/refuse.sh
+    for shape in minimal everything; do helm template quota charts/quota-service --namespace shop -f "charts/quota-service/testdata/values/$shape.yaml" > "charts/quota-service/testdata/golden/$shape.yaml"; done
+    git diff --exit-code -- charts/quota-service/testdata/golden
+    test -z "$(git ls-files --others --exclude-standard -- charts/quota-service/testdata/golden)" || { echo "test-chart: untracked golden renders: add them" >&2; exit 1; }
+    kubeconform -strict -summary -kubernetes-version 1.36.0 -schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{{{.Group}}/{{{{.ResourceKind}}_{{{{.ResourceAPIVersion}}.json' charts/quota-service/testdata/golden/*.yaml
 
 # Build the module and vet it.
 build:

@@ -1,0 +1,12 @@
+apiVersion: v2
+name: quota-service
+description: quota.v1alpha1.QuotaService over the network, one installation for each product, with its two store drivers.
+type: application
+# The release stamps both from its tag: the chart, the program's image and appVersion carry one version.
+version: 0.0.0
+appVersion: "0.0.0"
+# preStop.sleep needs 1.30; native sidecars (restartPolicy Always on an init container) are on by default from 1.29.
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/truvity/quota
+sources:
+  - https://github.com/truvity/quota

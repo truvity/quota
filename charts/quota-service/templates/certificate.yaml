@@ -1,0 +1,24 @@
+{{- if .Values.tls.certificate.create }}
+{{- $name := include "quota-service.fullname" . }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "quota-service.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "quota-service.tlsSecretName" . }}
+  issuerRef:
+    {{- toYaml .Values.tls.certificate.issuerRef | nindent 4 }}
+  usages: [server auth]
+  {{- with .Values.tls.certificate.duration }}
+  duration: {{ . }}
+  {{- end }}
+  dnsNames:
+    {{- if .Values.tls.certificate.dnsNames }}
+    {{- toYaml .Values.tls.certificate.dnsNames | nindent 4 }}
+    {{- else }}
+    - {{ $name }}.{{ .Release.Namespace }}.svc
+    - {{ $name }}.{{ .Release.Namespace }}.svc.cluster.local
+    {{- end }}
+{{- end }}

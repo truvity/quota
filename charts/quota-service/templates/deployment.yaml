@@ -1,0 +1,215 @@
+{{- include "quota-service.check" . -}}
+{{- $v := .Values -}}
+{{- $planFiles := include "quota-service.planFiles" . | fromJsonArray -}}
+{{- $ownToken := $v.tokens.serviceAccountToken -}}
+{{- $keysCA := $v.tokens.ca -}}
+{{- $hasKeysCA := or $keysCA.configMapName $keysCA.secretName $ownToken -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "quota-service.fullname" . }}
+  labels:
+    {{- include "quota-service.labels" . | nindent 4 }}
+spec:
+  replicas: {{ int $v.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never below the set number while a new version rolls in.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "quota-service.serverLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "quota-service.serverLabels" . | nindent 8 }}
+        {{- with $v.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- if or $v.plans.inline $v.podAnnotations }}
+      annotations:
+        {{- if $v.plans.inline }}
+        checksum/plans: {{ include "quota-service.planData" . | sha256sum }}
+        {{- end }}
+        {{- with $v.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "quota-service.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ add (int $v.shutdown.preStopSeconds) 5 (int $v.shutdown.extraSeconds) }}
+      {{- with $v.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with $v.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "quota-service.podSecurityContext" . | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: {{ $v.spread.topologyKey }}
+          whenUnsatisfiable: {{ $v.spread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "quota-service.serverLabels" . | nindent 14 }}
+          matchLabelKeys: [pod-template-hash]
+      {{- with $v.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Native sidecars: they start before the service and stop after it.
+      initContainers:
+        {{- include "quota-service.driverContainer" (dict "root" . "part" "counters") | nindent 8 }}
+        {{- include "quota-service.driverContainer" (dict "root" . "part" "limits") | nindent 8 }}
+      containers:
+        - name: quota-service
+          image: {{ include "quota-service.image" . | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          args:
+            - serve
+            - --listen=:{{ int $v.service.port }}
+            - --health-listen=:{{ int $v.health.port }}
+            - --tls-cert=/etc/quota/tls/tls.crt
+            - --tls-key=/etc/quota/tls/tls.key
+            - --token-issuer={{ $v.tokens.issuer }}
+            - --token-audience=quota-service.{{ $v.project }}
+            - --token-max-lifetime={{ $v.tokens.maxLifetime }}
+            {{- with $v.tokens.jwksURL }}
+            - --token-jwks-url={{ . }}
+            {{- end }}
+            {{- if $hasKeysCA }}
+            - --token-jwks-ca=/etc/quota/keys-ca/{{ if or $keysCA.configMapName $keysCA.secretName }}{{ $keysCA.key }}{{ else }}ca.crt{{ end }}
+            {{- end }}
+            {{- if $ownToken }}
+            - --token-jwks-bearer-file=/var/run/quota/token/token
+            {{- end }}
+            {{- range $c := $v.callers }}
+            {{- $rights := list }}
+            {{- if has "spend" $c.rights }}{{ $rights = append $rights "spend" }}{{ end }}
+            {{- if has "limits" $c.rights }}{{ $rights = append $rights "limits" }}{{ end }}
+            - --caller=sa:{{ $c.namespace }}/{{ $c.serviceAccount }}={{ join "," $rights }}
+            {{- end }}
+            {{- range $file := $planFiles }}
+            - --plan=/etc/quota/plans/{{ $file }}
+            {{- end }}
+            - --store-socket=/run/quota/counters/store.sock
+            - --limits-store-socket=/run/quota/limits/store.sock
+            {{- with $v.timeouts.defaultDeadline }}
+            - --default-deadline={{ . }}
+            {{- end }}
+            {{- with $v.timeouts.store }}
+            - --store-timeout={{ . }}
+            {{- end }}
+            {{- with $v.timeouts.storeWrite }}
+            - --store-write-timeout={{ . }}
+            {{- end }}
+            {{- if $v.metrics.enabled }}
+            - --metrics=:{{ int $v.metrics.port }}
+            {{- end }}
+          {{- with $v.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: calls
+              containerPort: {{ int $v.service.port }}
+            - name: health
+              containerPort: {{ int $v.health.port }}
+            {{- if $v.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ int $v.metrics.port }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: health
+            periodSeconds: 10
+            failureThreshold: 3
+          # Ready means the Plans, the callers and the token keys are loaded. It does not ask the store.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            periodSeconds: 2
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ int $v.shutdown.preStopSeconds }}
+          securityContext:
+            {{- include "quota-service.securityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml $v.resources.service | nindent 12 }}
+          volumeMounts:
+            - name: socket-counters
+              mountPath: /run/quota/counters
+            - name: socket-limits
+              mountPath: /run/quota/limits
+            - name: tls
+              mountPath: /etc/quota/tls
+              readOnly: true
+            - name: plans
+              mountPath: /etc/quota/plans
+              readOnly: true
+            {{- if $hasKeysCA }}
+            - name: keys-ca
+              mountPath: /etc/quota/keys-ca
+              readOnly: true
+            {{- end }}
+            {{- if $ownToken }}
+            - name: own-token
+              mountPath: /var/run/quota/token
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: socket-counters
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: socket-limits
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tls
+          secret:
+            secretName: {{ include "quota-service.tlsSecretName" . }}
+            defaultMode: 0440
+        - name: plans
+          configMap:
+            name: {{ include "quota-service.planConfigMap" . }}
+        {{- if $hasKeysCA }}
+        - name: keys-ca
+          {{- if $keysCA.secretName }}
+          secret:
+            secretName: {{ $keysCA.secretName }}
+            defaultMode: 0440
+          {{- else }}
+          configMap:
+            name: {{ $keysCA.configMapName | default "kube-root-ca.crt" }}
+          {{- end }}
+        {{- end }}
+        {{- if $ownToken }}
+        - name: own-token
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+        {{- end }}
+        {{- include "quota-service.connectionVolume" (dict "root" . "part" "counters") | nindent 8 }}
+        {{- include "quota-service.connectionVolume" (dict "root" . "part" "limits") | nindent 8 }}
+        {{- include "quota-service.dbCAVolume" . | nindent 8 }}

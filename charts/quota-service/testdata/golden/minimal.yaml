@@ -1,0 +1,447 @@
+---
+# Source: quota-service/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: quota-quota-service
+  labels:
+    helm.sh/chart: quota-service-0.0.0
+    app.kubernetes.io/name: quota-service
+    app.kubernetes.io/instance: quota
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: quota-service
+      app.kubernetes.io/instance: quota
+      app.kubernetes.io/component: server
+
+---
+# Source: quota-service/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: quota-quota-service
+  labels:
+    helm.sh/chart: quota-service-0.0.0
+    app.kubernetes.io/name: quota-service
+    app.kubernetes.io/instance: quota
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+automountServiceAccountToken: false
+
+---
+# Source: quota-service/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: quota-quota-service-plans
+  labels:
+    helm.sh/chart: quota-service-0.0.0
+    app.kubernetes.io/name: quota-service
+    app.kubernetes.io/instance: quota
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  example-shop.json: "{\"kind\":\"QuotaPlan\",\"lines\":[{\"ceiling\":100,\"fail\":\"closed\",\"meter\":\"exports\",\"period\":\"month\",\"scope\":\"customer\"}],\"product\":\"example-shop\"}"
+
+---
+# Source: quota-service/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: quota-quota-service
+  labels:
+    helm.sh/chart: quota-service-0.0.0
+    app.kubernetes.io/name: quota-service
+    app.kubernetes.io/instance: quota
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: quota-service
+    app.kubernetes.io/instance: quota
+    app.kubernetes.io/component: server
+  ports:
+    - name: calls
+      port: 8443
+      targetPort: calls
+      protocol: TCP
+
+---
+# Source: quota-service/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quota-quota-service
+  labels:
+    helm.sh/chart: quota-service-0.0.0
+    app.kubernetes.io/name: quota-service
+    app.kubernetes.io/instance: quota
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never below the set number while a new version rolls in.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: quota-service
+      app.kubernetes.io/instance: quota
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: quota-service
+        app.kubernetes.io/instance: quota
+        app.kubernetes.io/component: server
+      annotations:
+        checksum/plans: 431fc0ec8c54c37434ec875f2e6b62e4e399181eb227d814ff558193f602244f
+    spec:
+      serviceAccountName: quota-quota-service
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 25
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: quota-service
+              app.kubernetes.io/instance: quota
+              app.kubernetes.io/component: server
+          matchLabelKeys: [pod-template-hash]
+      # Native sidecars: they start before the service and stop after it.
+      initContainers:
+        - name: store-counters
+          image: "registry.example.com/atoom-store-postgres:0.45.0"
+          imagePullPolicy: IfNotPresent
+          restartPolicy: Always
+          args:
+            - serve
+            - --socket=/run/quota/counters/store.sock
+            - --host=db.shop.svc
+            - --port=5432
+            - --database=shop_quota
+            - --user=quota_counters
+            - --schema=quota_counters
+            - --password-file=/etc/quota/db/counters/password
+            - --tls-ca=/etc/quota/db-ca/ca.crt
+          startupProbe:
+            exec:
+              command:
+                - /usr/bin/atoom-store-postgres
+                - check
+                - --host=db.shop.svc
+                - --port=5432
+                - --database=shop_quota
+                - --user=quota_counters
+                - --schema=quota_counters
+                - --password-file=/etc/quota/db/counters/password
+                - --tls-ca=/etc/quota/db-ca/ca.crt
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              memory: 192Mi
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          volumeMounts:
+            - name: socket-counters
+              mountPath: /run/quota/counters
+            - name: db-counters
+              mountPath: /etc/quota/db/counters
+              readOnly: true
+            - name: db-ca
+              mountPath: /etc/quota/db-ca
+              readOnly: true
+        - name: store-limits
+          image: "registry.example.com/atoom-store-postgres:0.45.0"
+          imagePullPolicy: IfNotPresent
+          restartPolicy: Always
+          args:
+            - serve
+            - --socket=/run/quota/limits/store.sock
+            - --host=db.shop.svc
+            - --port=5432
+            - --database=shop_quota
+            - --user=quota_limits
+            - --schema=quota_limits
+            - --password-file=/etc/quota/db/limits/password
+            - --tls-ca=/etc/quota/db-ca/ca.crt
+          startupProbe:
+            exec:
+              command:
+                - /usr/bin/atoom-store-postgres
+                - check
+                - --host=db.shop.svc
+                - --port=5432
+                - --database=shop_quota
+                - --user=quota_limits
+                - --schema=quota_limits
+                - --password-file=/etc/quota/db/limits/password
+                - --tls-ca=/etc/quota/db-ca/ca.crt
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              memory: 192Mi
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          volumeMounts:
+            - name: socket-limits
+              mountPath: /run/quota/limits
+            - name: db-limits
+              mountPath: /etc/quota/db/limits
+              readOnly: true
+            - name: db-ca
+              mountPath: /etc/quota/db-ca
+              readOnly: true
+      containers:
+        - name: quota-service
+          image: "ghcr.io/truvity/quota/quota-service:0.0.0"
+          imagePullPolicy: IfNotPresent
+          args:
+            - serve
+            - --listen=:8443
+            - --health-listen=:8081
+            - --tls-cert=/etc/quota/tls/tls.crt
+            - --tls-key=/etc/quota/tls/tls.key
+            - --token-issuer=https://kubernetes.default.svc.cluster.local
+            - --token-audience=quota-service.example-shop
+            - --token-max-lifetime=10m
+            - --caller=sa:shop/shop-api=spend
+            - --plan=/etc/quota/plans/example-shop.json
+            - --store-socket=/run/quota/counters/store.sock
+            - --limits-store-socket=/run/quota/limits/store.sock
+          ports:
+            - name: calls
+              containerPort: 8443
+            - name: health
+              containerPort: 8081
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: health
+            periodSeconds: 10
+            failureThreshold: 3
+          # Ready means the Plans, the callers and the token keys are loaded. It does not ask the store.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            periodSeconds: 2
+            failureThreshold: 2
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              memory: 192Mi
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          volumeMounts:
+            - name: socket-counters
+              mountPath: /run/quota/counters
+            - name: socket-limits
+              mountPath: /run/quota/limits
+            - name: tls
+              mountPath: /etc/quota/tls
+              readOnly: true
+            - name: plans
+              mountPath: /etc/quota/plans
+              readOnly: true
+      volumes:
+        - name: socket-counters
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: socket-limits
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tls
+          secret:
+            secretName: quota-service-tls
+            defaultMode: 0440
+        - name: plans
+          configMap:
+            name: quota-quota-service-plans
+        - name: db-counters
+          secret:
+            secretName: db-counters
+            defaultMode: 0440
+        - name: db-limits
+          secret:
+            secretName: db-limits
+            defaultMode: 0440
+        - name: db-ca
+          configMap:
+            name: db-ca
+---
+# Source: quota-service/templates/schema-job.yaml
+# The hooks run before the release's ordinary objects, so what the Job needs is a hook too, with a lower weight.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: quota-quota-service-schema
+  labels:
+    helm.sh/chart: quota-service-0.0.0
+    app.kubernetes.io/name: quota-service
+    app.kubernetes.io/instance: quota
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+automountServiceAccountToken: false
+
+---
+# Source: quota-service/templates/schema-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: quota-quota-service-schema
+  labels:
+    helm.sh/chart: quota-service-0.0.0
+    app.kubernetes.io/name: quota-service
+    app.kubernetes.io/instance: quota
+    app.kubernetes.io/version: "0.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      # Not the Deployment's selector: these pods serve nothing.
+      labels:
+        app.kubernetes.io/name: quota-service
+        app.kubernetes.io/instance: quota
+        app.kubernetes.io/component: schema
+    spec:
+      # OnFailure keeps the limits driver running while init-limits is tried again.
+      restartPolicy: OnFailure
+      serviceAccountName: quota-quota-service-schema
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: create-schema-counters
+          image: "registry.example.com/atoom-store-postgres:0.45.0"
+          imagePullPolicy: IfNotPresent
+          args:
+            - create-schema
+            - --host=db.shop.svc
+            - --port=5432
+            - --database=shop_quota
+            - --user=quota_owner
+            - --schema=quota_counters
+            - --password-file=/etc/quota/db/owner/password
+            - --tls-ca=/etc/quota/db-ca/ca.crt
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              memory: 192Mi
+            requests:
+              cpu: 10m
+              memory: 64Mi
+          volumeMounts:
+            - name: db-owner
+              mountPath: /etc/quota/db/owner
+              readOnly: true
+            - name: db-ca
+              mountPath: /etc/quota/db-ca
+              readOnly: true
+      containers:
+        - name: create-schema-limits
+          image: "registry.example.com/atoom-store-postgres:0.45.0"
+          imagePullPolicy: IfNotPresent
+          args:
+            - create-schema
+            - --host=db.shop.svc
+            - --port=5432
+            - --database=shop_quota
+            - --user=quota_owner
+            - --schema=quota_limits
+            - --password-file=/etc/quota/db/owner/password
+            - --tls-ca=/etc/quota/db-ca/ca.crt
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              memory: 192Mi
+            requests:
+              cpu: 10m
+              memory: 64Mi
+          volumeMounts:
+            - name: db-owner
+              mountPath: /etc/quota/db/owner
+              readOnly: true
+            - name: db-ca
+              mountPath: /etc/quota/db-ca
+              readOnly: true
+      volumes:
+        - name: db-owner
+          secret:
+            secretName: db-owner
+            defaultMode: 0440
+        - name: db-ca
+          configMap:
+            name: db-ca
+

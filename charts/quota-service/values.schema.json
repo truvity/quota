@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": {"type": "object"},
+    "project": {"type": "string"},
+    "nameOverride": {"type": "string"},
+    "fullnameOverride": {"type": "string"},
+    "replicaCount": {"type": "integer", "minimum": 0},
+    "allowSingleCopy": {"type": "boolean"},
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {"type": "string"},
+        "tag": {"type": "string"},
+        "digest": {"$ref": "#/definitions/digest"},
+        "pullPolicy": {"$ref": "#/definitions/pullPolicy"}
+      }
+    },
+    "storeDriver": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {"type": "string"},
+        "tag": {"type": "string"},
+        "digest": {"$ref": "#/definitions/digest"},
+        "pullPolicy": {"$ref": "#/definitions/pullPolicy"},
+        "startupProbe": {"type": "boolean"}
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string"}}}
+    },
+    "plans": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inline": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[-._a-zA-Z0-9]+$"},
+          "additionalProperties": {"type": ["string", "object"]}
+        },
+        "existingConfigMap": {"type": "string"},
+        "files": {"type": "array", "items": {"type": "string", "pattern": "^[-._a-zA-Z0-9]+$"}}
+      }
+    },
+    "callers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "namespace": {"type": "string"},
+          "serviceAccount": {"type": "string"},
+          "rights": {"type": "array", "items": {"type": "string"}},
+          "podSelector": {"type": "object"}
+        }
+      }
+    },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "issuer": {"type": "string"},
+        "jwksURL": {"type": "string", "pattern": "^(https://.*)?$"},
+        "ca": {"$ref": "#/definitions/ca"},
+        "serviceAccountToken": {"type": "boolean"},
+        "maxLifetime": {"type": "string"}
+      }
+    },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secretName": {"type": "string"},
+        "certificate": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "create": {"type": "boolean"},
+            "issuerRef": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"name": {"type": "string"}, "kind": {"type": "string"}, "group": {"type": "string"}}
+            },
+            "dnsNames": {"type": "array", "items": {"type": "string"}},
+            "duration": {"type": "string"}
+          }
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"port": {"$ref": "#/definitions/port"}, "annotations": {"type": "object"}}
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"port": {"$ref": "#/definitions/port"}}
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"enabled": {"type": "boolean"}, "port": {"$ref": "#/definitions/port"}}
+    },
+    "timeouts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultDeadline": {"type": "string"},
+        "store": {"type": "string"},
+        "storeWrite": {"type": "string"}
+      }
+    },
+    "extraEnv": {"type": "array", "items": {"type": "object"}},
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": {"type": "string"},
+        "port": {"$ref": "#/definitions/port"},
+        "name": {"type": "string"},
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ca": {"$ref": "#/definitions/ca"},
+            "serverName": {"type": "string"},
+            "allowUnverified": {"type": "boolean"}
+          }
+        },
+        "counters": {"$ref": "#/definitions/part"},
+        "limits": {"$ref": "#/definitions/part"},
+        "owner": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "role": {"type": "string"},
+            "secretName": {"type": "string"},
+            "auth": {"$ref": "#/definitions/auth"}
+          }
+        }
+      }
+    },
+    "schemaJob": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "annotations": {"type": "object"},
+        "backoffLimit": {"type": "integer", "minimum": 0},
+        "activeDeadlineSeconds": {"type": "integer", "minimum": 1}
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"writeMarker": {"type": "boolean"}}
+    },
+    "shutdown": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preStopSeconds": {"type": "integer", "minimum": 1},
+        "extraSeconds": {"type": "integer", "minimum": 5}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"service": {"type": "object"}, "driver": {"type": "object"}, "job": {"type": "object"}}
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"create": {"type": "boolean"}, "name": {"type": "string"}, "annotations": {"type": "object"}}
+    },
+    "podDisruptionBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"enabled": {"type": "boolean"}, "maxUnavailable": {"type": ["integer", "string"]}}
+    },
+    "spread": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topologyKey": {"type": "string"},
+        "whenUnsatisfiable": {"enum": ["ScheduleAnyway", "DoNotSchedule"]}
+      }
+    },
+    "podAnnotations": {"type": "object"},
+    "podLabels": {"type": "object"},
+    "nodeSelector": {"type": "object"},
+    "tolerations": {"type": "array"},
+    "affinity": {"type": "object"},
+    "priorityClassName": {"type": "string"},
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "databaseEgress": {"type": "array"},
+        "keysEgress": {"$ref": "#/definitions/egress"},
+        "dnsEgress": {"type": "array"},
+        "healthIngress": {"type": "array"},
+        "metricsIngress": {"type": "array"},
+        "telemetryEgress": {"$ref": "#/definitions/egress"}
+      }
+    }
+  },
+  "definitions": {
+    "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "digest": {"type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$"},
+    "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]},
+    "auth": {"enum": ["password", "certificate"]},
+    "ca": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configMapName": {"type": "string"},
+        "secretName": {"type": "string"},
+        "key": {"type": "string"}
+      }
+    },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {"type": "string", "pattern": "^[a-z_][a-z0-9_]{0,62}$"},
+        "role": {"type": "string"},
+        "secretName": {"type": "string"},
+        "auth": {"$ref": "#/definitions/auth"}
+      }
+    },
+    "egress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"to": {"type": "array"}, "port": {"$ref": "#/definitions/port"}}
+    }
+  }
+}
