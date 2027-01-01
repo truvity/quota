@@ -2,9 +2,13 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
-## v0.6.0
+## v0.6.0 - 2027-01-01
 
-The Go API gains an option, `WithObserver`, and its types `Event` and `Call` with the constants of `Call`; nothing else in it changes. The contract `quota.v1alpha1` is unchanged. The module moves to atoom v0.43.2 (from v0.27.1) and to `github.com/truvity/audit/emitter` v0.30.1 (from v0.30.0). A program that uses only the library now has OpenTelemetry's modules in its module graph, and no package of them in its build.
+The Go API gains an option, `WithObserver`, and its types `Event` and `Call` with the constants of `Call`; nothing else in it changes. The contract `quota.v1alpha1` is unchanged. The module moves to atoom v0.44.0 (from v0.27.1) and to `github.com/truvity/audit/emitter` v0.30.1 (from v0.30.0). A program that uses only the library now has OpenTelemetry's modules in its module graph, and no package of them in its build.
+
+### Security
+
+- **Please update: atoom v0.44.0 has security fixes in `socket`, which the sidecar serves on, and in `store/postgres`.** A program that links `store/postgres` or serves on `socket` itself reads atoom's changelog and its upgrade notes first. What changes for the sidecar: an answer of which the caller takes nothing for 2 minutes is ended, and the answer to a refused call has 10 seconds in all.
 
 ### Changed (breaking)
 
@@ -22,7 +26,7 @@ The Go API gains an option, `WithObserver`, and its types `Event` and `Call` wit
 - **The sidecar refuses a `--audit-component` or `--audit-scope` that holds `@`, a space or a control character,** at start and in `check`. This changes something for a manifest that put an `@` into one of the two. Give the two parts separately.
 - **`OTEL_` variables that are already in the pod now count.** `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, `OTEL_METRICS_EXPORTER=prometheus` or `console`, or an `http://` address that is not loopback without `--otel-allow-plain-http` stop the sidecar at start with code 2; a usable address makes it send at once. `check` judges them too, when it runs with the pod's environment. `OTEL_SDK_DISABLED=true` is the way out. [The block page](docs/quota-block.md) has the table.
 - **The sidecar's lines about refused callers have the form of its other lines,** `time=... level=... msg=...`, and are sent too where logs are sent. They had the form of Go's plain log.
-- **The module requires atoom v0.43.2**, in the root module (`atoom.id/common`, `socket`, `store` and `transport`) and in `postgrescontract/` (the first three with `store/postgres`). Apart from the two calls above, quota's code builds and passes its tests unchanged.
+- **The module requires atoom v0.44.0**, in the root module (`atoom.id/common`, `otel`, `socket`, `store` and `transport`) and in `postgrescontract/` (the first three with `store/postgres`). Apart from the two calls above, quota's code builds and passes its tests unchanged.
 - **The sidecar takes audit's emitter v0.30.1**, whose `emitterblock` now reads JSON with atoom's codec itself. The sidecar already gave that codec to the handler, so its answer to a JSON request that cannot be read held no value of the request before and holds none now.
 
 ## v0.5.2 - 2026-12-25
