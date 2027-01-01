@@ -17,8 +17,9 @@ const (
 	CallUsage       Call = "usage"
 )
 
-// Event is what a call came to, for the log and the metrics of a host. It names no customer, no operation and no key, so that a host may
-// use Product and Meter as they are: both are names of a Plan.
+// Event is what a call came to, for the log and the metrics of a host. Its fields name no customer, no operation and no key, so that a
+// host may use Product and Meter as they are: both are names of a Plan. Err is the exception: it is the text of the host's own store,
+// which can hold a key, and a key can hold a customer's id. Where it can, log a code of the error and not its text.
 type Event struct {
 	Call    Call
 	Product string
@@ -41,8 +42,9 @@ type Event struct {
 // told, because the caller has the error, and neither is a call whose caller has gone. A store that is silent until the deadline of the
 // caller is told, with context.DeadlineExceeded.
 //
-// f runs in the goroutine of the call and before its answer, so it must be quick, and it is called by several goroutines at once. The
-// default is no observer.
+// f runs in the goroutine of the call and before its answer, so it must be quick, and it is called by several goroutines at once. A
+// panic in f leaves Admit after the units have been counted. A caller whose own deadline is very short is told as a store that did not
+// answer. The default is no observer.
 func WithObserver(f func(context.Context, Event)) Option { return func(q *Quota) { q.observer = f } }
 
 func (q *Quota) observe(ctx context.Context, e Event) {

@@ -174,6 +174,9 @@ func buildEmit(c Config, d Deps) (Service, error) {
 		if tr == nil {
 			tr = transportv1alpha1connect.NewTransportServiceClient(socket.Client(c.Emit.Socket), "http://transport", call.ClientOptions()...)
 		}
+		if d.report != nil {
+			tr = watched{TransportServiceClient: tr, report: d.report}
+		}
 		var err error
 		e, err = emitter.New(emitter.Config{
 			Product: c.Emit.Product, Release: c.Emit.Release, Scope: c.Emit.Scope, Component: c.Emit.Component,

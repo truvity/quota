@@ -30,6 +30,15 @@ In order. Each step is one pull request or a few. A step that needs an atoom or 
 | 3b | ~~**The move into atoom**, at the block's second consumer~~ **Withdrawn 2026-12-31.** quota stays its own project on atoom's store ([0009](decisions/0009-quota-stays-its-own-project.md)). The step number is kept so that the links to it hold. | none |
 | 4 | ~~**sluis's own operations** limited through quota, by the keys sluis already uses for its own callers~~ **Withdrawn 2026-12-11.** sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). The step number is kept so that the links to it hold. | none |
 
+## Next
+
+In this order.
+
+1. **0.6.0:** the sidecar's log lines, its telemetry, and a current atoom.
+2. **0.7.0:** one helper program beside a product that is not written in Go, with the queue inside and the sender's name set once.
+3. **0.8.0:** names and ids are the ones that audit takes, next to audit's release.
+4. **Later:** the time of use in the emit call.
+
 ## Open
 
 - The order of two writers of one customer's limit ([0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)).

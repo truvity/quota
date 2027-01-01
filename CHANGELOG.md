@@ -4,7 +4,7 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 ## v0.6.0
 
-The Go API gains an option; nothing else in it changes. The contract `quota.v1alpha1` is unchanged. The module moves to atoom v0.43.2 (from v0.27.1) and to `github.com/truvity/audit/emitter` v0.30.1 (from v0.30.0).
+The Go API gains an option, `WithObserver`, and its types `Event` and `Call` with the constants of `Call`; nothing else in it changes. The contract `quota.v1alpha1` is unchanged. The module moves to atoom v0.43.2 (from v0.27.1) and to `github.com/truvity/audit/emitter` v0.30.1 (from v0.30.0). A program that uses only the library now has OpenTelemetry's modules in its module graph, and no package of them in its build.
 
 ### Changed (breaking)
 
@@ -12,16 +12,16 @@ The Go API gains an option; nothing else in it changes. The contract `quota.v1al
 
 ### Added
 
-- **`quota.WithObserver`**: a host is told of every decision of `Admit`, and of every call for which the counters' or the limits' store gave no answer, with the cause. Until now nothing showed the cause of an outage. An event names the product and the meter, and never a customer.
-- **The sidecar writes a log**, on stderr: its start and stop, a store that gives no answer and that it answers again, a refusal at the ceiling, and an audit message that was not handed on. Lines about one thing come at most once a minute, with a count.
-- **The sidecar has telemetry**, with atoom's module `atoom.id/otel`. Nothing is sent and no port is opened unless an `OTEL_` address is set or `--metrics` is given. It counts the calls it serves and makes, and counts decisions (`quota.decisions`), calls for which a store gave no answer (`quota.store.failures`) and audit messages that were not handed on (`quota.emit.failures`). New flags: `--metrics` and `--otel-allow-plain-http` ([the block page](docs/quota-block.md)).
+- **`quota.WithObserver`**: a host is told of every decision of `Admit`, and of every call for which the counters' or the limits' store gave no answer, with the cause. Until now nothing showed the cause of an outage. An event's fields name the product and the meter, and never a customer; its error is the text of the host's own store.
+- **The sidecar writes a log**, on stderr: its start and stop, a store that gives no answer and that it answers again, a refusal at the ceiling, and an audit message that was not handed on, whatever code the transport refused it with. Lines about one of these come at most once a minute, with a count; the guard's lines about refused callers are not limited. A stderr that cannot be written does not stop the calls of the services.
+- **The sidecar has telemetry**, with atoom's module [`atoom.id/otel`](https://atoom.id/otel). Nothing is sent and no port is opened unless an `OTEL_` address is set or `--metrics` is given. It counts the calls it serves and makes, and counts decisions (`quota.decisions`), calls for which a store gave no answer (`quota.store.failures`) and audit messages that were not handed on (`quota.emit.failures`). The two failure counters are there with 0 from the start, so that an alert on an increase sees the first failure. New flags: `--metrics` and `--otel-allow-plain-http` ([the block page](docs/quota-block.md)).
 - **The sidecar's starting line names the transport's emitter** when the emit service is on: `transport_emitter=<component>@<scope>`, the name that the transport driver must be given.
 
 ### Changed
 
-- **The sidecar refuses a `--audit-component` or `--audit-scope` that holds `@`, a space or a control character,** at start and in `check`. This changes something for a manifest that put an `@` into one of the two; audit's writer never accepted the records of such a sidecar. Give the two parts separately.
-
-- **The sidecar's lines about refused callers have the form of its other lines,** `time=... level=... msg=...`. They had the form of Go's plain log.
+- **The sidecar refuses a `--audit-component` or `--audit-scope` that holds `@`, a space or a control character,** at start and in `check`. This changes something for a manifest that put an `@` into one of the two. Give the two parts separately.
+- **`OTEL_` variables that are already in the pod now count.** `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, `OTEL_METRICS_EXPORTER=prometheus` or `console`, or an `http://` address that is not loopback without `--otel-allow-plain-http` stop the sidecar at start with code 2; a usable address makes it send at once. `check` judges them too, when it runs with the pod's environment. `OTEL_SDK_DISABLED=true` is the way out. [The block page](docs/quota-block.md) has the table.
+- **The sidecar's lines about refused callers have the form of its other lines,** `time=... level=... msg=...`, and are sent too where logs are sent. They had the form of Go's plain log.
 - **The module requires atoom v0.43.2**, in the root module (`atoom.id/common`, `socket`, `store` and `transport`) and in `postgrescontract/` (the first three with `store/postgres`). Apart from the two calls above, quota's code builds and passes its tests unchanged.
 - **The sidecar takes audit's emitter v0.30.1**, whose `emitterblock` now reads JSON with atoom's codec itself. The sidecar already gave that codec to the handler, so its answer to a JSON request that cannot be read held no value of the request before and holds none now.
 

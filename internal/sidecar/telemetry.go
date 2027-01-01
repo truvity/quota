@@ -78,6 +78,25 @@ func newCounters(p metric.MeterProvider, plans []*quota.Plan) (*counters, error)
 	return c, errors.Join(errs[:]...)
 }
 
+// zero makes the series of the two failure counters of the services named, with the value 0, so that an alert on an increase sees the
+// first failure: every call of the quota service, and the reasons that audit's emitterblock names itself, with "none". A reason of
+// atoom's list that is not one of those gets its series with its first failure, and so does every series of quota.decisions.
+func (c *counters) zero(ctx context.Context, services []string) {
+	if slicesContain(services, "quota") {
+		for _, call := range []quota.Call{quota.CallAdmit, quota.CallSetLimit, quota.CallGetLimit, quota.CallDeleteLimit, quota.CallUsage} {
+			c.storeFailures.Add(ctx, 0, metric.WithAttributes(attribute.String("call", string(call))))
+		}
+	}
+	if slicesContain(services, "emit") {
+		for _, reason := range []string{
+			emitterblock.ReasonRule, emitterblock.ReasonUpstream, emitterblock.ReasonCanceled, emitterblock.ReasonDeadline,
+			emitterblock.ReasonInternal, labelNone,
+		} {
+			c.emitFailures.Add(ctx, 0, metric.WithAttributes(attribute.String("reason", reason)))
+		}
+	}
+}
+
 // event counts one event of the quota service. An event can hold a decision and an error, when a store did not answer and the line's
 // fail mode decided: it is one decision and one store failure. A call that the store refused as malformed is not a store failure.
 func (c *counters) event(ctx context.Context, e quota.Event) {
