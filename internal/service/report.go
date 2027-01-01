@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -137,6 +139,9 @@ func cause(err error) string {
 
 // quotaEvent is the observer of the block (quota.WithObserver).
 func (r *reporter) quotaEvent(ctx context.Context, e quota.Event) {
+	if e.Err != nil && ctx.Err() != nil {
+		return // the caller has gone: nothing is known about the store
+	}
 	r.quota.Event(ctx, e)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -162,11 +167,34 @@ func (r *reporter) quotaEvent(ctx context.Context, e quota.Event) {
 	}
 }
 
-// markerMissing is told by a read that found no marker.
-func (r *reporter) markerMissing() {
+// markerMissing is told by a read that found no marker of the product.
+func (r *reporter) markerMissing(err error) {
+	msg := "the limits store has no marker: an answer of no limit counts as a store that does not answer"
+	if errors.Is(err, errOtherMarker) {
+		msg = "the limits store holds the marker of another product: an answer of no limit counts as a store that does not answer"
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.say(context.Background(), "marker", slog.LevelError, "the limits store has no marker: an answer of no limit counts as a store that does not answer")
+	r.say(context.Background(), "marker", slog.LevelError, msg)
+}
+
+// handshakeLog is the standard logger's writer while the service serves. A client that fails its TLS handshake costs one line there,
+// and costs nothing to make: one line a minute is written, with the count, and every other line passes.
+type handshakeLog struct {
+	report *reporter
+	next   io.Writer
+}
+
+// Write implements io.Writer for the log package, which writes one line a call.
+func (h handshakeLog) Write(p []byte) (int, error) {
+	_, detail, ok := strings.Cut(string(p), "TLS handshake error ")
+	if !ok {
+		return h.next.Write(p)
+	}
+	h.report.mu.Lock()
+	defer h.report.mu.Unlock()
+	h.report.say(context.Background(), "handshake", slog.LevelWarn, "a TLS handshake failed", slog.String("detail", strings.TrimSpace(detail)))
+	return len(p), nil
 }
 
 // refusalReasons are the reasons of the listener's refusals: atoom's and the guard's own.

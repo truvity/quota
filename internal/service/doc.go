@@ -6,10 +6,11 @@
 //	                    [--token-jwks-bearer-file FILE] [--token-max-lifetime D]
 //	                    --caller sa:NAMESPACE/NAME=spend|limits|spend,limits [--caller ...]
 //	                    --plan FILE --store-socket PATH --limits-store-socket PATH --health-listen HOST:PORT
-//	                    [--default-deadline D] [--store-timeout D] [--metrics HOST:PORT|unix:PATH] [--otel-allow-plain-http]
+//	                    [--default-deadline D] [--store-timeout D] [--store-write-timeout D]
+//	                    [--metrics HOST:PORT|unix:PATH] [--otel-allow-plain-http]
 //	quota-service check the flags of serve; the listener, the certificate, the health port and the stores may be left out
-//	quota-service init-limits --limits-store-socket PATH
-//	quota-service copy-limits --from PATH --to PATH --plan FILE --list FILE [--show-ids]
+//	quota-service init-limits --limits-store-socket PATH --plan FILE [--remove]
+//	quota-service copy-limits --from PATH --to PATH --plan FILE --list FILE [--show-ids] [--overwrite]
 //	quota-service version  (also --version)
 //
 // The listener is atoom's socket.ServeTLS: TLS 1.3 only, and a projected ServiceAccount token on every call. Who may call is the list of
@@ -18,11 +19,13 @@
 // the port is open). Neither asks the store.
 //
 // The store calls of one question share one limit (--store-timeout), which starts when the handler gets the call and does not follow
-// the caller's deadline, so that a store that hangs is decided by the line's fail mode.
+// the caller's deadline or cancel, so that a store that hangs is decided by the line's fail mode and a caller cannot make one up.
+// SetLimit and DeleteLimit have their own (--store-write-timeout), and Usage gets a little more for each meter of the Plan, up to a
+// second. No call's deadline is longer than 4 seconds, and no message larger than 64 KiB.
 //
 // The customers' limits are in a store of their own, which init-limits marks; without the marker they count as a store that does not
-// answer (marker.go says how it is watched, and the gap). copy-limits copies and compares the limits of the customers it is given,
-// one at a time, and never scans.
+// answer; the marker names the product (marker.go says when it is read). copy-limits copies and compares the limits of the customers
+// it is given, one at a time, and never scans.
 //
 // The log is on stderr, each kind of line at most once a minute: the store gives no answer, answers again, an admission flagged, a
 // refusal at the ceiling, a refused caller, the marker missing. Telemetry is atoom.id/otel: the counters quota.decisions,

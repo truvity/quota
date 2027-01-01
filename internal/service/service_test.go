@@ -364,7 +364,7 @@ func TestStopLetsARunningCallFinish(t *testing.T) {
 	e := newEnv(t)
 	store := newFaulty(0)
 	store.entered, store.release = make(chan struct{}, 1), make(chan struct{})
-	in := e.ready(t, over(store), "--store-timeout", "3s", "--default-deadline", "10s")
+	in := e.ready(t, over(store), "--store-timeout", "3s", "--default-deadline", "4s")
 	c := e.client(t, in, e.good(t, "spender"))
 
 	type answer struct {

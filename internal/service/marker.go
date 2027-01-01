@@ -1,9 +1,9 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
@@ -25,59 +25,72 @@ import (
 //
 // This holds only without a cache of limits (quota.WithLimitCache), which this service does not have: a cached "no limit" would not
 // reach the store and its marker.
+// The marker names the product of the table: another product's marker is a table of limits that is not this one's, and counts as a
+// store that does not answer.
 const (
 	// markerKey is no limit's key: a limit's key starts with "limit/" and has five parts (quota.LimitKey), and a counter's has four.
-	markerKey   = "quota-service/limits-marker"
-	markerValue = `{"kind":"QuotaLimitsMarker"}`
+	markerKey = "quota-service/limits-marker"
 
 	// markerTimeout is the time of the reads of the marker at the start and in check.
 	markerTimeout = time.Second
 )
 
-// errNoMarker is a store of limits that cannot be trusted.
-var errNoMarker = errors.New("quota-service: the limits store has no marker (quota-service init-limits writes it in a new table)")
+// errNoMarker is a store of limits that cannot be trusted; errOtherMarker is one that another product marked.
+var (
+	errNoMarker    = errors.New("quota-service: the limits store has no marker (quota-service init-limits writes it in a new table)")
+	errOtherMarker = fmt.Errorf("%w: it holds the marker of another product", errNoMarker)
+)
 
-// readMarker says whether the marker is in items.
-func readMarker(ctx context.Context, items quota.Items) (bool, error) {
+// markerValue is the marker of the table of product's limits. A product's name holds nothing that JSON escapes (quota.Plan).
+func markerValue(product string) string {
+	return `{"kind":"QuotaLimitsMarker","product":"` + product + `"}`
+}
+
+// readMarker returns the marker of items, and whether there is one, whoever's.
+func readMarker(ctx context.Context, items quota.Items) (string, bool, error) {
 	v, found, err := items.GetItem(ctx, markerKey)
-	if err != nil {
-		return false, err
+	if err != nil || !found {
+		return "", false, err
 	}
-	return found && bytes.Equal(v, []byte(markerValue)), nil
+	return string(v), true, nil
 }
 
-// writeMarker writes the marker.
-func writeMarker(ctx context.Context, items quota.Items) error {
-	return items.PutItem(ctx, markerKey, []byte(markerValue))
+// checkMarker is nil when items has the marker of product.
+func checkMarker(ctx context.Context, items quota.Items, product string) error {
+	v, found, err := readMarker(ctx, items)
+	switch {
+	case err != nil:
+		return err
+	case !found:
+		return errNoMarker
+	case v != markerValue(product):
+		return errOtherMarker
+	}
+	return nil
 }
 
-// marked is the limits of a store that has the marker.
+// marked is the limits of a store that has the product's marker.
 type marked struct {
-	items  quota.Items
-	limits quota.Limits
-	// missing, when set, is told that a read found no marker.
-	missing func()
+	items   quota.Items
+	limits  quota.Limits
+	product string
+	// missing, when set, is told that a read found no marker of the product: errNoMarker or errOtherMarker.
+	missing func(error)
 }
 
 var _ quota.Limits = (*marked)(nil)
 
-func newMarked(items quota.Items) *marked {
-	return &marked{items: items, limits: quota.ItemLimits(items)}
+func newMarked(items quota.Items, product string) *marked {
+	return &marked{items: items, limits: quota.ItemLimits(items), product: product}
 }
 
-// check reads the marker: errNoMarker when it is not there.
+// check reads the marker: errNoMarker when the product's is not there.
 func (m *marked) check(ctx context.Context) error {
-	present, err := readMarker(ctx, m.items)
-	switch {
-	case err != nil:
-		return err
-	case present:
-		return nil
+	err := checkMarker(ctx, m.items, m.product)
+	if errors.Is(err, errNoMarker) && m.missing != nil {
+		m.missing(err)
 	}
-	if m.missing != nil {
-		m.missing()
-	}
-	return errNoMarker
+	return err
 }
 
 // afterKey holds, in the context of a call, the *afterReads of a call that reads several limits.
@@ -117,12 +130,14 @@ func (m *marked) afterUsage(store bounded, failed func(context.Context, quota.Ev
 			if err != nil || !after.missing {
 				return res, err
 			}
-			if err := store.call(ctx, m.check); err != nil {
-				product := ""
-				if u, ok := req.Any().(interface{ GetProduct() string }); ok {
-					product = u.GetProduct() // it has passed the Plan: the call before succeeded
+			if err := store.do(ctx, m.check); err != nil {
+				switch {
+				case errors.Is(ctx.Err(), context.Canceled):
+					return nil, refusal.New(connect.CodeCanceled, quotablock.ReasonCanceled, "")
+				case ctx.Err() != nil:
+					return nil, refusal.New(connect.CodeDeadlineExceeded, quotablock.ReasonDeadline, "")
 				}
-				failed(ctx, quota.Event{Call: quota.CallUsage, Product: product, Err: err})
+				failed(ctx, quota.Event{Call: quota.CallUsage, Product: m.product, Err: err})
 				return nil, refusal.New(connect.CodeUnavailable, quotablock.ReasonStore, "")
 			}
 			return res, nil
