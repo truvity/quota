@@ -7,8 +7,8 @@ half-installed. testdata/refusals.txt holds each of them.
 {{- if not $v.project -}}
 {{- fail "quota-service: set `project`: the audience of the callers' tokens is quota-service.<project>" -}}
 {{- end -}}
-{{- if not (regexMatch "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" $v.project) -}}
-{{- fail "quota-service: `project` is a lower-case name of letters, digits, '-' and '.'" -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" $v.project) -}}
+{{- fail "quota-service: `project` is a name of a-z, 0-9 and '-', at most 63 long" -}}
 {{- end -}}
 {{- if and (lt (int $v.replicaCount) 2) (not $v.allowSingleCopy) -}}
 {{- fail "quota-service: fewer than 2 copies is refused: set `allowSingleCopy: true` to accept that paid work stops, or runs without a limit, while the one copy is away" -}}
