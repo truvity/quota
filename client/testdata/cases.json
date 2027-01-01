@@ -62,11 +62,73 @@
       }]
     },
     {
-      "name": "the server says unknown",
+      "name": "the server says unknown: a strange answer is not a missing one",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "error": { "status": 500, "code": "unknown" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1, "code": "unknown" } }]
+    },
+    {
+      "name": "the server says unknown with the status 503",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "error": { "status": 503, "code": "unknown" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1, "code": "unknown" } }]
+    },
+    {
+      "name": "a plain 500",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "raw": { "status": 500, "contentType": "text/plain", "body": "internal server error" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
+    },
+    {
+      "name": "a redirect",
       "rule": "letPass",
       "steps": [{
-        "server": [{ "error": { "status": 500, "code": "unknown" } }, { "error": { "status": 500, "code": "unknown" } }],
-        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unknown" }
+        "server": [{ "raw": { "status": 307, "contentType": "text/plain", "body": "", "location": "https://elsewhere.example/" } }],
+        "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 }
+      }]
+    },
+    {
+      "name": "200 with a body that is no message",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "raw": { "status": 200, "contentType": "application/proto", "body": "not a message" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
+    },
+    {
+      "name": "429 with JSON that is no Connect error",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "raw": { "status": 429, "contentType": "application/json", "body": "{\"message\":\"slow down\"}" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
+    },
+    {
+      "name": "a plain 401 is not the service's unauthenticated",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "raw": { "status": 401, "contentType": "text/plain", "body": "unauthorized" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
+    },
+    {
+      "name": "a plain 503 is no answer",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "raw": { "status": 503, "contentType": "text/plain", "body": "unavailable" } }, { "raw": { "status": 503, "contentType": "text/plain", "body": "unavailable" } }],
+        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable" }
+      }]
+    },
+    {
+      "name": "a plain 504 is no answer",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "raw": { "status": 504, "contentType": "text/html", "body": "<html></html>" } }, { "raw": { "status": 504, "contentType": "text/html", "body": "<html></html>" } }],
+        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable" }
+      }]
+    },
+    {
+      "name": "a gateway's 503 with JSON of its own is no answer",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "raw": { "status": 503, "contentType": "application/json", "body": "{\"message\":\"no healthy upstream\"}" } }, { "raw": { "status": 503, "contentType": "application/json", "body": "{\"message\":\"no healthy upstream\"}" } }],
+        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
+      }]
+    },
+    {
+      "name": "the connection breaks in the middle of the answer",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "truncate": true }, { "truncate": true }],
+        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable" }
       }]
     },
     {
@@ -118,12 +180,9 @@
       }]
     },
     {
-      "name": "200 with a web page, as from a wrong address, is the code unknown",
+      "name": "200 with a web page, as from a wrong address",
       "rule": "letPass",
-      "steps": [{
-        "server": [{ "raw": { "status": 200, "contentType": "text/html", "body": "<html></html>" } }, { "raw": { "status": 200, "contentType": "text/html", "body": "<html></html>" } }],
-        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unknown" }
-      }]
+      "steps": [{ "server": [{ "raw": { "status": 200, "contentType": "text/html", "body": "<html></html>" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
     },
 
     {
@@ -324,7 +383,29 @@
         {
           "waitMs": 300,
           "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
+        },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": true, "tries": 2 }
+        }
+      ]
+    },
+    {
+      "name": "three questions without an answer in a short time are no alert",
+      "rule": "letPass",
+      "steps": [
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
+        },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
+        },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         }
       ]
     },
@@ -337,7 +418,16 @@
           "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         },
-        { "waitMs": 300, "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1 } },
+        {
+          "waitMs": 300,
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
+        },
+        { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1 } },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
+        },
         {
           "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }

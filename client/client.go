@@ -8,7 +8,6 @@
 package client
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -40,10 +39,11 @@ type Times struct {
 	FirstTry    time.Duration // the first try
 	Pause       time.Duration // between the tries
 	PauseJitter time.Duration // the random part of the pause: it is Pause plus or minus up to this
-	AlertAfter  time.Duration // "no answer" that goes on for longer than this is an alert
+	AlertAfter  time.Duration // "no answer" that goes on for longer than this, over three questions or more, is an alert
+	Plain       time.Duration // a plain call, when the caller's context has no deadline
 }
 
-// DefaultTimes are the values of record 0011. They are first guesses until they are measured.
+// DefaultTimes are the values of record 0011, and 2 seconds for a plain call. They are first guesses until they are measured.
 func DefaultTimes() Times {
 	return Times{
 		Total:       500 * time.Millisecond,
@@ -51,10 +51,17 @@ func DefaultTimes() Times {
 		Pause:       50 * time.Millisecond,
 		PauseJitter: 20 * time.Millisecond,
 		AlertAfter:  5 * time.Minute,
+		Plain:       2 * time.Second,
 	}
 }
 
-// Config is what [New] needs. Only Times and Hooks may be left out.
+// defaultMaxRepeats is how many repeats one client has in flight at once.
+const defaultMaxRepeats = 8
+
+// alertQuestions is how many questions without an answer, with none answered between, a long spell has at least.
+const alertQuestions = 3
+
+// Config is what [New] needs. Only Times, MaxRepeats and Hooks may be left out.
 type Config struct {
 	// BaseURL is the service's address, "https://host:port", with a path prefix if there is one in front of it.
 	BaseURL string
@@ -74,6 +81,10 @@ type Config struct {
 	// NoAnswer is the rule of each meter that the product asks about. A meter without a rule is an error of Admit.
 	NoAnswer map[string]Rule
 
+	// MaxRepeats is how many repeats may be in flight at once; 0 means 8. Above it the first try alone decides, so that a
+	// service that struggles does not get twice the load.
+	MaxRepeats int
+
 	// Hooks are for the product's log and counters.
 	Hooks Hooks
 }
@@ -86,10 +97,12 @@ type Client struct {
 	times        Times
 	noAnswer     map[string]Rule
 	hooks        Hooks
+	repeats      chan struct{} // one place for each repeat in flight
 
 	mu            sync.Mutex
 	kept          *conn     // the kept connection; nil until it is needed, and after one that gave no answer
-	noAnswerSince time.Time // the start of the unbroken run of questions without an answer; zero while there is an answer
+	noAnswerSince time.Time // the start of the unbroken run of questions without an answer
+	noAnswers     int       // the questions in that run; 0 while there is an answer
 }
 
 // New checks the configuration. It does not connect.
@@ -112,6 +125,12 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.MaxRepeats < 0 {
+		return nil, errors.New("quota client: MaxRepeats is below 0")
+	}
+	if cfg.MaxRepeats == 0 {
+		cfg.MaxRepeats = defaultMaxRepeats
+	}
 	if len(cfg.NoAnswer) == 0 {
 		return nil, errors.New("quota client: NoAnswer needs a rule for each meter")
 	}
@@ -129,6 +148,7 @@ func New(cfg Config) (*Client, error) {
 		times:        times,
 		noAnswer:     rules,
 		hooks:        cfg.Hooks,
+		repeats:      make(chan struct{}, cfg.MaxRepeats),
 	}, nil
 }
 
@@ -148,6 +168,7 @@ func withDefaults(t Times) (Times, error) {
 		{&t.Pause, d.Pause},
 		{&t.PauseJitter, d.PauseJitter},
 		{&t.AlertAfter, d.AlertAfter},
+		{&t.Plain, d.Plain},
 	} {
 		if *f.v < 0 {
 			return t, errors.New("quota client: a time value is below 0")
@@ -183,18 +204,20 @@ const servicePath = "/quota.v1alpha1.QuotaService/"
 func (c *Client) newConn() *conn {
 	rt := c.newTransport()
 	h := &http.Client{
-		Transport: rt,
+		Transport: watched{rt},
 		// A redirect is never followed: the token goes to the configured address only.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	base := c.base + servicePath
+	// Without connect's own compression an error's body arrives as the transport unpacked it, and can be read.
+	plainBody := connect.WithAcceptCompression("gzip", nil, nil)
 	return &conn{
 		rt:     rt,
-		admit:  connect.NewClient[quotav1alpha1.AdmitRequest, quotav1alpha1.AdmitResponse](h, base+"Admit"),
-		set:    connect.NewClient[quotav1alpha1.SetLimitRequest, quotav1alpha1.SetLimitResponse](h, base+"SetLimit"),
-		get:    connect.NewClient[quotav1alpha1.GetLimitRequest, quotav1alpha1.GetLimitResponse](h, base+"GetLimit"),
-		delete: connect.NewClient[quotav1alpha1.DeleteLimitRequest, quotav1alpha1.DeleteLimitResponse](h, base+"DeleteLimit"),
-		usage:  connect.NewClient[quotav1alpha1.UsageRequest, quotav1alpha1.UsageResponse](h, base+"Usage"),
+		admit:  connect.NewClient[quotav1alpha1.AdmitRequest, quotav1alpha1.AdmitResponse](h, base+"Admit", plainBody),
+		set:    connect.NewClient[quotav1alpha1.SetLimitRequest, quotav1alpha1.SetLimitResponse](h, base+"SetLimit", plainBody),
+		get:    connect.NewClient[quotav1alpha1.GetLimitRequest, quotav1alpha1.GetLimitResponse](h, base+"GetLimit", plainBody),
+		delete: connect.NewClient[quotav1alpha1.DeleteLimitRequest, quotav1alpha1.DeleteLimitResponse](h, base+"DeleteLimit", plainBody),
+		usage:  connect.NewClient[quotav1alpha1.UsageRequest, quotav1alpha1.UsageResponse](h, base+"Usage", plainBody),
 	}
 }
 
@@ -245,15 +268,4 @@ func (c *Client) release(cn *conn) {
 	if !kept {
 		cn.closeIdle()
 	}
-}
-
-// call sends one message with the token.
-func call[Req, Res any](ctx context.Context, cl *connect.Client[Req, Res], token string, msg *Req) (*Res, error) {
-	req := connect.NewRequest(msg)
-	req.Header().Set("Authorization", "Bearer "+token)
-	res, err := cl.CallUnary(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	return res.Msg, nil
 }

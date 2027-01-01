@@ -25,10 +25,11 @@ What the server does with one request (exactly one of these):
 |---|---|
 | `answer` | answers 200 with this `AdmitResponse`, given in the JSON form of protobuf, sent in the encoding of the request |
 | `error` | answers with the HTTP status `status` and a Connect error in JSON: `code`, and, if `reason` is there, one detail of the type `atoom.common.v1alpha1.Refusal` whose field 1 is the reason |
-| `raw` | answers with this `status`, `contentType` and `body`, which is no Connect answer |
+| `raw` | answers with this `status`, `contentType`, `body` and, if it is there, `location`, which is no Connect answer |
 | `hang` | does not answer, and waits until the client gives the request up |
 | `drop` | closes the connection without an answer |
 | `reset` | resets the connection (TCP RST) without an answer |
+| `truncate` | sends the head of a 200 answer and less of the body than it announces, then closes the connection |
 
 What is expected:
 
@@ -43,7 +44,7 @@ What is expected:
 | `freshToken` | the second request carries a token that the client read after the first |
 | `connections` | optional, one for each request: `new` is a connection that no earlier request of the case came on, `kept` is the connection of the request before |
 
-A connection that is dropped or reset is "no answer", whatever a library calls it: connect-go calls a reset `canceled`, and a client must not take that for the caller's cancel or for a fault.
+A client decides by what arrived, not by what its library calls a failure: a connection that is dropped, reset or truncated is "no answer" (connect-go calls a reset `canceled`), and a code that a library makes out of an HTTP status is not a code that the server sent. Only a plain 502, 503 or 504 is "no answer" among the answers that are not of the contract. The server compresses an error's body with gzip when the request accepts that.
 
 The runner also checks, for every case, that both requests of one question carry the same id, that every request is an `Admit` with a bearer token, and that no error or hook text holds the id, the customer id or the token. The error messages of its server hold all three, on purpose.
 

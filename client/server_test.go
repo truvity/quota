@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -37,10 +38,12 @@ type behaviour struct {
 		Status      int    `json:"status"`
 		ContentType string `json:"contentType"`
 		Body        string `json:"body"`
+		Location    string `json:"location"`
 	} `json:"raw"`
-	Hang  bool `json:"hang"`
-	Drop  bool `json:"drop"`
-	Reset bool `json:"reset"`
+	Hang     bool `json:"hang"`
+	Drop     bool `json:"drop"`
+	Reset    bool `json:"reset"`
+	Truncate bool `json:"truncate"`
 }
 
 // seen is one request as the server got it.
@@ -57,6 +60,7 @@ type server struct {
 	mu     sync.Mutex
 	script []behaviour
 	got    []seen
+	choose func(body []byte) behaviour // when set, in place of the script
 }
 
 type netConnKey struct{}
@@ -110,8 +114,11 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	s.got = append(s.got, q)
 	var b behaviour
-	scripted := len(s.script) > 0
-	if scripted {
+	scripted := len(s.script) > 0 || s.choose != nil
+	switch {
+	case s.choose != nil:
+		b = s.choose(body)
+	case scripted:
 		b, s.script = s.script[0], s.script[1:]
 	}
 	s.mu.Unlock()
@@ -130,7 +137,21 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			_ = c.NetConn().Close()
 		}
 		panic(http.ErrAbortHandler)
+	case b.Truncate:
+		// The head of a good answer, less of the body than it announces, and then the end of the connection.
+		w.Header().Set("Content-Type", q.contentType)
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte{0x08, 0x01})
+		_ = http.NewResponseController(w).Flush()
+		time.Sleep(50 * time.Millisecond) // let it arrive
+		if c, ok := r.Context().Value(netConnKey{}).(*tls.Conn); ok {
+			_ = c.NetConn().Close()
+		}
+		panic(http.ErrAbortHandler)
 	case b.Raw != nil:
+		if b.Raw.Location != "" {
+			w.Header().Set("Location", b.Raw.Location)
+		}
 		w.Header().Set("Content-Type", b.Raw.ContentType)
 		w.WriteHeader(b.Raw.Status)
 		_, _ = io.WriteString(w, b.Raw.Body)
@@ -144,8 +165,15 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			e["details"] = []any{map[string]string{"type": "atoom.common.v1alpha1.Refusal", "value": base64.RawStdEncoding.EncodeToString(detail)}}
 		}
 		w.Header().Set("Content-Type", "application/json")
+		var out io.Writer = w
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") { // as a connect handler does
+			w.Header().Set("Content-Encoding", "gzip")
+			z := gzip.NewWriter(w)
+			defer func() { _ = z.Close() }()
+			out = z
+		}
 		w.WriteHeader(b.Error.Status)
-		_ = json.NewEncoder(w).Encode(e)
+		_ = json.NewEncoder(out).Encode(e)
 	default:
 		var res quotav1alpha1.AdmitResponse
 		if err := protojson.Unmarshal(b.Answer, &res); err != nil {

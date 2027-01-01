@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protowire"
@@ -22,31 +23,42 @@ const refusalType = "atoom.common.v1alpha1.Refusal"
 type kind int
 
 const (
-	noAnswer        kind = iota + 1 // unavailable, deadline_exceeded, unknown, or nothing in time
+	noAnswer        kind = iota + 1 // nothing in time, a broken connection, or the server's unavailable or deadline_exceeded
 	unauthenticated                 // the token was refused
 	fault                           // everything else
 )
 
-// classify reads the error of one try; tryCtx is the context of that try. The code alone decides, never the reason. An error that the
-// server did not send, after the try's time ran out, is "nothing in time".
-func classify(tryCtx context.Context, err error) (kind, connect.Code, string) {
-	code, reason := connect.CodeOf(err), refusalReason(err)
-	// connect-go makes "canceled" out of a connection that was reset or broke (ECONNRESET, EPIPE), on the client's side too. The
-	// caller has not cancelled, which is checked before, and the try's context is only ever ended by its time: so a "canceled" that
-	// the server did not send is a connection that gave no answer.
-	if code == connect.CodeCanceled && !connect.IsWireError(err) {
+// classify reads the failure of one try; tryCtx is the context of that try, and o what its request met. What arrived decides, and
+// then the code that the server wrote: never the reason, and never the text of an error. The code that it returns is for the log.
+func classify(tryCtx context.Context, err error, o *observed) (kind, connect.Code, string) {
+	reason := refusalReason(err)
+	nothing := connect.CodeUnavailable
+	if tryCtx.Err() != nil {
+		nothing = connect.CodeDeadlineExceeded
+	}
+	switch {
+	case !o.sent && tryCtx.Err() == nil:
+		// The request could not be made, such as a string that is not UTF-8: a wait does not mend it.
+		return fault, connect.CodeOf(err), reason
+	case !o.answered || o.broken:
+		// Nothing in time, or a connection that failed or broke, whatever the library calls it.
+		return noAnswer, nothing, reason
+	}
+	if code, ok := o.sentCode(); ok {
+		switch code {
+		case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
+			return noAnswer, code, reason
+		case connect.CodeUnauthenticated:
+			return unauthenticated, code, reason
+		}
+		return fault, code, reason
+	}
+	// Not an answer of the contract. Only a gateway that says that it did not get one itself is "no answer".
+	switch o.status {
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		return noAnswer, connect.CodeUnavailable, reason
 	}
-	switch code {
-	case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeUnknown:
-		return noAnswer, code, reason
-	case connect.CodeUnauthenticated:
-		return unauthenticated, code, reason
-	}
-	if !connect.IsWireError(err) && tryCtx.Err() != nil {
-		return noAnswer, connect.CodeDeadlineExceeded, reason
-	}
-	return fault, code, reason
+	return fault, connect.CodeOf(err), reason
 }
 
 // refusalReason is the reason of the error's Refusal detail, or "". A reason is a word of a closed list; anything that does not look

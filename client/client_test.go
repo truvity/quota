@@ -45,7 +45,7 @@ func TestDependencies(t *testing.T) {
 func TestDefaultTimes(t *testing.T) {
 	want := client.Times{
 		Total: 500 * time.Millisecond, FirstTry: 200 * time.Millisecond, Pause: 50 * time.Millisecond,
-		PauseJitter: 20 * time.Millisecond, AlertAfter: 5 * time.Minute,
+		PauseJitter: 20 * time.Millisecond, AlertAfter: 5 * time.Minute, Plain: 2 * time.Second,
 	}
 	if got := client.DefaultTimes(); got != want {
 		t.Errorf("DefaultTimes() = %+v, want %+v (record 0011)", got, want)
@@ -275,6 +275,91 @@ func TestNoRedirect(t *testing.T) {
 	}
 	if _, ok := followed.Load("yes"); ok {
 		t.Error("the redirect was followed")
+	}
+}
+
+// At most MaxRepeats repeats are in flight, 8 by default: above that the first try alone decides.
+func TestMaxRepeats(t *testing.T) {
+	for _, tc := range []struct{ set, want int }{{0, 8}, {2, 2}} {
+		t.Run(fmt.Sprint(tc.set), func(t *testing.T) {
+			t.Parallel()
+			const questions = 12
+			s := newServer(t)
+			firsts := map[string]bool{}
+			arrived := make(chan struct{})
+			s.choose = func(body []byte) behaviour { // under the server's lock
+				if !firsts[string(body)] {
+					firsts[string(body)] = true
+					if len(firsts) == questions {
+						close(arrived)
+					}
+					return failing(503, "unavailable", "")
+				}
+				return behaviour{Hang: true} // a repeat holds its place until the question's time is over
+			}
+			c := newClient(t, s, client.LetPass, func(cfg *client.Config) {
+				cfg.MaxRepeats = tc.set
+				// The pause holds every place until all first tries are in, also on a loaded machine.
+				cfg.Times = client.Times{Total: 4 * time.Second, FirstTry: time.Second, Pause: time.Second, PauseJitter: 1}
+			})
+
+			var mu sync.Mutex
+			tries := map[int]int{}
+			var wg sync.WaitGroup
+			for i := range questions {
+				wg.Go(func() {
+					d, err := c.Admit(context.Background(), admitRequest(fmt.Sprintf("019b7c1e-0000-7000-8000-%012d", i)))
+					if err != nil || d.Reason != client.ReasonNoAnswer || !d.Work {
+						t.Errorf("Admit = %+v, %v", d, err)
+					}
+					mu.Lock()
+					tries[d.Tries]++
+					mu.Unlock()
+				})
+			}
+			<-arrived
+			wg.Wait()
+			if tries[2] != tc.want || tries[1] != questions-tc.want {
+				t.Errorf("questions by tries: %v, want %d with a repeat", tries, tc.want)
+			}
+
+			// The places are free again.
+			d, err := c.Admit(context.Background(), admitRequest(id))
+			if err != nil || d.Tries != 2 {
+				t.Errorf("after the others: %+v, %v, want a repeat", d, err)
+			}
+		})
+	}
+}
+
+// A plain call without a deadline of its own has the Plain time.
+func TestPlainCallTime(t *testing.T) {
+	s := newServer(t)
+	s.play(behaviour{Hang: true}, behaviour{Hang: true})
+	c := newClient(t, s, client.Refuse, func(cfg *client.Config) { cfg.Times.Plain = 300 * time.Millisecond })
+
+	start := time.Now()
+	_, err := c.Usage(context.Background(), &quotav1alpha1.UsageRequest{})
+	if connect.CodeOf(err) != connect.CodeDeadlineExceeded || time.Since(start) < 300*time.Millisecond || time.Since(start) > 2*time.Second {
+		t.Errorf("without a deadline: %v after %v", err, time.Since(start))
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := c.Usage(ctx, &quotav1alpha1.UsageRequest{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("with the caller's deadline: %v", err)
+	}
+}
+
+// A request that cannot be made is a fault, not "no answer".
+func TestRequestThatCannotBeSent(t *testing.T) {
+	s := newServer(t)
+	c := newClient(t, s, client.LetPass)
+	req := admitRequest(id)
+	req.ScopeId = "\xff" // not UTF-8
+	d, err := c.Admit(context.Background(), req)
+	if err != nil || d.Work || d.Reason != client.ReasonFault || !d.Alert || len(s.requests()) != 0 {
+		t.Errorf("Admit = %+v, %v with %d requests, want a fault", d, err, len(s.requests()))
 	}
 }
 

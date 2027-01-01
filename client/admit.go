@@ -56,7 +56,8 @@ func IDFromCustomer() AdmitOption { return func(q *question) { q.idFromCustomer 
 // sends the same id on its own repeat.
 //
 // The error is not nil in two cases only, and the decision then refuses: the meter has no rule ([ErrNoRule]), or ctx ended. The
-// caller's own cancel or deadline is the caller's, never "no answer". Everything else, a fault included, is a decision.
+// caller's own cancel or deadline is the caller's, never "no answer": the work must not start then, whatever the meter's rule says.
+// So a ctx with less than the Total time left never reaches the rule. Everything else, a fault included, is a decision.
 func (c *Client) Admit(ctx context.Context, req *quotav1alpha1.AdmitRequest, opts ...AdmitOption) (Decision, error) {
 	var q question
 	for _, o := range opts {
@@ -93,23 +94,23 @@ func (c *Client) Admit(ctx context.Context, req *quotav1alpha1.AdmitRequest, opt
 }
 
 // goneOnTooLong records whether the last question had an answer, and reports whether "no answer" has gone on for longer than
-// AlertAfter.
+// AlertAfter, over three questions or more.
 func (c *Client) goneOnTooLong(without bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !without {
-		c.noAnswerSince = time.Time{}
+		c.noAnswers = 0
 		return false
 	}
-	if c.noAnswerSince.IsZero() {
+	if c.noAnswers == 0 {
 		c.noAnswerSince = time.Now()
-		return false
 	}
-	return time.Since(c.noAnswerSince) > c.times.AlertAfter
+	c.noAnswers++
+	return c.noAnswers >= alertQuestions && time.Since(c.noAnswerSince) > c.times.AlertAfter
 }
 
-// ask runs the tries of one question: one, and at most one more, after "no answer" or after a refused token. The error is the
-// caller's context.
+// ask runs the tries of one question: one, and at most one more, after "no answer" or after a refused token, while fewer than
+// MaxRepeats repeats are in flight. The error is the caller's context.
 func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequest, q question) (Decision, error) {
 	var (
 		d            Decision
@@ -119,9 +120,32 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 		keys         bool // a try of this question said that the service has no token keys
 	)
 	defer func() { c.release(cn) }()
+	repeating := false // this question holds a place among the repeats in flight
+	defer func() {
+		if repeating {
+			<-c.repeats
+		}
+	}()
+	mayRepeat := func() bool {
+		if d.Tries >= 2 {
+			return false
+		}
+		select {
+		case c.repeats <- struct{}{}:
+			repeating = true
+			return true
+		default:
+			return false
+		}
+	}
 	done := func(reason Reason, alert bool) (Decision, error) {
 		d.Reason, d.Alert = reason, alert || keys
 		return d, nil
+	}
+
+	if !encodes(req) {
+		d.Code = connect.CodeInternal
+		return done(ReasonFault, true)
 	}
 
 	for {
@@ -138,7 +162,7 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			limit = c.times.FirstTry
 		}
 		tryCtx, cancel := context.WithTimeout(total, limit)
-		res, err := call(tryCtx, cn.admit, token, req)
+		res, met, err := call(tryCtx, cn.admit, token, req)
 		d.Tries++
 		if err == nil {
 			cancel()
@@ -151,14 +175,14 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			cancel()
 			return Decision{}, cerr
 		}
-		what, code, reason := classify(tryCtx, err)
+		what, code, reason := classify(tryCtx, err, met)
 		cancel()
 		d.Code, d.ServerReason = code, reason
 
 		switch what {
 		case noAnswer:
 			keys = keys || reason == reasonKeys
-			if d.Tries < 2 {
+			if mayRepeat() {
 				ready, cerr := wait(caller, total, c.pause())
 				if cerr != nil {
 					return Decision{}, cerr
@@ -177,7 +201,7 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			return done(ReasonNoAnswer, false)
 		case unauthenticated:
 			refusedToken, fresh = true, true
-			if d.Tries < 2 && total.Err() == nil {
+			if total.Err() == nil && mayRepeat() {
 				continue
 			}
 			// No repeat is left. The token is still read again, for the next question.
