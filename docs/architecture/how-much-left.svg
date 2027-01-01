@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 616" width="520" height="616" role="img" aria-labelledby="t d">
-<title id="t">How much is left? (planned)</title>
-<desc id="d">Planned: a page or admin tool asks the product, which asks quota-service for the limits and the counters.</desc>
+<title id="t">How much is left?</title>
+<desc id="d">A page or admin tool asks the product, which asks quota-service for the limits and the counters.</desc>
 <style>
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 .h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
@@ -25,17 +25,17 @@ text{fill:#eef7f2}.on{fill:#04140d}
 <g class="dim"><path class="e dash" d="M390 382V404"/><path class="head" d="M390 404L384 393L396 393Z"/></g>
 <g class="dim"><path class="e" d="M390 470V518"/><path class="head" d="M390 518L384 507L396 507Z"/></g>
 <g class="hot"><path class="e" d="M130 76V128"/><path class="head" d="M130 128L124 117L136 117Z"/><path class="head" d="M130 76L136 87L124 87Z"/><text x="142" y="108" class="l">one customer</text></g>
-<g class="hot"><path class="e dash" d="M130 222V298"/><path class="head" d="M130 298L124 287L136 287Z"/><path class="head" d="M130 222L136 233L124 233Z"/><text x="142" y="262" class="l">Usage</text></g>
-<g class="hot"><path class="e dash" d="M72 382V406"/><path class="head" d="M72 406L66 395L78 395Z"/><path class="head" d="M72 382L78 393L66 393Z"/></g>
+<g class="hot"><path class="e" d="M130 222V298"/><path class="head" d="M130 298L124 287L136 287Z"/><path class="head" d="M130 222L136 233L124 233Z"/><text x="142" y="262" class="l">Usage</text></g>
+<g class="hot"><path class="e" d="M72 382V406"/><path class="head" d="M72 406L66 395L78 395Z"/><path class="head" d="M72 382L78 393L66 393Z"/></g>
 <g class="hot"><path class="e" d="M72 468V518"/><path class="head" d="M72 518L66 507L78 507Z"/><path class="head" d="M72 468L78 479L66 479Z"/></g>
-<g class="hot"><path class="e dash" d="M188 382V406"/><path class="head" d="M188 406L182 395L194 395Z"/><path class="head" d="M188 382L194 393L182 393Z"/></g>
-<g class="hot"><path class="e dash" d="M188 468V518"/><path class="head" d="M188 518L182 507L194 507Z"/><path class="head" d="M188 468L194 479L182 479Z"/></g>
+<g class="hot"><path class="e" d="M188 382V406"/><path class="head" d="M188 406L182 395L194 395Z"/><path class="head" d="M188 382L194 393L182 393Z"/></g>
+<g class="hot"><path class="e" d="M188 468V518"/><path class="head" d="M188 518L182 507L194 507Z"/><path class="head" d="M188 468L194 479L182 479Z"/></g>
 <g class="lit"><rect class="box" x="10" y="36" width="500" height="40"/><text x="20" y="62" class="h">Page or admin tool</text></g>
-<g class="lit"><rect class="box" x="10" y="132" width="500" height="90"/><text x="20" y="158" class="h">Product</text><rect class="box dash" x="20" y="182" width="220" height="28"/><rect class="quota" x="23" y="185" width="214" height="22"/><text x="29" y="201" class="l on">quota thin client</text><rect class="box dash" x="280" y="182" width="220" height="28"/><rect class="audit" x="283" y="185" width="214" height="22"/><text x="289" y="201" class="l on">audit thin client</text></g>
-<g class="lit"><rect class="box dash" x="20" y="302" width="220" height="80"/><rect class="quota" x="23" y="305" width="214" height="74"/><text x="30" y="328" class="h on">quota-service</text><text x="30" y="350" class="on">one per product,</text><text x="30" y="370" class="on">2 or more copies</text></g>
+<g class="lit"><rect class="box" x="10" y="132" width="500" height="90"/><text x="20" y="158" class="h">Product</text><rect class="box" x="20" y="182" width="220" height="28"/><rect class="quota" x="23" y="185" width="214" height="22"/><text x="29" y="201" class="l on">quota thin client</text><rect class="box dash" x="280" y="182" width="220" height="28"/><rect class="audit" x="283" y="185" width="214" height="22"/><text x="289" y="201" class="l on">audit thin client</text></g>
+<g class="lit"><rect class="box" x="20" y="302" width="220" height="80"/><rect class="quota" x="23" y="305" width="214" height="74"/><text x="30" y="328" class="h on">quota-service</text><text x="30" y="350" class="on">one per product,</text><text x="30" y="370" class="on">2 or more copies</text></g>
 <g class="lit"><rect class="box" x="20" y="408" width="105" height="60"/><rect class="atom" x="23" y="411" width="99" height="54"/><text x="30" y="434" class="h on">Driver</text><text x="30" y="456" class="on">counters</text></g>
 <g class="lit"><rect class="box" x="135" y="408" width="105" height="60"/><rect class="atom" x="138" y="411" width="99" height="54"/><text x="145" y="434" class="h on">Driver</text><text x="145" y="456" class="on">limits</text></g>
-<g class="lit"><rect class="box" x="10" y="522" width="240" height="80"/><text x="20" y="548" class="h">Any store</text><rect class="box" x="20" y="562" width="105" height="28"/><text x="29" y="581" class="l">counters</text><rect class="box dash" x="135" y="562" width="105" height="28"/><text x="144" y="581" class="l">limits</text></g>
+<g class="lit"><rect class="box" x="10" y="522" width="240" height="80"/><text x="20" y="548" class="h">Any store</text><rect class="box" x="20" y="562" width="105" height="28"/><text x="29" y="581" class="l">counters</text><rect class="box" x="135" y="562" width="105" height="28"/><text x="144" y="581" class="l">limits</text></g>
 <g class="dim"><rect class="box dash" x="280" y="302" width="230" height="80"/><rect class="audit" x="283" y="305" width="224" height="74"/><text x="290" y="328" class="h on">audit-receiver</text><text x="290" y="350" class="on">takes the reports</text></g>
 <g class="dim"><rect class="box" x="280" y="408" width="230" height="62"/><text x="290" y="434" class="h">Queue</text><text x="290" y="456" class="">keeps each report</text></g>
 <g class="dim"><rect class="box" x="280" y="522" width="230" height="80"/><rect class="audit" x="283" y="525" width="224" height="74"/><text x="290" y="548" class="h on">audit-writer</text><text x="290" y="570" class="on">writes the logs</text></g>

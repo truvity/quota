@@ -4,9 +4,9 @@ A check before an action, with a ceiling: **admit it or refuse it, once, atomica
 
 quota is a **block** in atoom's sense ([record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md)): a ConnectRPC contract, [`quota.v1alpha1.QuotaService`](proto/quota/v1alpha1/quota.proto), with a kit that tests it, over a Go implementation that calls only the store port. A Go host calls the block in-process through its generated client (`(*quotablock.Block).InProcess()`, below); a consumer in another language calls the same Go block as a process, behind a Go sidecar ([0007](docs/decisions/0007-quota-is-a-block.md), [the contract page](docs/quota-block.md)). quota stays its own project on atoom's store ([0009](docs/decisions/0009-quota-stays-its-own-project.md)).
 
-Planned, not released: a `quota-service` for each product, asked over the network, as the normal way ([0011](docs/decisions/0011-quota-service.md)). After it no program calls the Go library directly: one without a network service runs the same server inside itself. This page describes what is released today.
+**The normal way is a `quota-service` for each product, asked over the network, released in v0.8.0** ([0011](docs/decisions/0011-quota-service.md)): the service, its [chart](charts/quota-service/README.md) and a [thin client](client/README.md) in Go. It has not run in a cluster yet. The library and the sidecar, which this page describes below, are older ways, supported until the last user has moved; no new program starts with them. A program without a network service will run the same server inside itself, which is planned.
 
-New to quota? Start with [Integrating quota into a Go service](docs/integrating.md), a worked path from the Plan to the tests. [The architecture in pictures](docs/architecture.md) shows each use case.
+New to quota? Start with [With quota-service](docs/integrating.md#with-quota-service). [The architecture in pictures](docs/architecture.md) shows each use case.
 
 ## Terms
 
@@ -17,7 +17,7 @@ New to quota? Start with [Integrating quota into a Go service](docs/integrating.
 
 ## Usage
 
-**Call quota through the block's in-process client.** That is the way to call it ([0007](docs/decisions/0007-quota-is-a-block.md)): the generated `QuotaServiceClient` over an in-memory transport, `Block.InProcess()`.
+This is the library, an older way; a new program [asks `quota-service`](docs/integrating.md#with-quota-service). **With the library, call quota through the block's in-process client.** That is the way to call it ([0007](docs/decisions/0007-quota-is-a-block.md)): the generated `QuotaServiceClient` over an in-memory transport, `Block.InProcess()`.
 
 ```go
 b, _ := quotablock.New(quotablock.Options{Counter: counter, Plans: []*quota.Plan{plan}, Rules: myRules}) // no default rules: AllowAll() for a test
@@ -55,7 +55,7 @@ The rules, each decided in a [record](docs/decisions/README.md):
 - **The fail mode is declared per meter, with no default.** When the counter store does not answer, `open` allows the action with a flagged result, and `closed` refuses it as *unavailable*, never as *exhausted*.
 - **The counters live in the product's own PostgreSQL cluster when it has one, and otherwise in one DynamoDB table per project.** Both go through atoom's store port, by the adapter in package `atoomstore`, which sends no transaction with a condition. On PostgreSQL it is atoom's `store/postgres`, in an additional database of the product's own cluster (not its main database, and never one shared with another product), with the schema `quota`. The database's owner role makes the tables, and the service's role gets `USAGE` on the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables, and nothing on sequences. On DynamoDB it is `store/dynamodb`, and the product's role over the table is GetItem, BatchGetItem, UpdateItem and PutItem, and DeleteItem only if the product keeps its limits in the same table through `ItemLimits`. A customer's limits are not counters and are not kept in the additional database: they are the product's data in its main database, read through `Limits` (above). `Memory` and an in-process store serve tests, and the adapter's contract also runs against `store/postgres` in CI. It passes against atoom's rqlite driver, `store/rqlite` v0.45.0, too, which is run by hand (`just test-rqlite`) and not in CI ([0004](docs/decisions/0004-counter-keys-and-store.md), [integrating on PostgreSQL](docs/integrating.md#counters-on-postgresql)).
 - **quota is a block.** The Go core is the implementation; package `quotablock` serves `QuotaService` over it, asks the host's rules before every call and refuses with atoom's `Refusal` detail; package `conformance` is the kit ([0007](docs/decisions/0007-quota-is-a-block.md)).
-- **A non-Go product uses a Go sidecar over a local socket.** Built: the block's thin main `cmd/quota-sidecar` ([0008](docs/decisions/0008-the-sidecars-deployment-shape.md)): the quota services and audit's emit service (`emitterblock`, from audit's release `emitter/v0.34.0`) on one socket, the guard and the probe. `--services emit` alone is count-only mode, with no Plan and no store. On stderr it logs when the store gives no answer, when it answers again, and when a customer is refused at the ceiling, at most once a minute for each, and never which customer. With an `OTEL_` address or `--metrics` it also gives OpenTelemetry logs and metrics, by atoom's `otel` module ([the contract page](docs/quota-block.md)). No generated client for a non-Go language is built. One implementation of quota, in Go, and no Rust twin; the first non-Go consumer is not named yet ([0005](docs/decisions/0005-polyglot-sidecar.md), [0007](docs/decisions/0007-quota-is-a-block.md)).
+- **A non-Go product on the older way uses a Go sidecar over a local socket.** Built: the block's thin main `cmd/quota-sidecar` ([0008](docs/decisions/0008-the-sidecars-deployment-shape.md)): the quota services and audit's emit service (`emitterblock`, from audit's release `emitter/v0.34.0`) on one socket, the guard and the probe. `--services emit` alone is count-only mode, with no Plan and no store. On stderr it logs when the store gives no answer, when it answers again, and when a customer is refused at the ceiling, at most once a minute for each, and never which customer. With an `OTEL_` address or `--metrics` it also gives OpenTelemetry logs and metrics, by atoom's `otel` module ([the contract page](docs/quota-block.md)). No generated client for a non-Go language is built. One implementation of quota, in Go, and no Rust twin; the first non-Go consumer is not named yet ([0005](docs/decisions/0005-polyglot-sidecar.md), [0007](docs/decisions/0007-quota-is-a-block.md)).
 - **A host with several callers binds caller to product** in its rules, with `quotablock.BindProducts`; the Plans are fixed at block start, and a product redeploys to change them ([0007](docs/decisions/0007-quota-is-a-block.md)).
 
 ## What quota is not
@@ -64,7 +64,7 @@ The rules, each decided in a [record](docs/decisions/README.md):
 - **Not a rate limiter.** A counter counts units in a calendar period. A request rate per second is another problem.
 - **Not a ledger.** The counters never read the usage log or the consumption stream, and quota is not where a balance is kept. A product with a ledger of its own, such as a payments ledger, keeps that as its check, and may use quota for ceilings only.
 - **Not sluis.** sluis is the identity product, and it is not on the path of a product's calls. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). A product checks its own quota.
-- **Not a shared service.** It is a library, or a block, in each product's process or pod, on a store that product's project owns (an additional database in its own PostgreSQL cluster, or its own DynamoDB table). There is no central quota server.
+- **Not a shared service.** It is a service beside each product, one for each (or, the older way, a library or a sidecar in its process or pod), on a store that product's project owns (an additional database in its own PostgreSQL cluster, or its own DynamoDB table). There is no central quota server.
 
 ## quota or atoom's state `Count`?
 
@@ -93,13 +93,17 @@ Plans are not signed, by design ([0003](docs/decisions/0003-the-plan-document.md
 
 - **The sidecar, `cmd/quota-sidecar`** ([0008](docs/decisions/0008-the-sidecars-deployment-shape.md)): the quota services and audit's emit service on one UNIX socket, with the guard, the probe and the subcommand `check`. Each release publishes it as a binary and as the image `ghcr.io/truvity/quota/quota-sidecar` ([checking a release](#checking-a-release)).
 
+### Added in v0.8.0
+
+- **`quota-service`** (`cmd/quota-service`, image `ghcr.io/truvity/quota/quota-service`), its [chart](charts/quota-service/README.md) and the [thin client](client/README.md), a Go module of its own ([0011](docs/decisions/0011-quota-service.md), [changelog](CHANGELOG.md#v080)). Not run in a cluster yet; the chart is for PostgreSQL only.
+
 ### In use
 
 [url-shortener](https://github.com/truvity/url-shortener) is the first product to use quota, through its admission package. Admission is off by default. On devel the ceiling was proven: 100 a month for one test customer, and the next create was refused with 402 semantics. It was then switched off again. [Integrating quota into a Go service](docs/integrating.md) follows that integration.
 
 ### Not built
 
-A generated client for a language other than Go, and a reload of Plans. See [the plan](docs/plan.md).
+The same server inside a program without a network service, which is planned; a generated client for a language other than Go for the sidecar; and a reload of Plans. See [the plan](docs/plan.md).
 
 ## The store
 
@@ -120,11 +124,15 @@ q, _ := quota.New(counter, limits, []*quota.Plan{plan}) // limits is the product
 
 ## Checking a release
 
-Releases after v0.7.0 have build attestations for the sidecar's image and for the two release archives. v0.7.0 and older do not. The GitHub CLI checks them:
+Releases after v0.7.0 have build attestations for the sidecar's image and for the two release archives, and from v0.8.0 also for the service's image and its chart. v0.7.0 and older have none. The GitHub CLI checks them:
 
 ```sh
-# the image, by digest
+# the sidecar's image, by digest
 gh attestation verify oci://ghcr.io/truvity/quota/quota-sidecar@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
+
+# the service's image and its chart, by their digests
+gh attestation verify oci://ghcr.io/truvity/quota/quota-service@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
+gh attestation verify oci://ghcr.io/truvity/charts/quota-service@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
 
 # an archive, after you downloaded it from the release
 gh attestation verify quota_X.Y.Z_linux_amd64.tar.gz --repo truvity/quota
@@ -134,9 +142,9 @@ The digest to check is that of the multi-architecture index, the one a deploymen
 
 ```sh
 docker buildx imagetools inspect ghcr.io/truvity/quota/quota-sidecar:X.Y.Z
+docker buildx imagetools inspect ghcr.io/truvity/quota/quota-service:X.Y.Z
+docker buildx imagetools inspect ghcr.io/truvity/charts/quota-service:X.Y.Z   # the chart's digest
 ```
-
-The image of `quota-service` (`ghcr.io/truvity/quota/quota-service`) and its [chart](charts/quota-service/README.md) (`ghcr.io/truvity/charts/quota-service`), from the first release that has them, are checked as the sidecar's image is, by their digests.
 
 A check that passes proves that the release workflow of this repository published this digest or this file. For an image or the chart, the signing step is the shared workflow that the command names. It does not prove that the code is free of faults.
 

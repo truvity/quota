@@ -15,6 +15,8 @@ What is built and what comes next, in order. The decisions are the [records](dec
 
 - **The sidecar** (v0.3.0). `cmd/quota-sidecar` serves the quota services and audit's emit service on one local socket, with the guard and the probe ([0008](decisions/0008-the-sidecars-deployment-shape.md)). It links no store driver: it reaches atoom's driver over a second socket (`--store-socket`).
 
+- **`quota-service`, its chart and the thin client** (v0.8.0, [0011](decisions/0011-quota-service.md)). The normal way to ask quota; [Next](#next) has what is left.
+
 Plans are not signed, by design (owner decision, 2026-12-10): a Plan is trusted by its delivery path ([0003](decisions/0003-the-plan-document.md)). Not built: a reload of Plans (they are fixed at block start), and the generated client for a non-Go language of step 3 below (step 4 is withdrawn).
 
 ## The steps
@@ -34,13 +36,13 @@ In order. Each step is one pull request or a few. A step that needs an atoom or 
 
 In this order.
 
-1. **`quota-service`** ([0011](decisions/0011-quota-service.md); nothing of it is released). In these steps:
-   1. the program `cmd/quota-service`, with its wall (TLS and a workload token) and its rights;
-   2. the separate table of limits, with its marker and the command that copies and compares limits;
-   3. the thin client and its test cases;
-   4. measured and tested as the record says;
-   5. released;
-   6. then the first product moves, and the other programs that call the Go library directly after it. A program without a network service gets [the same server inside itself](decisions/0011-quota-service.md#a-program-without-a-network-service), built when the first one needs it.
+1. **`quota-service`** ([0011](decisions/0011-quota-service.md)), released in v0.8.0:
+   1. the program `cmd/quota-service`, with its wall (TLS and a workload token) and its rights (built);
+   2. the separate table of limits, with its marker and the command that copies and compares limits (built);
+   3. the thin client and its test cases (built);
+   4. measured and tested as the record says (not done: it has not run in a cluster, and the time of a call is measured on one computer only);
+   5. released, with a Helm chart for PostgreSQL;
+   6. then the first product moves, and the other programs that call the Go library directly after it. A program without a network service gets [the same server inside itself](decisions/0011-quota-service.md#a-program-without-a-network-service), planned, built when the first one needs it.
 2. **The counter contract on rqlite.** The adapter reaches every engine through atoom's store port, and rqlite has a driver there. Built: the test (`rqlitecontract/`) and `just test-rqlite`, which pass by hand against the driver of atoom v0.45.0 over rqlite v10.6.6. CI does not run it yet; it runs the contract against PostgreSQL.
 3. **A usage event of every product** goes to `audit-receiver`, which audit builds in front of its queue ([audit's record 0052](https://github.com/truvity/audit/blob/master/docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)). It takes the place of the single helper program that was planned here for 0.8.0. The emit service of the sidecar stays until its last user has moved, and the quota service of the sidecar is not touched by this.
 

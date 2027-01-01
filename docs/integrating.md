@@ -2,9 +2,62 @@
 
 This is a worked path for a Go service that wants a ceiling on something a customer does, in a calendar period. It follows the reference integration in [url-shortener](https://github.com/truvity/url-shortener), pinned to the commit [`83af16e58`](https://github.com/truvity/url-shortener/tree/83af16e58f964faf0e720af70ab3d78bcf815015), so every excerpt below is real code that you can open.
 
-The terms (operation id, Plan, plan, block, sidecar) are defined in the [README](../README.md#terms). A service not written in Go uses the sidecar ([0008](decisions/0008-the-sidecars-deployment-shape.md)), which this page does not cover.
+The terms (operation id, Plan, plan, block, sidecar) are defined in the [README](../README.md#terms). **The normal way is [`quota-service`](#with-quota-service), asked over the network** ([0011](decisions/0011-quota-service.md)), released in v0.8.0. The rest of this page is [the library](#with-the-library-an-older-way), an older way, supported until the last user has moved.
 
-Planned, not released: `quota-service`, asked over the network, as the normal way, also in Go ([0011](decisions/0011-quota-service.md)). This page describes what is released today.
+## With quota-service
+
+The service runs beside your product, one for each product. It has not run in a cluster yet.
+
+1. **Declare the limits** in a Plan, as in [step 1](#1-declare-the-limits-in-a-plan).
+2. **Install** the service with its [chart](../charts/quota-service/README.md), which also says what the database needs. List your program as a caller with the right `spend`, and the program that writes limits with the right `limits`.
+3. **Give your pod** a projected ServiceAccount token with the audience `quota-service.<project>` ([calling it](../charts/quota-service/README.md#calling-it)), and the CA of the service's certificate.
+4. **Add the thin client,** a module of its own ([its page](../client/README.md)): `go get github.com/truvity/quota/client@v0.8.0`.
+5. **Ask before the work.** One client for the process; a rule for no answer for every meter. This is the client's compiled [example](../client/example_test.go), where `ca` holds the CA file:
+
+```go
+roots := x509.NewCertPool()
+if !roots.AppendCertsFromPEM(ca) {
+	return errors.New("no certificate in the CA file")
+}
+
+quota, err := client.New(client.Config{
+	BaseURL: "https://quota-service.example.svc:8443",
+	NewTransport: func() http.RoundTripper { // a new pool of connections on every call
+		return &http.Transport{
+			TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
+			ForceAttemptHTTP2:   true,
+			TLSHandshakeTimeout: 5 * time.Second,
+			IdleConnTimeout:     time.Minute,
+		}
+	},
+	Tokens:   client.FileToken("/var/run/quota/token"),
+	NoAnswer: map[string]client.Rule{"links-created": client.Refuse}, // as the Plan's fail mode
+	Hooks: client.Hooks{Decided: func(ctx context.Context, e client.Event) {
+		if e.Alert || e.Reason == client.ReasonNoAnswer {
+			slog.WarnContext(ctx, "quota", "meter", e.Meter, "reason", e.Reason, "work", e.Work, "code", e.Code, "server_reason", e.ServerReason)
+		}
+	}},
+})
+if err != nil {
+	return err
+}
+
+d, err := quota.Admit(ctx, &quotav1alpha1.AdmitRequest{
+	Product: "example", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID,
+	Meter: "links-created", Amount: 1, Id: operationID,
+})
+if err != nil {
+	return err // the caller went away, or the meter has no rule
+}
+if !d.Work {
+	return errors.New("refused: " + string(d.Reason))
+}
+// do the work
+```
+
+The operation id follows [step 4](#4-make-the-operation-id-at-the-start), and the usage event [step 7](#7-carry-the-operation-id-into-the-usage-event): the service records nothing. `SetLimit`, `GetLimit`, `DeleteLimit` and `Usage` are calls of the same client, and the service keeps the limits. [Record 0011](decisions/0011-quota-service.md#what-the-product-does) says what the product does with every answer. A product that moves from the library or the sidecar follows [moving a product](decisions/0011-quota-service.md#moving-a-product).
+
+## With the library, an older way
 
 The steps, in order:
 

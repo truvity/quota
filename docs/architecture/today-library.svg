@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 444" width="520" height="444" role="img" aria-labelledby="t d">
-<title id="t">Released today: the library in a Go product</title>
+<title id="t">An older way: the library in a Go product</title>
 <desc id="d">A Go product calls the quota library inside it, which counts in the store and reads limits from the product&#x27;s database. The emitter library sends the usage report to the queue for audit-writer.</desc>
 <style>
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -19,7 +19,7 @@ text{fill:#eef7f2}.on{fill:#04140d}
 }
 </style>
 <rect class="bg" width="520" height="444"/>
-<text x="10" y="20" class="l">Released today.</text>
+<text x="10" y="20" class="l">An older way, still supported.</text>
 <g class="hot"><path class="e" d="M72 158V232"/><path class="head" d="M72 232L66 221L78 221Z"/><path class="head" d="M72 158L78 169L66 169Z"/></g>
 <g class="hot"><path class="e" d="M188 158V232"/><path class="head" d="M188 232L182 221L194 221Z"/><path class="head" d="M188 158L194 169L182 169Z"/></g>
 <g class="hot"><path class="e" d="M390 158V232"/><path class="head" d="M390 232L384 221L396 221Z"/><text x="402" y="187" class="l">report</text></g>

@@ -2,34 +2,36 @@
 
 quota answers before the work: may this customer do one more? [audit](https://github.com/truvity/audit) writes down after the work: what happened, and what was used. This page shows how quota runs, one picture for each use case.
 
-**The normal way, a `quota-service` asked over the network, is planned. Nothing of it is released** ([record 0011](decisions/0011-quota-service.md)). **What runs today is a library in a Go product and `quota-sidecar` for the others:** see [Released today](#released-today).
+**The normal way is a `quota-service` asked over the network, released in v0.8.0** ([record 0011](decisions/0011-quota-service.md)). It has not run in a cluster yet. `audit-receiver`, and the same server inside a program, are planned. The library and the sidecar are [older ways](#older-ways-supported-until-the-last-user-has-moved).
 
 **How to read the pictures.** A dashed part is planned and not released. A solid part is released, or it is your own. Yellow is quota, green is audit, pink is an [atoom](https://atoom.id) driver, white is everything else. The numbers are the steps written under the picture. Dimmed parts take no part in that case.
 
 ## The normal way
 
-**State: Planned.**
+**State: quota's part released in v0.8.0; `audit-receiver` planned.**
 
-![Planned: a product asks its own quota-service before the work, which counts in the store through a driver. After the work the product reports the use to audit-receiver, in front of audit's queue and audit-writer.](architecture/overview.svg)
+![A product asks its own quota-service before the work, which counts in the store through a driver. After the work the product reports the use to audit-receiver, which is planned, in front of audit's queue and audit-writer.](architecture/overview.svg)
 
 1. Before the work, the product's thin client asks `quota-service`. It counts one more, or refuses at the limit.
 2. The product does the work only after a yes.
 3. After the work, the product reports the use through a thin client to `audit-receiver`, which is in front of audit's queue. Bills are built from audit's usage log, never from quota's counters.
 
-Each product has its own `quota-service`, in at least two copies. One never serves several products. quota and `audit-receiver` do not call each other. A product installs what it needs: one of the two, or both. The service needs Kubernetes, because its sign-in needs a token that Kubernetes issues. Elsewhere a program runs [the same server inside itself](decisions/0011-quota-service.md#a-program-without-a-network-service), and asks it with the same thin client.
+Until `audit-receiver` is released, a product sends its usage report as before, with audit's emitter library or the sidecar's emit service.
+
+Each product has its own `quota-service`, in at least two copies. One never serves several products. quota and `audit-receiver` do not call each other. A product installs what it needs: one of the two, or both. The service needs Kubernetes, because its sign-in needs a token that Kubernetes issues. Elsewhere a program will run [the same server inside itself](decisions/0011-quota-service.md#a-program-without-a-network-service), and ask it with the same thin client; that is planned.
 
 ## Who does what
 
 | Part | Where it runs | Its job | State |
 | --- | --- | --- | --- |
 | Product | Your program | Asks before the work. Does the work only after a yes. Reports the use after it. | Yours |
-| Thin client | Inside the product | Asks over the network, with a short time limit. Does what the product wrote down when there is no answer. | Planned |
-| `quota-service` | Beside its product, at least two copies | Checks the caller, counts, and keeps the customers' limits. | Planned |
+| Thin client | Inside the product | Asks over the network, with a short time limit. Does what the product wrote down when there is no answer. | Released (v0.8.0) |
+| `quota-service` | Beside its product, at least two copies | Checks the caller, counts, and keeps the customers' limits. | Released (v0.8.0) |
 | Store driver | Beside `quota-service` (one for counters, one for limits), beside the sidecar, or inside a Go product | Reaches the store through atoom's store port. | Released (atoom) |
 | Store | A database that the product's project owns | Holds what each customer used in the current period. | Yours |
-| Table of limits | In the store of `quota-service`, beside the counters | Holds each customer's own limit. Only `quota-service` writes it. | Planned |
-| quota library | Inside a product written in Go | Counts and answers yes or no. It cannot prove later what was used: that is audit's job. | Released |
-| `quota-sidecar` | A Go program in the pod of a product that is not in Go | Serves the quota calls and audit's emit calls on a local UNIX socket ([record 0008](decisions/0008-the-sidecars-deployment-shape.md)). | Released |
+| Table of limits | In the store of `quota-service`, beside the counters | Holds each customer's own limit. Only `quota-service` writes it. | Released (v0.8.0) |
+| quota library | Inside a product written in Go | Counts and answers yes or no. It cannot prove later what was used: that is audit's job. | Released, [older way](#older-ways-supported-until-the-last-user-has-moved) |
+| `quota-sidecar` | A Go program in the pod of a product that is not in Go | Serves the quota calls and audit's emit calls on a local UNIX socket ([record 0008](decisions/0008-the-sidecars-deployment-shape.md)). | Released, [older way](#older-ways-supported-until-the-last-user-has-moved) |
 | Product's database | The product | Holds each customer's own limit, for a product with the library. | Yours |
 | `audit-receiver` | In front of audit's queue | Takes the usage reports of every product ([audit's record 0052](https://github.com/truvity/audit/blob/master/docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)). | Planned |
 | Queue, `audit-writer` | audit | Keep and write the record ([audit](https://github.com/truvity/audit)). | Released |
@@ -38,9 +40,9 @@ Each product has its own `quota-service`, in at least two copies. One never serv
 
 ### Limited and billed
 
-The full path of one paid action. **State: Planned.**
+The full path of one paid action. **State: quota's part released in v0.8.0; `audit-receiver` planned.**
 
-![Planned: a product asks quota-service, which reads the limit and counts in the store. The product does the work, then reports it to audit-receiver, which puts it on the queue for audit-writer.](architecture/limited-and-billed.svg)
+![A product asks quota-service, which reads the limit and counts in the store. The product does the work, then reports it to audit-receiver, which is planned and puts it on the queue for audit-writer.](architecture/limited-and-billed.svg)
 
 1. **Product:** asks `quota-service`, with an id for this piece of work and its workload token.
 2. **quota-service:** checks the token and that the caller has the right `spend`.
@@ -55,9 +57,9 @@ Only the product knows whether the work was done, so it asks first and reports a
 
 ### May this customer do one more?
 
-The question before every paid action, in any language. **State: Planned.**
+The question before every paid action, in any language. **State: released in v0.8.0.** The thin client is in Go; a program in another language calls the [contract](quota-block.md) and follows [the client's rules](../client/testdata/README.md) itself.
 
-![Planned: a product asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.](architecture/one-more.svg)
+![A product asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.](architecture/one-more.svg)
 
 1. **Product:** asks, before the work, with an id for this piece of work. The whole question has 0.5 seconds.
 2. **quota-service:** checks the caller. A caller that is not listed is refused before its message is read. A request for another product than the service's own is refused.
@@ -69,9 +71,9 @@ A repeat with the same id gets the first answer back and is counted once, while 
 
 ### The limit is reached
 
-100 of 100 are used. **State: Planned.**
+100 of 100 are used. **State: released in v0.8.0.**
 
-![Planned: the store refuses the add at the ceiling, quota-service answers exhausted, and the product refuses the customer.](architecture/limit-reached.svg)
+![The store refuses the add at the ceiling, quota-service answers exhausted, and the product refuses the customer.](architecture/limit-reached.svg)
 
 1. **Product:** asks, as always.
 2. **Store:** refuses the add at the customer's ceiling, which the service has read first. The counter does not move.
@@ -80,9 +82,9 @@ A repeat with the same id gets the first answer back and is counted once, while 
 
 ### How much is left?
 
-For a page that the customer or support sees. **State: Planned.**
+For a page that the customer or support sees. **State: released in v0.8.0.**
 
-![Planned: a page or admin tool asks the product, which asks quota-service for the limits and the counters.](architecture/how-much-left.svg)
+![A page or admin tool asks the product, which asks quota-service for the limits and the counters.](architecture/how-much-left.svg)
 
 1. **Page or admin tool:** asks the product for the standing of one customer.
 2. **Product:** calls `Usage`. The rights `spend` and `limits` both allow it.
@@ -92,9 +94,9 @@ For a page that the customer or support sees. **State: Planned.**
 
 ### Change a customer's limit
 
-A customer buys a bigger tariff. **State: Planned.**
+A customer buys a bigger tariff. **State: quota's part released in v0.8.0; `audit-receiver` planned.**
 
-![Planned: a program with the right limits sends the new limit to quota-service, which stores it in its own table. The program reports the change to audit.](architecture/change-limit.svg)
+![A program with the right limits sends the new limit to quota-service, which stores it in its own table. The program reports the change to audit, through audit-receiver, which is planned.](architecture/change-limit.svg)
 
 1. **Program that writes limits:** calls `SetLimit` with the ceiling that follows from the customer's tier. It runs under a service account of its own.
 2. **quota-service:** checks that the caller has the right `limits`. The right `spend` cannot set or delete a limit.
@@ -106,9 +108,9 @@ The tier that a customer bought stays a fact of the product. One program writes 
 
 ### The store does not answer
 
-The Plan says what happens. **State: Planned.**
+The Plan says what happens. **State: released in v0.8.0.**
 
-![Planned: the store does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to the product.](architecture/store-down.svg)
+![The store does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to the product.](architecture/store-down.svg)
 
 1. **Product:** asks.
 2. **Store:** does not answer. The service gives its store calls a time limit of their own, shorter than the client's.
@@ -119,35 +121,35 @@ Both copies stay ready while the store is down, so that the Plan can decide. A t
 
 ### `quota-service` does not answer
 
-The product's written rule says what happens. **State: Planned.**
+The product's written rule says what happens. **State: released in v0.8.0; `audit-receiver` planned.**
 
-![Planned: the product gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.](architecture/service-down.svg)
+![The product gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.](architecture/service-down.svg)
 
 1. **Product:** asks. A first try has 0.2 seconds.
 2. **Thin client:** pauses about 0.05 seconds, with a random part, and repeats at most once, with the same id, on a new connection. All of it takes at most 0.5 seconds.
 3. **Product:** refuses or lets the work pass, as it wrote down for this meter. There is no default. It logs and counts the case.
 4. **If the work passed:** it is not counted here, and audit still records the use. The ceiling can be passed by that amount.
 
-Only "no answer" may let work pass. A wrong path, a wrong token or a caller that is not listed stays wrong for ever, and would switch the limit off in silence. For a token that is refused, the product reads it again, repeats once, then refuses and alerts. Some faults of the installation still look like no answer, such as a wrong address or a wrong CA: so no answer for more than five minutes is an alert. The time values are first guesses until they are measured. [Record 0011](decisions/0011-quota-service.md#what-the-product-does) says what the product does with every answer.
+Only "no answer" may let work pass. A wrong path, a wrong token or a caller that is not listed stays wrong for ever, and would switch the limit off in silence. For a token that is refused, the product reads it again, repeats once, then refuses and alerts. Some faults of the installation still look like no answer, such as a wrong address or a wrong CA: so no answer for more than five minutes is an alert. The time values are first guesses until they are measured in a cluster. [Record 0011](decisions/0011-quota-service.md#what-the-product-does) says what the product does with every answer.
 
 ### The store or its driver is exchanged
 
-The product is not touched. **State: Planned.**
+The product is not touched. **State: released in v0.8.0.** The chart is made and tested with PostgreSQL only.
 
-![Planned: the store driver beside quota-service, or the store, is exchanged. The product and its calls stay as they are.](architecture/exchange-store.svg)
+![The store driver beside quota-service, or the store, is exchanged. The product and its calls stay as they are.](architecture/exchange-store.svg)
 
 1. **Installation:** puts another driver beside `quota-service`, in a container of its own.
 2. **quota-service:** reaches it over the same local socket. The service needs no build. Its copies are replaced one after the other.
 3. **A move to another store** is still an event. Counters that start at 0 give every customer a new allowance, and two copies on two stores count apart. So the move is made at the edge of a period, or the writers are stopped while the counters are copied. The limits are copied and compared first.
 4. **Product:** asks as before. It needs no build, no release and no restart.
 
-## Released today
+## Older ways, supported until the last user has moved
 
-This is what runs now. quota is a library in a Go product, or a sidecar beside any other product. The calls are the same. A product moves to `quota-service` as [record 0011](decisions/0011-quota-service.md#moving-a-product) says, and [the plan](plan.md) says what is built first. Once it is released, no new program starts with the library. A program that has no place for a service that runs all the time, such as a function or a single host, will run [the same server inside itself](decisions/0011-quota-service.md#a-program-without-a-network-service).
+quota is also a library in a Go product, or a sidecar beside a product that is not in Go. The calls are the same. Both stay supported until the last user has moved to `quota-service`, as [record 0011](decisions/0011-quota-service.md#moving-a-product) says. No new program starts with them. A program that has no place for a service that runs all the time, such as a function or a single host, will run [the same server inside itself](decisions/0011-quota-service.md#a-program-without-a-network-service); that is planned.
 
 ### The library in a Go product
 
-As in [url-shortener](https://github.com/truvity/url-shortener). **State: Released.**
+As in [url-shortener](https://github.com/truvity/url-shortener). **State: released.**
 
 ![A Go product calls the quota library inside it, which counts in the store and reads limits from the product's database. The emitter library sends the usage report to the queue for audit-writer.](architecture/today-library.svg)
 
@@ -157,11 +159,11 @@ As in [url-shortener](https://github.com/truvity/url-shortener). **State: Releas
 4. **Product:** after the work, sends one usage record to the queue with audit's emitter library. If the queue does not take it, the call fails.
 5. **audit-writer:** writes it. The part of audit that reads the log for a bill is not released yet.
 
-`SetLimit` stores a limit in the product's database, and the product reports the change to audit. If the store does not answer, the Plan's fail mode for the meter decides, as in [the planned case](#the-store-does-not-answer). There is no default.
+`SetLimit` stores a limit in the product's database, and the product reports the change to audit. If the store does not answer, the Plan's fail mode for the meter decides, as in [the normal way](#the-store-does-not-answer). There is no default.
 
 ### `quota-sidecar`
 
-For a product that is not in Go. **State: Released.**
+For a product that is not in Go. **State: released.**
 
 ![A product that is not in Go asks quota-sidecar over a local socket in its pod. The sidecar counts in the store, which holds the limits too, and sends usage reports to the queue for audit-writer.](architecture/today-sidecar.svg)
 
@@ -171,11 +173,11 @@ For a product that is not in Go. **State: Released.**
 4. **Product:** after the work, reports the use to audit's emit service on the same socket. That service refuses an event that names a person.
 5. **audit-writer:** writes it.
 
-If `quota-sidecar` does not answer, the product gets no decision and must choose on its own. No generated client for a language other than Go is built.
+If `quota-sidecar` does not answer, the product gets no decision and must choose on its own. No generated client for a language other than Go is built for it.
 
 ## The store
 
-quota knows only atoom's [store port](https://github.com/truvity/atoom/blob/master/store/docs/store-port.md). The engine behind the port can be PostgreSQL, DynamoDB or rqlite, and an in-memory store serves tests. In the pictures this is "any store".
+quota knows only atoom's [store port](https://github.com/truvity/atoom/blob/master/store/docs/store-port.md). The engine behind the port can be PostgreSQL, DynamoDB or rqlite, and an in-memory store serves tests. In the pictures this is "any store". The chart of `quota-service` is for PostgreSQL only.
 
 - Today CI runs quota's counter contract against PostgreSQL.
 - The contract also passes on rqlite, through the driver of atoom v0.45.0. That test is run by hand (`just test-rqlite`), not in CI yet.
