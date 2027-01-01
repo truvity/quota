@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +57,54 @@ func TestStoreLimitKeepsTheRefusalAtTheCeiling(t *testing.T) {
 func TestMarkerKeyIsNoLimitsKey(t *testing.T) {
 	if strings.HasPrefix(markerKey, "limit/") || strings.Count(markerKey, "/") == 3 {
 		t.Fatalf("%q can be a limit's or a counter's key", markerKey)
+	}
+}
+
+func TestALongerDeadlineIsCut(t *testing.T) {
+	var got time.Duration
+	h := cut(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		until, _ := r.Context().Deadline()
+		got = time.Until(until)
+	}), maxDeadline)
+	for _, tc := range []struct{ asked, most, least time.Duration }{
+		{time.Hour, maxDeadline, maxDeadline - time.Second},
+		{0, maxDeadline, maxDeadline - time.Second},
+		{time.Second, time.Second, 0},
+	} {
+		ctx, cancel := context.Background(), context.CancelFunc(func() {})
+		if tc.asked > 0 {
+			ctx, cancel = context.WithTimeout(ctx, tc.asked)
+		}
+		h.ServeHTTP(nil, (&http.Request{}).WithContext(ctx))
+		cancel()
+		if got > tc.most || got <= tc.least {
+			t.Errorf("asked %s: %s", tc.asked, got)
+		}
+	}
+}
+
+func TestBudgets(t *testing.T) {
+	b := budgets{question: 150 * time.Millisecond, write: time.Second, meters: 3, deadline: time.Second}
+	if got := b.listenerDeadline(); got != 1500*time.Millisecond {
+		t.Errorf("the listener's deadline: %s", got)
+	}
+	for procedure, want := range map[string]time.Duration{
+		quotav1alpha1connect.QuotaServiceAdmitProcedure:       150 * time.Millisecond,
+		quotav1alpha1connect.QuotaServiceGetLimitProcedure:    150 * time.Millisecond,
+		quotav1alpha1connect.QuotaServiceSetLimitProcedure:    time.Second,
+		quotav1alpha1connect.QuotaServiceDeleteLimitProcedure: time.Second,
+		quotav1alpha1connect.QuotaServiceUsageProcedure:       210 * time.Millisecond,
+	} {
+		if got := b.of(procedure); got != want {
+			t.Errorf("%s: %s, want %s", procedure, got, want)
+		}
+	}
+	usage := quotav1alpha1connect.QuotaServiceUsageProcedure
+	if got := (budgets{question: 150 * time.Millisecond, meters: 500}).of(usage); got != usageMost {
+		t.Errorf("many meters: %s", got)
+	}
+	if got := (budgets{question: 3 * time.Second, meters: 1}).of(usage); got != 3*time.Second {
+		t.Errorf("a long --store-timeout: %s", got)
 	}
 }
 

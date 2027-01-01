@@ -27,7 +27,17 @@ import (
 // driver is a TEST ONLY atoom item-port driver over quota.Memory, with what atoomstore calls.
 type driver struct {
 	storev1alpha1connect.UnimplementedItemServiceHandler
-	mem *quota.Memory
+	mem  *quota.Memory
+	slow time.Duration // of each Get and Add; a call whose deadline passes in it is given up, as a driver does
+}
+
+func (d driver) wait(ctx context.Context) error {
+	select {
+	case <-time.After(d.slow):
+		return nil
+	case <-ctx.Done():
+		return connect.NewError(connect.CodeDeadlineExceeded, ctx.Err())
+	}
 }
 
 func (d driver) Capabilities(context.Context, *connect.Request[storev1alpha1.CapabilitiesRequest]) (*connect.Response[storev1alpha1.CapabilitiesResponse], error) {
@@ -37,6 +47,9 @@ func (d driver) Capabilities(context.Context, *connect.Request[storev1alpha1.Cap
 }
 
 func (d driver) Get(ctx context.Context, req *connect.Request[storev1alpha1.ItemGetRequest]) (*connect.Response[storev1alpha1.ItemGetResponse], error) {
+	if err := d.wait(ctx); err != nil {
+		return nil, err
+	}
 	key := string(req.Msg.GetKey())
 	item := &storev1alpha1.DriverItem{Key: req.Msg.GetKey(), Version: 1}
 	if v, found, err := d.mem.GetItem(ctx, key); err != nil {
@@ -54,6 +67,9 @@ func (d driver) Get(ctx context.Context, req *connect.Request[storev1alpha1.Item
 }
 
 func (d driver) Add(ctx context.Context, req *connect.Request[storev1alpha1.AddRequest]) (*connect.Response[storev1alpha1.AddResponse], error) {
+	if err := d.wait(ctx); err != nil {
+		return nil, err
+	}
 	m := req.Msg
 	res, err := d.mem.Add(ctx, string(m.GetKey()), m.GetDelta(), m.GetCeiling(), m.GetExpiresAt().AsTime(), m.GetIdempotencyKey())
 	if errors.Is(err, quota.ErrCeiling) {
@@ -84,6 +100,11 @@ func (d driver) Transact(ctx context.Context, req *connect.Request[storev1alpha1
 // serveDriver serves a driver over mem on a socket and returns its path.
 func serveDriver(t *testing.T, mem *quota.Memory) string {
 	t.Helper()
+	return serveSlowDriver(t, mem, 0)
+}
+
+func serveSlowDriver(t *testing.T, mem *quota.Memory, slow time.Duration) string {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "q") // short: a socket's path has a small limit
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +112,7 @@ func serveDriver(t *testing.T, mem *quota.Memory) string {
 	path := filepath.Join(dir, "s")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	p, h := storev1alpha1connect.NewItemServiceHandler(driver{mem: mem})
+	p, h := storev1alpha1connect.NewItemServiceHandler(driver{mem: mem, slow: slow})
 	go func() { done <- socket.Serve(ctx, socket.Config{Socket: path}, p, h) }()
 	t.Cleanup(func() {
 		cancel()
@@ -137,7 +158,7 @@ func TestOverDrivers(t *testing.T) {
 	if s, out := command(t, copyArgs...); s != 1 || !strings.Contains(out, "no marker") {
 		t.Fatalf("copy into a store without the marker: %d %s", s, out)
 	}
-	if s, out := command(t, "init-limits", "--limits-store-socket", limitsSocket); s != 0 {
+	if s, out := command(t, "init-limits", "--limits-store-socket", limitsSocket, "--plan", e.planFile); s != 0 {
 		t.Fatalf("init-limits: %d %s", s, out)
 	}
 	if s, out := command(t, copyArgs...); s != 0 || !strings.Contains(out, "listed 2, copied 1, there already 0, without a limit in the source 1, different 0, failed 0") {
@@ -147,7 +168,7 @@ func TestOverDrivers(t *testing.T) {
 	if s, out := command(t, copyArgs...); s != 0 || !strings.Contains(out, "copied 0, there already 1") {
 		t.Fatalf("a second copy-limits: %d %s", s, out)
 	}
-	if s, out := command(t, "init-limits", "--limits-store-socket", limitsSocket); s != 1 || !strings.Contains(out, "there already") {
+	if s, out := command(t, "init-limits", "--limits-store-socket", limitsSocket, "--plan", e.planFile); s != 1 || !strings.Contains(out, "there already") {
 		t.Fatalf("a second init-limits: %d %s", s, out)
 	}
 	if _, out := command(t, "init-limits", "-h"); !strings.Contains(out, "only for a new, empty table") && !strings.Contains(out, "Only for a new, empty table") {
@@ -166,7 +187,7 @@ func TestOverDrivers(t *testing.T) {
 		}
 		return l.Ceiling
 	}
-	if err := quota.ItemLimits(limitsMem).PutLimit(context.Background(), blocked, quota.Limit{Ceiling: 5, UpdatedAt: time.Now()}); err != nil {
+	if err := quota.ItemLimits(limitsMem).PutLimit(context.Background(), blocked, quota.Limit{Ceiling: 5, UpdatedAt: time.Now().Add(-24 * time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	if s, out := command(t, copyArgs...); s != 1 || !strings.Contains(out, "not overwritten") || !strings.Contains(out, "different 1") || blockedCeiling() != 5 {

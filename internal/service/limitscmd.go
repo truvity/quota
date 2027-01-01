@@ -2,7 +2,10 @@ package service
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -54,17 +57,31 @@ func openItems(ctx context.Context, name, path string) (quota.Items, error) {
 }
 
 // initHelp is the help of init-limits.
-const initHelp = `usage: quota-service init-limits --limits-store-socket <path>
+const initHelp = `usage: quota-service init-limits --limits-store-socket <path> --plan <file> [--remove]
 
-Writes the marker into the limits' table, once. Only for a new, empty table. After a restore the marker comes
-back with the data; if it does not, the restore is not complete. It refuses when the marker is there already.
+Writes the marker of the Plan's product into the limits' table, once. Only for a new, empty table. After a
+restore the marker comes back with the data; if it does not, the restore is not complete. It refuses when a
+marker is there already.
+
+Give it the limits' socket, never the counters'. A marker in the counters' table makes quota-service refuse to
+start ("both sockets lead to one table"). The way back is --remove with the counters' socket: it deletes the
+one item quota-service/limits-marker, and only when that is this product's.
+
 `
 
-// initLimits is quota-service init-limits: it writes the marker into the limits' store.
+// writeMarker writes the marker of product.
+func writeMarker(ctx context.Context, items quota.Items, product string) error {
+	return items.PutItem(ctx, markerKey, []byte(markerValue(product)))
+}
+
+// initLimits is quota-service init-limits: it writes the marker into the limits' store, or removes it.
 func initLimits(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("quota-service init-limits", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	var plans host.PlanList
 	path := fs.String("limits-store-socket", "", "the socket of the driver of the limits' table (required)")
+	fs.Var(&plans, "plan", "the Plan document of the product whose table this is (required)")
+	remove := fs.Bool("remove", false, "remove the marker of the Plan's product instead")
 	fs.Usage = func() {
 		_, _ = io.WriteString(stderr, initHelp)
 		fs.PrintDefaults()
@@ -72,8 +89,12 @@ func initLimits(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
-	if *path == "" || fs.NArg() != 0 {
-		return usagef("--limits-store-socket is required, and no argument is taken")
+	if *path == "" || len(plans) == 0 || fs.NArg() != 0 {
+		return usagef("--limits-store-socket and --plan are required, and no argument is taken")
+	}
+	product, err := oneProductOf(plans)
+	if err != nil {
+		return err
 	}
 	items, err := openItems(ctx, "--limits-store-socket", *path)
 	if err != nil {
@@ -81,13 +102,30 @@ func initLimits(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	}
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	switch present, err := readMarker(ctx, items); {
-	case err != nil:
+	have, found, err := readMarker(ctx, items)
+	if err != nil {
 		return err
-	case present:
-		return errors.New("the marker is there already: init-limits is only for a new, empty table")
 	}
-	if err := writeMarker(ctx, items); err != nil {
+	if *remove {
+		switch {
+		case !found:
+			return errors.New("there is no marker to remove")
+		case have != markerValue(product):
+			return errors.New("the marker there is not this product's: it is left")
+		}
+		if err := items.DeleteItem(ctx, markerKey); err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintln(stdout, "the marker is removed")
+		return nil
+	}
+	switch {
+	case found && have == markerValue(product):
+		return errors.New("the marker is there already: init-limits is only for a new, empty table")
+	case found:
+		return errors.New("the table holds the marker of another product: it is left")
+	}
+	if err := writeMarker(ctx, items, product); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintln(stdout, "the marker is written")
@@ -133,12 +171,42 @@ func readList(ctx context.Context, r io.Reader, plans []*quota.Plan) ([]listed, 
 	return out, nil
 }
 
-// errDifferent is a copy that does not compare equal.
-var errDifferent = errors.New("the two stores differ")
+// errDifferent is a copy that does not compare equal, and errNothing one that had nothing to copy.
+var (
+	errDifferent = errors.New("the two stores differ")
+	errNothing   = errors.New("no listed customer has a limit in the source: is it the right one, and the right list?")
+)
+
+// probeKey is no limit's key. An item written under it in the target and seen in the source says that both are one table.
+const probeKey = "quota-service/copy-probe"
+
+// oneTableUnder says whether from and to lead to one table. It writes to the target only, and removes what it wrote.
+func oneTableUnder(ctx context.Context, from, to quota.Items) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return false, err
+	}
+	value := []byte(hex.EncodeToString(b[:]))
+	if err := to.PutItem(ctx, probeKey, value); err != nil {
+		return false, fmt.Errorf("--to: %w", err)
+	}
+	seen, found, errFrom := from.GetItem(ctx, probeKey)
+	if err := to.DeleteItem(ctx, probeKey); err != nil {
+		return false, fmt.Errorf("--to: %w", err)
+	}
+	if errFrom != nil {
+		return false, fmt.Errorf("--from: %w", errFrom)
+	}
+	return found && bytes.Equal(seen, value), nil
+}
 
 // copyLimits copies the limit of each listed customer and meter from one store to the other, one at a time, and then compares them. It
 // never scans and never deletes: a limit that the source lacks and the target has is reported and left. A limit of the target that
-// differs from the source's is reported and left too, unless overwrite says otherwise: it may be the newer one. showIDs adds the customer's id to
+// differs from the source's is reported and left too, unless overwrite says otherwise, and also then when it is the newer one by the
+// time of its write. Two limits are one when their ceiling and the time they take effect are: the time of the write says which of two
+// is the newer and nothing else. showIDs adds the customer's id to
 // a line about a difference, and the text of a store's error, which can hold it.
 func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showIDs, overwrite bool, stdout io.Writer) error {
 	source, target := quota.ItemLimits(from), quota.ItemLimits(to)
@@ -158,7 +226,7 @@ func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showID
 		return limits.GetLimit(ctx, r)
 	}
 
-	var copied, same, kept, none, failed, different int
+	var copied, same, kept, newer, none, failed, different int
 	for _, l := range list {
 		v, found, err := get(source, l.r)
 		switch {
@@ -167,6 +235,9 @@ func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showID
 			say(l, "the source could not be read", err)
 		case !found:
 			none++
+			if showIDs {
+				say(l, "no limit in the source", nil)
+			}
 		default:
 			old, there, err := get(target, l.r)
 			switch {
@@ -179,6 +250,10 @@ func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showID
 				continue
 			case there && !overwrite:
 				kept++ // the comparison below reports it
+				continue
+			case there && old.UpdatedAt.After(v.UpdatedAt):
+				newer++
+				say(l, "the target's limit is newer than the source's: not overwritten", nil)
 				continue
 			}
 			put, cancel := context.WithTimeout(ctx, commandTimeout)
@@ -215,17 +290,26 @@ func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showID
 	if kept > 0 {
 		_, _ = fmt.Fprintf(stdout, "%d limits of the target differ and were not overwritten: --overwrite replaces them\n", kept)
 	}
+	if newer > 0 {
+		_, _ = fmt.Fprintf(stdout, "%d limits of the target are newer than the source's and were not overwritten\n", newer)
+	}
+	if none > 0 {
+		_, _ = fmt.Fprintf(stdout, "%d of the %d listed have no limit in the source (--show-ids names them)\n", none, len(list))
+	}
 	_, _ = fmt.Fprintf(stdout, "listed %d, copied %d, there already %d, without a limit in the source %d, different %d, failed %d\n",
 		len(list), copied, same, none, different, failed)
 	if different > 0 || failed > 0 {
 		return errDifferent
+	}
+	if none == len(list) {
+		return errNothing
 	}
 	return nil
 }
 
 // equalLimits says whether two stored limits are one.
 func equalLimits(a, b quota.Limit) bool {
-	return a.Ceiling == b.Ceiling && a.UpdatedAt.Equal(b.UpdatedAt) && a.ValidFrom.Equal(b.ValidFrom)
+	return a.Ceiling == b.Ceiling && a.ValidFrom.Equal(b.ValidFrom)
 }
 
 // copyHelp is the help of copy-limits.
@@ -274,6 +358,13 @@ func copyLimitsCommand(ctx context.Context, args []string, stdout, stderr io.Wri
 	if err != nil {
 		return err
 	}
+	if len(entries) == 0 {
+		return errors.New("--list names no customer")
+	}
+	product, err := oneProductOf(plans)
+	if err != nil {
+		return err
+	}
 	source, err := openItems(ctx, "--from", *from)
 	if err != nil {
 		return err
@@ -284,12 +375,14 @@ func copyLimitsCommand(ctx context.Context, args []string, stdout, stderr io.Wri
 	}
 	check, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	present, err := readMarker(check, target)
-	if err != nil {
+	if err := checkMarker(check, target, product); err != nil {
 		return fmt.Errorf("--to: %w", err)
 	}
-	if !present {
-		return fmt.Errorf("--to: %w", errNoMarker)
+	switch one, err := oneTableUnder(ctx, source, target); {
+	case err != nil:
+		return err
+	case one:
+		return errors.New("--from and --to lead to one table: there is nothing to copy")
 	}
 	return copyLimits(ctx, source, target, entries, *showIDs, *overwrite, stdout)
 }

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	stdlog "log"
 	"log/slog"
 	"net"
 	"os"
@@ -41,6 +42,14 @@ const (
 	defaultDeadline = time.Second
 	// defaultStoreTimeout is the limit of all store calls of one question, below a client's first try of 200 ms.
 	defaultStoreTimeout = 150 * time.Millisecond
+	// defaultWriteTimeout is the limit of all store calls of SetLimit and DeleteLimit, which nobody's work waits for.
+	defaultWriteTimeout = time.Second
+	// maxDeadline is the longest deadline of a call, and so the most of each time limit: below the 5 seconds atom's listener gives
+	// the running calls when it stops. A caller's longer deadline is cut to it.
+	maxDeadline = 4 * time.Second
+	// maxMessage is the largest message of a call, on the wire and once decompressed. The largest message of the contract is under
+	// 1 KiB but for the field authorization, which this service does not read.
+	maxMessage = 64 << 10
 )
 
 // Deps are what a test gives in place of what the flags make.
@@ -127,6 +136,7 @@ type settings struct {
 	lifetime     time.Duration
 	deadline     time.Duration
 	storeTimeout time.Duration
+	writeTimeout time.Duration
 	// metrics and telemetry are atoom's flags --metrics and --otel-allow-plain-http.
 	metrics   socket.Metrics
 	telemetry otel.Options
@@ -156,6 +166,7 @@ func (s *settings) register(fs *flag.FlagSet) {
 	fs.StringVar(&s.healthListen, "health-listen", "", "the TCP address of the health port: GET /livez and /readyz (required by serve)")
 	fs.DurationVar(&s.deadline, "default-deadline", defaultDeadline, "the deadline of a call that carries none")
 	fs.DurationVar(&s.storeTimeout, "store-timeout", defaultStoreTimeout, "the limit of all store calls of one question")
+	fs.DurationVar(&s.writeTimeout, "store-write-timeout", defaultWriteTimeout, "the limit of all store calls of SetLimit and DeleteLimit")
 	s.metrics.Register(fs)
 	s.telemetry.Register(fs)
 }
@@ -170,16 +181,19 @@ func (s *settings) load(fs *flag.FlagSet) ([]*quota.Plan, error) {
 		return nil, usagef("unexpected argument %q", fs.Arg(0))
 	}
 	// The audience is held to its form, so that a token of another service can never be what this one asks for.
-	if project, ok := strings.CutPrefix(s.audience(), audiencePrefix); !ok || project == "" {
-		return nil, usagef("--token-audience is required, as %s<project>", audiencePrefix)
+	if project, ok := strings.CutPrefix(s.audience(), audiencePrefix); !ok || !namespaceRE.MatchString(project) {
+		return nil, usagef("--token-audience is required, as %s<project>, the project a name of a-z, 0-9 and '-'", audiencePrefix)
 	}
 	switch {
 	case len(s.callers) == 0:
 		return nil, usagef("--caller is required: the service has no default caller")
 	case len(s.plans) == 0:
 		return nil, usagef("--plan is required")
-	case s.deadline <= 0 || s.storeTimeout <= 0:
-		return nil, usagef("--default-deadline and --store-timeout must be above 0")
+	case s.deadline <= 0 || s.storeTimeout <= 0 || s.writeTimeout <= 0:
+		return nil, usagef("--default-deadline, --store-timeout and --store-write-timeout must be above 0")
+	case s.deadline > maxDeadline || s.writeTimeout > maxDeadline-writeMargin:
+		return nil, usagef("--default-deadline must be at most %s and --store-write-timeout at most %s, below the stop's grace",
+			maxDeadline, maxDeadline-writeMargin)
 	case s.storeTimeout >= s.deadline:
 		return nil, usagef("--store-timeout must be below --default-deadline")
 	case s.storeSocket != "" && s.limitsSocket != "" && samePath(s.storeSocket, s.limitsSocket):
@@ -190,6 +204,18 @@ func (s *settings) load(fs *flag.FlagSet) ([]*quota.Plan, error) {
 		return nil, err
 	}
 	return plans, oneProduct(plans)
+}
+
+// oneProductOf is the product of the Plans of the files.
+func oneProductOf(files host.PlanList) (string, error) {
+	plans, err := files.Read()
+	if err != nil {
+		return "", err
+	}
+	if err := oneProduct(plans); err != nil {
+		return "", err
+	}
+	return plans[0].Product, nil
 }
 
 // oneProduct refuses Plans of more than one product: one service serves one product, so that a fault reaches one (record 0011).
@@ -226,7 +252,7 @@ func oneTable(ctx context.Context, counter quota.Counter) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, markerTimeout)
 	defer cancel()
-	switch present, err := readMarker(ctx, items); {
+	switch _, present, err := readMarker(ctx, items); {
 	case err != nil:
 		return err
 	case present:
@@ -334,15 +360,26 @@ func (s *settings) run(ctx context.Context, version string, plans []*quota.Plan,
 	stopLog := report.start()
 	defer stopLog()
 	cfg.Allow = s.callers.allow()
-	cfg.DefaultDeadline = s.deadline
+	b := budgets{question: s.storeTimeout, write: s.writeTimeout, deadline: s.deadline}
+	for _, p := range plans {
+		b.meters += len(p.Lines)
+	}
+	cfg.DefaultDeadline = b.listenerDeadline()
 	cfg.OnRefused = report.refused
 	cfg.Logger = slog.New(withoutRefusals{log.Handler()})
+	cfg.ReadMaxBytes = maxMessage
+	// A failed TLS handshake is a line of the standard logger, one for each.
+	previous := stdlog.Writer()
+	stdlog.SetOutput(handshakeLog{report: report, next: previous})
+	defer stdlog.SetOutput(previous)
 
 	d := Deps{}
 	if deps != nil {
 		d = *deps
 	} else {
-		if d.Counter, err = host.OpenStore(ctx, s.storeSocket); err != nil {
+		open, cancelOpen := context.WithTimeout(ctx, commandTimeout)
+		defer cancelOpen()
+		if d.Counter, err = host.OpenStore(open, s.storeSocket); err != nil {
 			return err
 		}
 		if d.LimitItems, err = openItems(ctx, "--limits-store-socket", s.limitsSocket); err != nil {
@@ -352,7 +389,7 @@ func (s *settings) run(ctx context.Context, version string, plans []*quota.Plan,
 	if d.Counter == nil || d.LimitItems == nil {
 		return errors.New("no store of the counters, or none of the limits")
 	}
-	limits := newMarked(d.LimitItems)
+	limits := newMarked(d.LimitItems, plans[0].Product)
 	limits.missing = report.markerMissing
 	switch err := oneTable(ctx, d.Counter); {
 	case errors.Is(err, errOneTable):
@@ -391,13 +428,13 @@ func (s *settings) run(ctx context.Context, version string, plans []*quota.Plan,
 	defer closeHealth()
 
 	log.Info("quota-service serves", "version", host.Version(version), "audience", s.audience(), "callers", s.callers.String(),
-		"product", plans[0].Product, "token_max_lifetime", s.lifetime, "default_deadline", s.deadline, "store_timeout", s.storeTimeout)
+		"product", plans[0].Product, "token_max_lifetime", s.lifetime, "default_deadline", s.deadline, "store_timeout", s.storeTimeout, "store_write_timeout", s.writeTimeout)
 	if d.Listening != nil {
 		d.Listening(bound.Addr(), healthLn.Addr())
 	}
 
-	path, h := block.Handler(connect.WithInterceptors(budget(s.storeTimeout), limits.afterUsage(store, report.quotaEvent)))
-	if err := bound.Serve(ctx, path, h); err != nil {
+	path, h := block.Handler(connect.WithInterceptors(b.interceptor(), limits.afterUsage(store, report.quotaEvent)))
+	if err := bound.Serve(ctx, path, cut(h, maxDeadline)); err != nil {
 		return err
 	}
 	stopLog() // before the last line, so that it is the last

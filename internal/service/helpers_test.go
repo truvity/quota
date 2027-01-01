@@ -286,7 +286,7 @@ func (d *deaf) GetItem(_ context.Context, key string) ([]byte, bool, error) {
 
 // withMarker is items with the marker of a store of limits written, as init-limits writes it.
 func withMarker(items quota.Items) quota.Items {
-	if err := items.PutItem(context.Background(), service.MarkerKey, []byte(service.MarkerValue)); err != nil {
+	if err := items.PutItem(context.Background(), service.MarkerKey, []byte(service.MarkerValue(product))); err != nil {
 		panic(err)
 	}
 	return items
