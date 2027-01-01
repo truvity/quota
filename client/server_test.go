@@ -1,0 +1,199 @@
+package client_test
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/truvity/quota/client"
+	quotav1alpha1 "github.com/truvity/quota/client/gen/quotaclient/v1alpha1"
+)
+
+// behaviour is what the server does with one request (testdata/README.md).
+type behaviour struct {
+	Answer json.RawMessage `json:"answer"`
+	Error  *struct {
+		Status int    `json:"status"`
+		Code   string `json:"code"`
+		Reason string `json:"reason"`
+	} `json:"error"`
+	Raw *struct {
+		Status      int    `json:"status"`
+		ContentType string `json:"contentType"`
+		Body        string `json:"body"`
+	} `json:"raw"`
+	Hang bool `json:"hang"`
+	Drop bool `json:"drop"`
+}
+
+// seen is one request as the server got it.
+type seen struct {
+	path, token, contentType, remote string
+	proto                            int
+	body                             []byte
+}
+
+type server struct {
+	*httptest.Server
+	t *testing.T
+
+	mu     sync.Mutex
+	script []behaviour
+	got    []seen
+}
+
+type netConnKey struct{}
+
+func newServer(t *testing.T) *server {
+	t.Helper()
+	s := &server{t: t}
+	s.Server = httptest.NewUnstartedServer(http.HandlerFunc(s.serve))
+	s.EnableHTTP2 = true
+	s.Config.ConnContext = func(ctx context.Context, c net.Conn) context.Context { return context.WithValue(ctx, netConnKey{}, c) }
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.StartTLS()
+	t.Cleanup(s.Close)
+	return s
+}
+
+// transports is the factory of the client under test: a new pool of HTTP/2 connections on every call.
+func (s *server) transports() func() http.RoundTripper {
+	roots := x509.NewCertPool()
+	roots.AddCert(s.Certificate())
+	return func() http.RoundTripper {
+		return &http.Transport{
+			TLSClientConfig:   &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
+			ForceAttemptHTTP2: true,
+			IdleConnTimeout:   time.Minute,
+		}
+	}
+}
+
+func (s *server) play(script ...behaviour) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.script = script
+}
+
+func (s *server) requests() []seen {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]seen(nil), s.got...)
+}
+
+func (s *server) serve(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	q := seen{
+		path: r.URL.Path, token: strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), contentType: r.Header.Get("Content-Type"),
+		remote: r.RemoteAddr, proto: r.ProtoMajor, body: body,
+	}
+	s.got = append(s.got, q)
+	var b behaviour
+	scripted := len(s.script) > 0
+	if scripted {
+		b, s.script = s.script[0], s.script[1:]
+	}
+	s.mu.Unlock()
+
+	switch {
+	case !scripted:
+		s.t.Errorf("the server got a request that the script has no line for: %s", r.URL.Path)
+		w.WriteHeader(http.StatusTeapot)
+	case b.Hang:
+		<-r.Context().Done()
+	case b.Drop:
+		if c, ok := r.Context().Value(netConnKey{}).(*tls.Conn); ok {
+			_ = c.NetConn().Close()
+		}
+		panic(http.ErrAbortHandler)
+	case b.Raw != nil:
+		w.Header().Set("Content-Type", b.Raw.ContentType)
+		w.WriteHeader(b.Raw.Status)
+		_, _ = io.WriteString(w, b.Raw.Body)
+	case b.Error != nil:
+		// The message holds what must never reach an error or a hook of the client.
+		var req quotav1alpha1.AdmitRequest
+		_ = proto.Unmarshal(body, &req)
+		e := map[string]any{"code": b.Error.Code, "message": "refused " + req.GetId() + " " + req.GetScopeId() + " " + q.token}
+		if b.Error.Reason != "" {
+			detail := protowire.AppendString(protowire.AppendTag(nil, 1, protowire.BytesType), b.Error.Reason)
+			e["details"] = []any{map[string]string{"type": "atoom.common.v1alpha1.Refusal", "value": base64.RawStdEncoding.EncodeToString(detail)}}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(b.Error.Status)
+		_ = json.NewEncoder(w).Encode(e)
+	default:
+		var res quotav1alpha1.AdmitResponse
+		if err := protojson.Unmarshal(b.Answer, &res); err != nil {
+			s.t.Errorf("the answer of the script: %v", err)
+		}
+		out, err := proto.Marshal(&res)
+		if err != nil {
+			s.t.Error(err)
+		}
+		w.Header().Set("Content-Type", q.contentType)
+		_, _ = w.Write(out)
+	}
+}
+
+// counting is a token source whose token changes when it is read again.
+type counting struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *counting) Token(_ context.Context, fresh bool) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if fresh {
+		c.n++
+	}
+	return "secret-token-" + strconv.Itoa(c.n), nil
+}
+
+const meter = "links-created"
+
+func admitRequest(id string) *quotav1alpha1.AdmitRequest {
+	return &quotav1alpha1.AdmitRequest{
+		Product: "example", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: "customer-sample-1", Meter: meter, Amount: 1, Id: id,
+	}
+}
+
+func newClient(t *testing.T, s *server, rule client.Rule, change ...func(*client.Config)) *client.Client {
+	t.Helper()
+	cfg := client.Config{
+		BaseURL:      s.URL,
+		NewTransport: s.transports(),
+		Tokens:       &counting{},
+		Times:        client.Times{Total: 1500 * time.Millisecond, FirstTry: 600 * time.Millisecond},
+		NoAnswer:     map[string]client.Rule{meter: rule},
+	}
+	for _, f := range change {
+		f(&cfg)
+	}
+	c, err := client.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
