@@ -28,7 +28,7 @@ type peer struct {
 	accepted bool                   // a call got an answer of the service
 	refusal  connect.Code           // 0, CodeUnauthenticated or CodePermissionDenied, which wins
 	keys     bool                   // a call was answered with the reason "keys"
-	told     chan struct{}          // closed at the first refusal or "keys"
+	told     chan struct{}          // closed at the first refusal
 	open     map[*observed]struct{} // the calls on it that have not ended
 }
 
@@ -86,7 +86,7 @@ func (p *peers) end(o *observed, ok bool, reason string) {
 	if ok {
 		at.accepted = true
 	}
-	if (refused || keys) && at.refusal == 0 && !at.keys {
+	if refused && at.refusal == 0 {
 		close(at.told)
 	}
 	if refused && at.refusal != connect.CodePermissionDenied {
@@ -114,7 +114,8 @@ func (p *peers) accepted(o *observed) bool {
 //
 // An answer for a call that was not examined can arrive before the answers that ended the connection. A transport reports the
 // connection before it writes a request, so every call that the server can have counted is open or ended by now. With wait, held
-// therefore waits for the open calls, until one of them tells, all have ended, or ctx ends.
+// therefore waits for the open calls, until one of them is refused, all have ended, or ctx ends. A "keys" does not end the wait:
+// a refusal that is still on its way wins over it.
 func (p *peers) held(ctx context.Context, o *observed, wait bool) (refusal connect.Code, keys bool) {
 	p.mu.Lock()
 	at := o.peer

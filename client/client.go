@@ -296,6 +296,27 @@ func (c *Client) after(failed *conn) *conn {
 	return cn
 }
 
+// apart is a new connection that is not the kept one: it is shut when released, unless it is kept first.
+func (c *Client) apart() *conn {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cn := c.newConn()
+	cn.users++
+	return cn
+}
+
+// keep makes a connection that answered the kept one.
+func (c *Client) keep(cn *conn) {
+	c.mu.Lock()
+	old := c.kept
+	c.kept = cn
+	unused := old != nil && old != cn && old.users == 0
+	c.mu.Unlock()
+	if unused {
+		c.shut(old)
+	}
+}
+
 // drop forgets a connection that gave no answer.
 func (c *Client) drop(cn *conn) {
 	c.mu.Lock()

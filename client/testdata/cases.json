@@ -631,6 +631,40 @@
       ]
     },
     {
+      "name": "refused, then keys on the same connection and on the next: the refusal wins",
+      "rule": "letPass",
+      "steps": [
+        { "server": [{ "error": { "status": 403, "code": "permission_denied", "reason": "caller" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "keys" } }, { "error": { "status": 503, "code": "unavailable", "reason": "keys" } }],
+          "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2, "code": "permission_denied", "connections": ["kept", "new"] }
+        }
+      ]
+    },
+    {
+      "name": "refused, then not examined, and the repeat reaches a copy without keys: the refusal wins",
+      "rule": "letPass",
+      "steps": [
+        { "server": [{ "error": { "status": 403, "code": "permission_denied", "reason": "caller" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable", "reason": "keys" } }],
+          "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2, "code": "permission_denied", "connections": ["kept", "new"] }
+        }
+      ]
+    },
+    {
+      "name": "the probe for a token that stays refused goes out on a new connection",
+      "description": "The connection was accepted once and now refuses: the first repeat stays on it, the probe a second later does not, and its connection is kept when it answers.",
+      "rule": "letPass",
+      "token": "fixed",
+      "steps": [
+        { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1 } },
+        { "server": [{ "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }, { "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2, "connections": ["kept", "kept"] } },
+        { "waitMs": 1100, "server": [{ "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }, { "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 2, "connections": ["kept", "new"] } },
+        { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1, "connections": ["kept"] } }
+      ]
+    },
+    {
       "name": "not examined, and the new connection answers",
       "rule": "letPass",
       "steps": [{
