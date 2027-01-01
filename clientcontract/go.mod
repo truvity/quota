@@ -5,6 +5,7 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
+	atoom.id/socket v0.45.0
 	connectrpc.com/connect v1.21.1
 	github.com/truvity/quota v0.0.0
 	github.com/truvity/quota/client v0.0.0
@@ -13,7 +14,6 @@ require (
 
 require (
 	atoom.id/common v0.45.0 // indirect
-	atoom.id/socket v0.45.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 )
 
