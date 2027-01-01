@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/truvity/audit/emitter"
 )
 
 // testdata/usage-names.json is audit's emitter/vectors/usage-names.json, byte for byte.
@@ -96,6 +98,10 @@ func TestNames(t *testing.T) {
 		"meter":       {func(s string) error { return parse("example", s) }},
 		"customer_id": {id(ScopeCustomer), id(ScopeOrganization)},
 	}
+	// audit's own checks, which every value below is put to as well.
+	audits := map[string]func(string) bool{
+		"product_id": emitter.ValidProductID, "meter": emitter.ValidMeter, "customer_id": emitter.ValidCustomerID,
+	}
 	// Values that audit's file does not hold.
 	own := map[string]nameValues{
 		"product_id": {
@@ -117,6 +123,16 @@ func TestNames(t *testing.T) {
 		}
 		if len(n.Accept) == 0 || len(n.Refuse) == 0 {
 			t.Errorf("%s: no accepted or no refused values", kind)
+		}
+		for _, s := range append(n.Accept, own[kind].Accept...) {
+			if !audits[kind](s) {
+				t.Errorf("%s %q: quota takes it and audit refuses it", kind, s)
+			}
+		}
+		for _, s := range append(n.Refuse, own[kind].Refuse...) {
+			if audits[kind](s) {
+				t.Errorf("%s %q: quota refuses it and audit takes it", kind, s)
+			}
 		}
 		for _, call := range ways {
 			for _, s := range append(n.Accept, own[kind].Accept...) {
