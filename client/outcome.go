@@ -14,6 +14,10 @@ const (
 	reasonKeys   = "keys"    // unavailable: the service has no token keys
 	reasonID     = "id"      // invalid_argument: not a canonical UUIDv7
 	reasonIDTime = "id_time" // invalid_argument: the time of the id is out of range
+
+	// unavailable: the listener did not look at this call, because it was ending the connection. A later atoom sends it; an older one
+	// sends no reason (peers.go).
+	reasonNotExamined = "not_examined"
 )
 
 // refusalType is the detail of the errors of atoom's services. It is read by hand, so that the client does not depend on atoom.
@@ -25,6 +29,7 @@ type kind int
 const (
 	noAnswer        kind = iota + 1 // nothing in time, a broken connection, or the server's unavailable or deadline_exceeded
 	unauthenticated                 // the token was refused
+	notExamined                     // the listener did not look at the call
 	fault                           // everything else
 )
 
@@ -40,24 +45,26 @@ func classify(tryCtx context.Context, err error, o *observed) (kind, connect.Cod
 	case !o.sent && tryCtx.Err() == nil:
 		// The request could not be made, such as a string that is not UTF-8: a wait does not mend it.
 		return fault, connect.CodeOf(err), reason
-	case !o.answered || o.broken:
+	case !o.answered || o.status == http.StatusOK && o.broken:
 		// Nothing in time, or a connection that failed or broke, whatever the library calls it.
 		return noAnswer, nothing, reason
 	}
 	if code, ok := o.sentCode(); ok {
 		switch code {
-		case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
+		case connect.CodeUnavailable:
+			if reason == reasonNotExamined {
+				return notExamined, code, reason
+			}
+			return noAnswer, code, reason
+		case connect.CodeDeadlineExceeded:
 			return noAnswer, code, reason
 		case connect.CodeUnauthenticated:
 			return unauthenticated, code, reason
 		}
 		return fault, code, reason
 	}
-	// Not an answer of the contract. Only a gateway that says that it did not get one itself is "no answer".
-	switch o.status {
-	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		return noAnswer, connect.CodeUnavailable, reason
-	}
+	// Not an answer of the contract, whatever the status, 502, 503 and 504 too: TLS ends in the service itself, so no gateway
+	// answers for it. A library may report such a status as unavailable; the body decides, and a body that broke says nothing.
 	return fault, connect.CodeOf(err), reason
 }
 

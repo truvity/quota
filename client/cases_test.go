@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,8 +28,11 @@ type caseFile struct {
 	} `json:"times"`
 	Cases []struct {
 		Name         string `json:"name"`
+		Description  string `json:"description"`
 		Rule         string `json:"rule"`
 		AlertAfterMs int    `json:"alertAfterMs"`
+		MaxRepeats   int    `json:"maxRepeats"`
+		Token        string `json:"token"`
 		Steps        []step `json:"steps"`
 	} `json:"cases"`
 }
@@ -37,20 +41,50 @@ type step struct {
 	WaitMs         int         `json:"waitMs"`
 	IDFromCustomer bool        `json:"idFromCustomer"`
 	CancelAfterMs  int         `json:"cancelAfterMs"`
+	DeadlineMs     int         `json:"deadlineMs"`
+	Meter          string      `json:"meter"`
+	AtOnce         int         `json:"atOnce"`
 	Server         []behaviour `json:"server"`
 	Expect         struct {
-		Work        bool     `json:"work"`
-		Reason      string   `json:"reason"`
-		Alert       bool     `json:"alert"`
-		Tries       int      `json:"tries"`
-		Code        string   `json:"code"`
-		Cancelled   bool     `json:"cancelled"`
-		FreshToken  bool     `json:"freshToken"`
-		Connections []string `json:"connections"`
+		Work             bool     `json:"work"`
+		Reason           string   `json:"reason"`
+		Alert            bool     `json:"alert"`
+		Tries            int      `json:"tries"`
+		Code             string   `json:"code"`
+		Cancelled        bool     `json:"cancelled"`
+		DeadlineExceeded bool     `json:"deadlineExceeded"`
+		NoRule           bool     `json:"noRule"`
+		MaxMs            int      `json:"maxMs"`
+		FreshToken       bool     `json:"freshToken"`
+		Connections      []string `json:"connections"`
 	} `json:"expect"`
 }
 
 func ms(n int) time.Duration { return time.Duration(n) * time.Millisecond }
+
+// slowSource answers after longer than any question of the cases may take.
+type slowSource struct{ released <-chan struct{} }
+
+func (s slowSource) Token(context.Context, bool) (string, error) {
+	<-s.released
+	return "secret-token-late", nil
+}
+
+// caseTokens is the token source that a case asks for.
+func caseTokens(t *testing.T, kind string) client.TokenSource {
+	switch kind {
+	case "":
+		return &counting{}
+	case "unusable":
+		return brokenToken{value: "two words"}
+	case "slow":
+		released := make(chan struct{})
+		t.Cleanup(func() { close(released) })
+		return slowSource{released}
+	}
+	t.Fatalf("token: %q", kind)
+	return nil
+}
 
 // TestCases runs testdata/cases.json: every row of record 0011's table, and what follows from it.
 func TestCases(t *testing.T) {
@@ -80,10 +114,15 @@ func TestCases(t *testing.T) {
 			if tc.AlertAfterMs != 0 {
 				times.AlertAfter = ms(tc.AlertAfterMs)
 			}
+			var mu sync.Mutex
 			var hooked []string
 			c := newClient(t, s, rules[tc.Rule], func(cfg *client.Config) {
-				cfg.Times = times
-				cfg.Hooks.Decided = func(_ context.Context, e client.Event) { hooked = append(hooked, fmt.Sprintf("%+v", e)) }
+				cfg.Times, cfg.MaxRepeats, cfg.Tokens = times, tc.MaxRepeats, caseTokens(t, tc.Token)
+				cfg.Hooks.Decided = func(_ context.Context, e client.Event) {
+					mu.Lock()
+					defer mu.Unlock()
+					hooked = append(hooked, fmt.Sprintf("%+v", e))
+				}
 			})
 
 			conns := map[string]bool{}
@@ -92,53 +131,96 @@ func TestCases(t *testing.T) {
 				time.Sleep(ms(st.WaitMs))
 				before := len(s.requests())
 				s.play(st.Server...)
-				id := fmt.Sprintf("019b7c1e-0000-7000-8000-%012d", i)
-
-				ctx, cancel := context.WithCancel(context.Background())
-				if st.CancelAfterMs != 0 {
-					time.AfterFunc(ms(st.CancelAfterMs), cancel)
-				}
-				var opts []client.AdmitOption
-				if st.IDFromCustomer {
-					opts = append(opts, client.IDFromCustomer())
-				}
+				atOnce := max(st.AtOnce, 1)
+				var (
+					ids       = make([]string, atOnce)
+					decisions = make([]client.Decision, atOnce)
+					errs      = make([]error, atOnce)
+					wg        sync.WaitGroup
+				)
 				hooks := len(hooked)
-				d, err := c.Admit(ctx, admitRequest(id), opts...)
-				cancel()
+				start := time.Now()
+				for n := range atOnce {
+					ids[n] = fmt.Sprintf("019b7c1e-0000-7000-8%03d-%012d", n, i)
+					wg.Go(func() {
+						ctx, cancel := context.WithCancel(context.Background())
+						defer cancel()
+						if st.CancelAfterMs != 0 {
+							time.AfterFunc(ms(st.CancelAfterMs), cancel)
+						}
+						if st.DeadlineMs != 0 {
+							var stop context.CancelFunc
+							ctx, stop = context.WithTimeout(ctx, ms(st.DeadlineMs))
+							defer stop()
+						}
+						var opts []client.AdmitOption
+						if st.IDFromCustomer {
+							opts = append(opts, client.IDFromCustomer())
+						}
+						req := admitRequest(ids[n])
+						if st.Meter != "" {
+							req.Meter = st.Meter
+						}
+						decisions[n], errs[n] = c.Admit(ctx, req, opts...)
+					})
+				}
+				wg.Wait()
+				took := time.Since(start)
 
 				want := st.Expect
 				got := s.requests()[before:]
 				if len(got) != want.Tries {
-					t.Fatalf("step %d: the server got %d requests, want %d (decision %+v, err %v)", i, len(got), want.Tries, d, err)
+					t.Fatalf("step %d: the server got %d requests, want %d (%+v, %v)", i, len(got), want.Tries, decisions, errs)
 				}
-				if d.Work != want.Work {
-					t.Errorf("step %d: work = %v, want %v (%+v)", i, d.Work, want.Work, d)
+				if want.MaxMs != 0 && took > ms(want.MaxMs) {
+					t.Errorf("step %d: took %v, want at most %v", i, took, ms(want.MaxMs))
 				}
-				if want.Cancelled {
-					counted := len(hooked) == hooks+1 && strings.Contains(hooked[hooks], "Reason:cancelled") &&
-						strings.Contains(hooked[hooks], fmt.Sprintf("Tries:%d ", want.Tries))
-					if !errors.Is(err, context.Canceled) || !counted {
-						t.Errorf("step %d: err = %v, hooked %v: want the caller's cancel, counted once as cancelled", i, err, hooked[hooks:])
+				wantHooks := atOnce
+				if want.NoRule {
+					wantHooks = 0
+				}
+				if len(hooked)-hooks != wantHooks {
+					t.Errorf("step %d: the hook ran %d times, want %d", i, len(hooked)-hooks, wantHooks)
+				}
+				for n, d := range decisions {
+					err := errs[n]
+					if d.Work != want.Work {
+						t.Errorf("step %d: work = %v, want %v (%+v)", i, d.Work, want.Work, d)
 					}
-				} else {
-					if err != nil {
-						t.Fatalf("step %d: %v", i, err)
-					}
-					if string(d.Reason) != want.Reason || d.Alert != want.Alert || d.Tries != want.Tries {
-						t.Errorf("step %d: reason %q alert %v tries %d, want %q %v %d (%+v)",
-							i, d.Reason, d.Alert, d.Tries, want.Reason, want.Alert, want.Tries, d)
-					}
-					if want.Code != "" && d.Code.String() != want.Code {
-						t.Errorf("step %d: code %v, want %s", i, d.Code, want.Code)
-					}
-					if len(hooked) != hooks+1 {
-						t.Errorf("step %d: the hook ran %d times, want once", i, len(hooked)-hooks)
+					switch {
+					case want.NoRule:
+						if !errors.Is(err, client.ErrNoRule) {
+							t.Errorf("step %d: err = %v, want no rule", i, err)
+						}
+					case want.Cancelled || want.DeadlineExceeded:
+						wantErr := context.Canceled
+						if want.DeadlineExceeded {
+							wantErr = context.DeadlineExceeded
+						}
+						counted := len(hooked) > hooks && strings.Contains(hooked[hooks], "Reason:cancelled") &&
+							strings.Contains(hooked[hooks], fmt.Sprintf("Alert:%v ", want.Alert)) &&
+							strings.Contains(hooked[hooks], fmt.Sprintf("Tries:%d ", want.Tries))
+						if !errors.Is(err, wantErr) || !counted {
+							t.Errorf("step %d: err = %v, hooked %v: want %v, counted once as cancelled", i, err, hooked[hooks:], wantErr)
+						}
+					default:
+						if err != nil {
+							t.Fatalf("step %d: %v", i, err)
+						}
+						// Of questions at once, each has tries of its own; their sum is checked above.
+						if string(d.Reason) != want.Reason || d.Alert != want.Alert || atOnce == 1 && d.Tries != want.Tries {
+							t.Errorf("step %d: reason %q alert %v tries %d, want %q %v %d (%+v)",
+								i, d.Reason, d.Alert, d.Tries, want.Reason, want.Alert, want.Tries, d)
+						}
+						if want.Code != "" && d.Code.String() != want.Code {
+							t.Errorf("step %d: code %v, want %s", i, d.Code, want.Code)
+						}
 					}
 				}
 
 				for n, q := range got {
 					var req quotav1alpha1.AdmitRequest
-					if err := proto.Unmarshal(q.body, &req); err != nil || req.GetId() != id {
+					if err := proto.Unmarshal(q.body, &req); err != nil || atOnce == 1 && req.GetId() != ids[0] {
 						t.Errorf("step %d try %d: the request's id is not the question's (%v)", i, n, err)
 					}
 					if q.path != "/quota.v1alpha1.QuotaService/Admit" || !strings.HasPrefix(q.token, "secret-token-") || q.proto != 2 {
@@ -164,9 +246,9 @@ func TestCases(t *testing.T) {
 					t.Errorf("step %d: the repeat did not carry a token read again", i)
 				}
 
-				texts := append([]string{fmt.Sprint(err), fmt.Sprintf("%s %s", d.Reason, d.ServerReason)}, hooked...)
+				texts := append([]string{fmt.Sprint(errs), fmt.Sprintf("%s %s", decisions[0].Reason, decisions[0].ServerReason)}, hooked...)
 				for _, text := range texts {
-					for _, secret := range []string{id, "customer-sample-1", "secret-token"} {
+					for _, secret := range []string{ids[0], "customer-sample-1", "secret-token"} {
 						if strings.Contains(text, secret) {
 							t.Errorf("step %d: an error or hook text holds %q: %s", i, secret, text)
 						}

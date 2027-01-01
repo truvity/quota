@@ -100,27 +100,30 @@
       "steps": [{ "server": [{ "raw": { "status": 401, "contentType": "text/plain", "body": "unauthorized" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
     },
     {
-      "name": "a plain 503 is no answer",
+      "name": "a plain 503 is a fault",
+      "description": "No gateway answers for the service: TLS ends in it. A ConnectRPC library may report this as unavailable; the client must look at the body, which is not an error of the contract.",
       "rule": "letPass",
       "steps": [{
-        "server": [{ "raw": { "status": 503, "contentType": "text/plain", "body": "unavailable" } }, { "raw": { "status": 503, "contentType": "text/plain", "body": "unavailable" } }],
-        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable" }
+        "server": [{ "raw": { "status": 503, "contentType": "text/plain", "body": "unavailable" } }],
+        "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 }
       }]
     },
     {
-      "name": "a plain 504 is no answer",
+      "name": "a plain 504 is a fault",
+      "description": "A ConnectRPC library may report this as unavailable; the client must look at the body.",
       "rule": "letPass",
       "steps": [{
-        "server": [{ "raw": { "status": 504, "contentType": "text/html", "body": "<html></html>" } }, { "raw": { "status": 504, "contentType": "text/html", "body": "<html></html>" } }],
-        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable" }
+        "server": [{ "raw": { "status": 504, "contentType": "text/html", "body": "<html></html>" } }],
+        "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 }
       }]
     },
     {
-      "name": "a gateway's 503 with JSON of its own is no answer",
+      "name": "a 503 with JSON that is not of the contract is a fault",
+      "description": "A ConnectRPC library may report this as unavailable; the client must look at the body.",
       "rule": "letPass",
       "steps": [{
-        "server": [{ "raw": { "status": 503, "contentType": "application/json", "body": "{\"message\":\"no healthy upstream\"}" } }, { "raw": { "status": 503, "contentType": "application/json", "body": "{\"message\":\"no healthy upstream\"}" } }],
-        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
+        "server": [{ "raw": { "status": 503, "contentType": "application/json", "body": "{\"message\":\"no healthy upstream\"}" } }],
+        "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 }
       }]
     },
     {
@@ -172,11 +175,12 @@
       }]
     },
     {
-      "name": "a proxy answers 502 without a Connect error",
+      "name": "a plain 502 is a fault",
+      "description": "A ConnectRPC library may report this as unavailable; the client must look at the body.",
       "rule": "letPass",
       "steps": [{
-        "server": [{ "raw": { "status": 502, "contentType": "text/html", "body": "bad gateway" } }, { "raw": { "status": 502, "contentType": "text/html", "body": "bad gateway" } }],
-        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable" }
+        "server": [{ "raw": { "status": 502, "contentType": "text/html", "body": "bad gateway" } }],
+        "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 }
       }]
     },
     {
@@ -433,6 +437,151 @@
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         }
       ]
+    },
+
+    {
+      "name": "a 403 head and then the connection breaks",
+      "description": "A status that is not 200 is not made into no answer by a body that broke.",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "raw": { "status": 403, "contentType": "application/json", "body": "{", "then": "close" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
+    },
+    {
+      "name": "a 403 head and then nothing",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "raw": { "status": 403, "contentType": "application/json", "body": "{", "then": "hang" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1, "maxMs": 1400 } }]
+    },
+    {
+      "name": "a 503 head and then the connection breaks",
+      "description": "Not a sent unavailable: the body that would say so did not arrive, and a bare 503 is a fault.",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "raw": { "status": 503, "contentType": "application/json", "body": "{", "then": "close" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
+    },
+    {
+      "name": "no answer is decided within the total time",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "hang": true }, { "hang": true }], "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "maxMs": 2500 } }]
+    },
+    {
+      "name": "the caller's deadline is not no answer",
+      "rule": "letPass",
+      "steps": [{ "deadlineMs": 200, "server": [{ "hang": true }], "expect": { "deadlineExceeded": true, "work": false, "alert": false, "tries": 1, "maxMs": 900 } }]
+    },
+    {
+      "name": "questions that end by the caller's deadline count towards the alert",
+      "rule": "letPass",
+      "alertAfterMs": 100,
+      "steps": [
+        { "deadlineMs": 200, "server": [{ "hang": true }], "expect": { "deadlineExceeded": true, "work": false, "alert": false, "tries": 1 } },
+        { "deadlineMs": 200, "server": [{ "hang": true }], "expect": { "deadlineExceeded": true, "work": false, "alert": false, "tries": 1 } },
+        { "deadlineMs": 200, "server": [{ "hang": true }], "expect": { "deadlineExceeded": true, "work": false, "alert": true, "tries": 1 } }
+      ]
+    },
+    {
+      "name": "an unknown outcome, flagged",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "answer": { "outcome": 99, "flagged": true } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
+    },
+    {
+      "name": "exhausted, flagged",
+      "rule": "letPass",
+      "steps": [{ "server": [{ "answer": { "outcome": "OUTCOME_EXHAUSTED", "flagged": true } }], "expect": { "work": false, "reason": "exhausted", "alert": false, "tries": 1 } }]
+    },
+    {
+      "name": "the limit of repeats in flight",
+      "description": "Three questions at once with room for one repeat: four requests.",
+      "rule": "letPass",
+      "maxRepeats": 1,
+      "steps": [{ "atOnce": 3, "server": [{ "hang": true }, { "hang": true }, { "hang": true }, { "hang": true }], "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 4 } }]
+    },
+    {
+      "name": "an unusable token",
+      "rule": "letPass",
+      "token": "unusable",
+      "steps": [{ "server": [], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 0 } }]
+    },
+    {
+      "name": "a token source that does not answer",
+      "rule": "letPass",
+      "token": "slow",
+      "steps": [{ "server": [], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 0, "maxMs": 2500 } }]
+    },
+    {
+      "name": "a meter without a rule",
+      "rule": "letPass",
+      "steps": [{ "meter": "other-meter", "server": [], "expect": { "noRule": true, "work": false, "tries": 0 } }]
+    },
+    {
+      "name": "refused, then not examined on the same connection",
+      "description": "The listener examines only some calls of a connection that it has not accepted and answers the others unavailable, without a reason. The call is repeated once on a new connection; with no verdict there either, the refusal's stands.",
+      "rule": "letPass",
+      "steps": [
+        { "server": [{ "error": { "status": 403, "code": "permission_denied", "reason": "caller" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "hang": true }],
+          "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2, "code": "permission_denied", "connections": ["kept", "new"] }
+        }
+      ]
+    },
+    {
+      "name": "refused, then not examined, and the new connection answers",
+      "rule": "letPass",
+      "steps": [
+        { "server": [{ "error": { "status": 403, "code": "permission_denied", "reason": "caller" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "answer": { "outcome": "OUTCOME_ADMITTED" } }],
+          "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 2, "connections": ["kept", "new"] }
+        }
+      ]
+    },
+    {
+      "name": "token refused, then not examined on the same connection",
+      "rule": "letPass",
+      "steps": [
+        {
+          "server": [{ "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }, { "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }],
+          "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2, "connections": ["new", "new"] }
+        },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2, "code": "unauthenticated", "freshToken": true, "connections": ["kept", "new"] }
+        }
+      ]
+    },
+    {
+      "name": "a connection that was accepted once is not held to a later refusal",
+      "rule": "letPass",
+      "steps": [
+        { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1 } },
+        { "server": [{ "error": { "status": 403, "code": "permission_denied", "reason": "rule" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } },
+        {
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "connections": ["kept", "new"] }
+        }
+      ]
+    },
+    {
+      "name": "not examined, and the new connection answers",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "not_examined" } }, { "answer": { "outcome": "OUTCOME_ADMITTED" } }],
+        "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 2, "connections": ["new", "new"] }
+      }]
+    },
+    {
+      "name": "not examined twice",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "not_examined" } }, { "error": { "status": 503, "code": "unavailable", "reason": "not_examined" } }],
+        "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2, "connections": ["new", "new"] }
+      }]
+    },
+    {
+      "name": "not examined, then no answer: still refused",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "not_examined" } }, { "hang": true }],
+        "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2 }
+      }]
     },
 
     {

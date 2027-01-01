@@ -10,19 +10,27 @@ The same code as [example_test.go](example_test.go):
 
 ```go
 roots := x509.NewCertPool()
-roots.AppendCertsFromPEM(ca)
+if !roots.AppendCertsFromPEM(ca) {
+	return errors.New("no certificate in the CA file")
+}
 
 quota, err := client.New(client.Config{
 	BaseURL: "https://quota-service.example.svc:8443",
 	NewTransport: func() http.RoundTripper { // a new pool of connections on every call
 		return &http.Transport{
 			TLSClientConfig:   &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
-			ForceAttemptHTTP2: true,
-			IdleConnTimeout:   time.Minute,
+			ForceAttemptHTTP2:   true,
+			TLSHandshakeTimeout: 5 * time.Second,
+			IdleConnTimeout:     time.Minute,
 		}
 	},
 	Tokens:   client.FileToken("/var/run/quota/token"),
 	NoAnswer: map[string]client.Rule{"links-created": client.Refuse}, // as the Plan's fail mode
+	Hooks: client.Hooks{Decided: func(ctx context.Context, e client.Event) {
+		if e.Alert || e.Reason == client.ReasonNoAnswer {
+			slog.WarnContext(ctx, "quota", "meter", e.Meter, "reason", e.Reason, "work", e.Work, "code", e.Code, "server_reason", e.ServerReason)
+		}
+	}},
 })
 if err != nil {
 	return err
@@ -43,13 +51,16 @@ if !d.Work {
 
 - **`Admit` decides.** What it does with each answer and each error is [the table of record 0011](../docs/decisions/0011-quota-service.md#what-the-product-does). `Decision` says whether to work, why, whether to alert, and holds the service's answer if there was one.
 - **The id is the caller's:** one for one piece of work, the same on every repeat ([the guide](../docs/integrating.md#one-id-counts-for-one-piece-of-work)). Say `client.IDFromCustomer()` when it came from the customer.
-- **A meter needs a rule for no answer.** There is no default.
+- **A meter needs a rule for no answer.** There is no default. `LetPass` also needs `Hooks.Decided`: work that runs uncounted must be counted and alerted somewhere.
 - **`NewTransport` must return a new pool of connections.** The repeat goes out on it, and it is kept from then on. A factory that hands out one transport is refused by `New`.
-- **A caller's own deadline or cancel is the caller's:** `Admit` returns its error, and the work must not start.
-- **At most 8 repeats after no answer are in flight** (`MaxRepeats`). Above that the first try alone decides. The repeat after a refused token is not under the limit, and calls that are refused at once share one fresh read of the token.
+- **What a transport must offer,** as `*http.Transport` does: it reports each request's connection through `net/http/httptrace` (`GotConn`), it has `CloseIdleConnections`, and it limits by itself what no request waits for any more (`TLSHandshakeTimeout`, a dial timeout, `IdleConnTimeout`). The client closes the connections of a transport that it has given up as soon as the last question on it ends.
+- **A refused caller never reaches the rule.** atoom's listener does not look at every call of a connection that it refuses; the client repeats such a call once on a new connection, and without a verdict there it refuses with the first refusal.
+- **A caller's own deadline or cancel is the caller's:** `Admit` returns its error, and the work must not start. Questions that end by the deadline without an answer count towards the alert of a long spell.
+- **At most 8 repeats after no answer are in flight** (`MaxRepeats`). Above that the first try alone decides. The repeat after a refused token or a call that was not examined is not under the limit, and calls that are refused at once share one fresh read of the token.
+- **A token source** is read in a goroutine: a question waits no longer than its own time, and one read runs at a time.
 - **The hook counts every question,** one that the caller cancelled as `cancelled`.
 - **`OperationIDFor`** makes the id from the customer's id and the content of the work, with the results of `quota.OperationIDFor`.
-- **`SetLimit`, `GetLimit`, `DeleteLimit` and `Usage`** are plain calls under the caller's context, with no repeat, and with a limit of 2 seconds when the context has no deadline. Their error is a `*connect.Error` with the code and the reason word only.
+- **`SetLimit`, `GetLimit`, `DeleteLimit` and `Usage`** are plain calls under the caller's context, with no repeat, with a limit of 2 seconds when the context has no deadline, and of 30 seconds at the longest. Their error is a `*connect.Error` with the code and the reason word only.
 - **Log and count through `Hooks`.** No error and no hook holds a token, a customer id or an operation id.
 - **"No answer" for longer than five minutes, over three questions or more,** is measured across the questions of one `Client`. Use one for the process.
 

@@ -31,7 +31,8 @@ type Decision struct {
 	Reason Reason // why
 	Alert  bool   // true: somebody has to look
 
-	// Answer is the service's answer, or nil when it gave none (no answer, a fault, a bad id).
+	// Answer is the service's answer, or nil when it gave none: no answer, a bad id, or a fault of an error. An answer with an outcome
+	// that the client does not know is a fault with the Answer set.
 	Answer *quotav1alpha1.AdmitResponse
 
 	Code         connect.Code // the code of the last error; 0 when the service answered
@@ -58,7 +59,9 @@ func IDFromCustomer() AdmitOption { return func(q *question) { q.idFromCustomer 
 //
 // The error is not nil in two cases only, and the decision then refuses: the meter has no rule ([ErrNoRule]), or ctx ended. The
 // caller's own cancel or deadline is the caller's, never "no answer": the work must not start then, whatever the meter's rule says.
-// So a ctx with less than the Total time left never reaches the rule. Everything else, a fault included, is a decision.
+// A try that ctx's deadline limited and that fails within 2 ms of it counts as ended by ctx too. A ctx with less than the Total time
+// left still reaches the rule when the question is decided before it ends, such as when the connection is refused at once.
+// Everything else, a fault included, is a decision.
 func (c *Client) Admit(ctx context.Context, req *quotav1alpha1.AdmitRequest, opts ...AdmitOption) (Decision, error) {
 	var q question
 	for _, o := range opts {
@@ -70,23 +73,26 @@ func (c *Client) Admit(ctx context.Context, req *quotav1alpha1.AdmitRequest, opt
 	}
 	start := time.Now()
 	// A question that the caller ends is counted too, so that the counts add up to the questions asked.
-	cancelled := func(tries int, err error) (Decision, error) {
+	cancelled := func(tries int, alert bool, err error) (Decision, error) {
 		if c.hooks.Decided != nil {
 			c.hooks.Decided(context.WithoutCancel(ctx), Event{
-				Meter: req.GetMeter(), Reason: ReasonCancelled, Tries: tries, Elapsed: time.Since(start),
+				Meter: req.GetMeter(), Reason: ReasonCancelled, Alert: alert, Tries: tries, Elapsed: time.Since(start),
 			})
 		}
 		return Decision{}, err
 	}
 	if err := ctx.Err(); err != nil {
-		return cancelled(0, err)
+		return cancelled(0, false, err)
 	}
 	total, cancel := context.WithTimeout(ctx, c.times.Total)
 	defer cancel()
 
 	d, err := c.ask(ctx, total, req, q)
 	if err != nil {
-		return cancelled(d.Tries, err)
+		// A question that waited for an answer until the caller's deadline is one without an answer: it counts towards the alert of
+		// a long spell, and still starts no work. A cancel says nothing about the service.
+		unanswered := d.Tries > 0 && errors.Is(err, context.DeadlineExceeded) && d.Code != connect.CodeUnauthenticated
+		return cancelled(d.Tries, unanswered && c.goneOnTooLong(true), err)
 	}
 	if d.Reason == ReasonNoAnswer {
 		d.Work = rule == LetPass
@@ -119,8 +125,13 @@ func (c *Client) goneOnTooLong(without bool) bool {
 	return c.noAnswers >= alertQuestions && time.Since(c.noAnswerSince) > c.times.AlertAfter
 }
 
-// ask runs the tries of one question: one, and at most one more, after "no answer" or after a refused token, while fewer than
-// MaxRepeats repeats after no answer are in flight. The error is the caller's context; the decision then holds the tries only.
+// callerMargin is how near the caller's deadline a failed try, limited by that deadline, is taken as ended by it. The service is told
+// the same deadline, and its deadline_exceeded can arrive a moment before the caller's clock says so.
+const callerMargin = 2 * time.Millisecond
+
+// ask runs the tries of one question: one, and at most one more. The second is the repeat after "no answer", while fewer than
+// MaxRepeats of those are in flight; or after a refused token; or, outside that limit, after a call that the listener did not look
+// at. The error is the caller's context; the decision then holds the tries and the last code only.
 func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequest, q question) (Decision, error) {
 	var (
 		d            Decision
@@ -128,8 +139,17 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 		fresh        bool // read the token again
 		refusedToken bool // a try of this question was unauthenticated
 		keys         bool // a try of this question said that the service has no token keys
+
+		// A try was not examined, or got no verdict on a connection that was refused: this try is the one that decides, and it
+		// never ends at the rule without a verdict of its own.
+		decides bool
+		held    connect.Code // the refusal of the connection that was left
 	)
 	defer func() { c.release(cn) }()
+	move := func(next *conn) {
+		c.release(cn)
+		cn = next
+	}
 	repeating := false // this question holds a place among the repeats in flight
 	defer func() {
 		if repeating {
@@ -186,11 +206,55 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			return d, cerr
 		}
 		what, code, reason := classify(tryCtx, err, met)
+		// No verdict of its own: the service wrote no reason and no other code. On a connection that was refused and never
+		// accepted, that may be a call that was not examined.
+		silent := what == noAnswer && reason == ""
+		var refusal connect.Code
+		if silent && met.peers != nil {
+			refusal = met.peers.held(total, met, tryCtx.Err() == nil && (met.answered || met.known))
+		}
+		deadline, has := caller.Deadline()
+		limit2, _ := tryCtx.Deadline()
 		cancel()
 		d.Code, d.ServerReason = code, reason
+		if has && !deadline.After(limit2) && time.Until(deadline) < callerMargin {
+			return d, context.DeadlineExceeded
+		}
+		if cerr := caller.Err(); cerr != nil {
+			return d, cerr
+		}
 
 		switch what {
+		case notExamined:
+			if !decides && d.Tries < 2 && total.Err() == nil {
+				decides = true
+				move(c.replace(cn))
+				continue
+			}
+			c.drop(cn)
+			return done(ReasonFault, true)
 		case noAnswer:
+			if silent && (decides || refusal != 0) {
+				if !decides && d.Tries < 2 && total.Err() == nil {
+					decides, held = true, refusal
+					// For a refused token this repeat is also the one with the token read again.
+					fresh = refusal == connect.CodeUnauthenticated
+					move(c.replace(cn))
+					continue
+				}
+				// Still no verdict: the refusal's stands.
+				c.drop(cn)
+				if held == 0 {
+					held = refusal
+				}
+				if held != 0 {
+					d.Code = held
+				}
+				if held == connect.CodeUnauthenticated {
+					_, _ = c.token(total, true)
+				}
+				return done(ReasonFault, true)
+			}
 			keys = keys || reason == reasonKeys
 			if mayRepeat() {
 				ready, cerr := wait(caller, total, c.pause())
@@ -198,7 +262,7 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 					return d, cerr
 				}
 				if ready {
-					cn = c.fresh()
+					move(c.fresh())
 					fresh = false
 					continue
 				}
@@ -211,9 +275,12 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			return done(ReasonNoAnswer, false)
 		case unauthenticated:
 			refusedToken, fresh = true, true
-			// On the kept connection, and not under MaxRepeats: a change of the token refuses many at once, and each of them
-			// has to get through.
+			// Not under MaxRepeats: a change of the token refuses many at once, and each of them has to get through. On the kept
+			// connection, unless no call on it was ever accepted: such a connection ends after 16 refusals.
 			if d.Tries < 2 && total.Err() == nil {
+				if !met.peers.accepted(met) {
+					move(c.replace(cn))
+				}
 				continue
 			}
 			// No repeat is left. The token is still read again, for the next question.
