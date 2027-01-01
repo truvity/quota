@@ -202,7 +202,7 @@ func newID() string {
 	if _, err := rand.Read(b[:]); err != nil {
 		panic(err)
 	}
-	ms := uint64(time.Now().UnixMilli()) //nolint:gosec // after 1970
+	ms := uint64(time.Now().UnixMilli())
 	for i := range 6 {
 		b[i] = byte(ms >> (40 - 8*i)) //nolint:gosec // one byte of it
 	}
