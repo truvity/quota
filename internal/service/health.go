@@ -11,7 +11,7 @@ import (
 const (
 	healthTimeout   = 2 * time.Second
 	healthMaxHeader = 4 << 10
-	healthMaxConns  = 32
+	healthMaxConns  = 1000
 )
 
 // limited is a listener that has at most as many connections open as places; a further one waits to be accepted.
@@ -71,8 +71,9 @@ func serveHealth(ln net.Listener, ready func() bool) (closeServer func()) {
 		}
 		_, _ = io.WriteString(w, "ok\n")
 	})
-	// The port names nobody, so it is held small: short times, small headers, one request a connection, and no more connections at
-	// once than the probes of a kubelet could ever need.
+	// The port names nobody, so it is held small: short times, small headers, one request a connection, and a bound on the
+	// connections that is far above what the probes need: a program without any right must not be able to take every place from
+	// /livez, or the kubelet restarts the copy.
 	srv := &http.Server{
 		Handler: mux, ReadHeaderTimeout: healthTimeout, ReadTimeout: healthTimeout, WriteTimeout: healthTimeout,
 		MaxHeaderBytes: healthMaxHeader,
