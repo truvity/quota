@@ -79,11 +79,11 @@ func (q *Quota) Usage(ctx context.Context, r UsageRequest) ([]MeterUsage, error)
 		}
 		ceiling, src, err := q.ceilingFor(ctx, line, LimitRequest{Product: r.Product, Scope: r.Scope, ScopeID: r.ScopeID, Meter: line.Meter}, lkey, false)
 		if err != nil {
-			return nil, q.usageErr(ctx, line.Meter, err)
+			return nil, q.usageErr(ctx, r.Product, line.Meter, err)
 		}
 		used, _, err := q.counter.Get(ctx, ckey)
 		if err != nil {
-			return nil, q.usageErr(ctx, line.Meter, err)
+			return nil, q.usageErr(ctx, r.Product, line.Meter, err)
 		}
 		out = append(out, MeterUsage{
 			Meter: line.Meter, Period: period, Used: used, Ceiling: ceiling, LimitSource: src,
@@ -94,7 +94,8 @@ func (q *Quota) Usage(ctx context.Context, r UsageRequest) ([]MeterUsage, error)
 	return out, nil
 }
 
-func (q *Quota) usageErr(ctx context.Context, meter string, err error) error {
+func (q *Quota) usageErr(ctx context.Context, product, meter string, err error) error {
+	q.observeFailure(ctx, CallUsage, product, meter, err)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

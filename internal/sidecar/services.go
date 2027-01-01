@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
+
 	"atoom.id/common/call"
 	"atoom.id/common/codec"
 	"atoom.id/socket"
@@ -42,6 +44,8 @@ type Deps struct {
 	EmitRules emitterblock.Rules
 	// QuotaOptions are added to the options of quota.New, for a test's clock.
 	QuotaOptions []quota.Option
+	// report writes the log of the services; serve sets it, and nil means no log.
+	report *reporter
 }
 
 // Config is what the sidecar serves.
@@ -189,7 +193,11 @@ func buildEmit(c Config, d Deps) (Service, error) {
 		return Service{}, err
 	}
 	// The codec is atoom's, so that the answer to a JSON request that cannot be read holds no value of the request.
-	path, h := b.Handler(codec.HandlerOptions()...)
+	hopts := codec.HandlerOptions()
+	if d.report != nil {
+		hopts = append(hopts, connect.WithInterceptors(d.report.emitErrors()))
+	}
+	path, h := b.Handler(hopts...)
 	return Service{Path: path, Handler: h}, nil
 }
 
@@ -211,6 +219,9 @@ func buildQuota(c Config, d Deps) (Service, error) {
 		limits = quota.ItemLimits(items)
 	}
 	opts := slices.Clone(d.QuotaOptions)
+	if d.report != nil {
+		opts = append(opts, quota.WithObserver(d.report.quotaEvent))
+	}
 	if c.LimitCacheTTL > 0 {
 		opts = append(opts, quota.WithLimitCache(c.LimitCacheTTL))
 	}

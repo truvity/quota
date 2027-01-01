@@ -224,6 +224,7 @@ func (q *Quota) SetLimit(ctx context.Context, r SetLimitRequest) error {
 	err = q.limits.PutLimit(ctx, lr, Limit{Ceiling: r.Ceiling, UpdatedAt: q.now(), ValidFrom: r.ValidFrom})
 	q.forget(key) // also after a failure: the store may have taken the write
 	if err != nil {
+		q.observeFailure(ctx, CallSetLimit, r.Product, r.Meter, err)
 		return fmt.Errorf("quota: set the limit: %w", err)
 	}
 	return nil
@@ -240,6 +241,7 @@ func (q *Quota) GetLimit(ctx context.Context, r LimitRequest) (Limit, bool, erro
 	}
 	l, found, err := q.limits.GetLimit(ctx, r)
 	if err != nil {
+		q.observeFailure(ctx, CallGetLimit, r.Product, r.Meter, err)
 		return Limit{}, false, fmt.Errorf("quota: get the limit: %w", err)
 	}
 	return l, found, nil
@@ -258,6 +260,7 @@ func (q *Quota) DeleteLimit(ctx context.Context, r LimitRequest) error {
 	err = q.limits.DeleteLimit(ctx, r)
 	q.forget(key)
 	if err != nil {
+		q.observeFailure(ctx, CallDeleteLimit, r.Product, r.Meter, err)
 		return fmt.Errorf("quota: delete the limit: %w", err)
 	}
 	return nil

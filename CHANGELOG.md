@@ -2,6 +2,19 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## v0.6.0
+
+The Go API gains an option; nothing else in it changes. The contract `quota.v1alpha1` is unchanged.
+
+### Added
+
+- **`quota.WithObserver`**: a host is told of every decision of `Admit`, and of every call for which the counters' or the limits' store gave no answer, with the cause. Until now nothing showed the cause of an outage. An event names the product and the meter, and never a customer.
+- **The sidecar writes a log**, on stderr: its start and stop, a store that gives no answer and that it answers again, a refusal at the ceiling, and an audit message that was not handed on. Lines about one thing come at most once a minute, with a count.
+
+### Changed
+
+- **The sidecar's lines about refused callers have the form of its other lines,** `time=... level=... msg=...`. They had the form of Go's plain log.
+
 ## v0.5.2 - 2026-12-25
 
 The module moves to atoom v0.27.1 (from v0.26.0). The Go API of quota and the contract `quota.v1alpha1` are unchanged.

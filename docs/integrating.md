@@ -14,7 +14,8 @@ The steps, in order:
 6. Map the three outcomes.
 7. Carry the operation id into the usage event.
 8. Ask your platform team for the table and the role.
-9. Test.
+9. Watch it.
+10. Test.
 
 Do you need quota, or atoom's state `Count`? See [the README](../README.md#quota-or-atooms-state-count).
 
@@ -409,7 +410,13 @@ The service never creates a table. Your platform team provides the table and the
 - **A role for the workload,** on that table only, with exactly four actions: `GetItem`, `BatchGetItem`, `UpdateItem` and `PutItem`. The customers' limits are in your own database, so the role has no `DeleteItem`. It needs it, as a fifth action, only if you keep the limits in this table through `quota.ItemLimits` (the one-store option), and then only for `DeleteLimit`.
 - **No `Scan`, no `Query`, no `TransactWriteItems`, no `ConditionCheckItem`, no index.** Every read of quota is a point read of one key ([0004](decisions/0004-counter-keys-and-store.md)).
 
-## 9. Test
+## 9. Watch it
+
+A `Decision` says that the store gave no answer (`UNAVAILABLE`, or `flagged` on a line that fails open), and not why. Give `quota.New`, or `quotablock.Options.QuotaOptions`, a `quota.WithObserver(f)`: `f` is told of every decision, and of every call for which a store gave no answer, with the error. Count the decisions by product, meter and outcome, and log the errors. An event names no customer.
+
+Do not log every event: an outage fails every call. The sidecar writes one line a minute for each kind, with the count.
+
+## 10. Test
 
 - **`quota.NewMemory()`** is the in-memory counter and **`quota.NewMemoryLimits()`** the in-memory limits. Use them under `quota.New` or `quotablock.New` in unit tests. `Memory` models atoom's last-N idempotency keys.
 - **`quotablock.AllowAll()`** is the rules value for a test that is not about the rules. Never ship it: write your own rules, as in step 3, and test that they refuse the calls you did not allow.
@@ -526,4 +533,4 @@ atoom's PostgreSQL driver migrates no data. Tables of another version are refuse
 
 ### Test
 
-`countertest.Run` also runs against `store/postgres` on a local PostgreSQL in this repository's CI (`postgrescontract/`, a module of its own), as a role that holds exactly the grants above (and none on sequences), so a missing grant fails there. Your own tests use `quota.NewMemory()` as in step 9.
+`countertest.Run` also runs against `store/postgres` on a local PostgreSQL in this repository's CI (`postgrescontract/`, a module of its own), as a role that holds exactly the grants above (and none on sequences), so a missing grant fails there. Your own tests use `quota.NewMemory()` as in step 10.
