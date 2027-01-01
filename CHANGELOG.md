@@ -4,7 +4,11 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 ## v0.6.0
 
-The Go API gains an option; nothing else in it changes. The contract `quota.v1alpha1` is unchanged.
+The Go API gains an option; nothing else in it changes. The contract `quota.v1alpha1` is unchanged. The module moves to atoom v0.43.2 (from v0.27.1) and to `github.com/truvity/audit/emitter` v0.30.1 (from v0.30.0).
+
+### Changed (breaking)
+
+- **atoom's store port has two more calls, `Export` and `Restore`** (since atoom v0.28.0), and quota brings that version in. A program that implements the generated `ItemServiceClient`, which `atoomstore.New` takes, or `ItemServiceHandler` itself adds the two methods, or embeds the interface or `UnimplementedItemServiceHandler`; without them it does not compile. quota calls neither.
 
 ### Added
 
@@ -14,6 +18,8 @@ The Go API gains an option; nothing else in it changes. The contract `quota.v1al
 ### Changed
 
 - **The sidecar's lines about refused callers have the form of its other lines,** `time=... level=... msg=...`. They had the form of Go's plain log.
+- **The module requires atoom v0.43.2**, in the root module (`atoom.id/common`, `socket`, `store` and `transport`) and in `postgrescontract/` (the first three with `store/postgres`). Apart from the two calls above, quota's code builds and passes its tests unchanged.
+- **The sidecar takes audit's emitter v0.30.1**, whose `emitterblock` now reads JSON with atoom's codec itself. The sidecar already gave that codec to the handler, so its answer to a JSON request that cannot be read held no value of the request before and holds none now.
 
 ## v0.5.2 - 2026-12-25
 
