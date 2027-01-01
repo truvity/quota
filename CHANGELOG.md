@@ -2,15 +2,28 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
-## Unreleased
+## v0.7.0
+
+quota refuses a name or an id that audit's emitter would refuse, so that what a product limits can also be recorded. The Go API gains a function, `OperationIDFor`. The messages of `quota.v1alpha1` are unchanged. The module moves to atoom v0.45.0 (from v0.44.0) and to `github.com/truvity/audit/emitter` v0.33.0 (from v0.30.1).
+
+### Changed (breaking)
+
+- **A meter's name** is 1 to 64 characters of `a-z 0-9 _ . -` and starts with a letter. Capitals, `:` and up to 128 characters passed before. A Plan that breaks this is refused when it is read.
+- **A product's name** starts with a letter. A digit passed before, and a meter's name, which starts with a letter, could not begin with such a product's name.
+- **A customer's or an organization's id** is 1 to 128 characters of `A-Z a-z 0-9 . _ : + = @ ~ * -`, and neither an e-mail address nor a pseudonym. Any printable ASCII without a space and a slash passed before. The reason stays `scope_id`. A limit that is stored under an id refused now can no longer be read or deleted through quota: look for such ids before the update ([0010](docs/decisions/0010-names-and-ids-are-the-ones-that-audit-takes.md)).
+- **The sidecar's emit service refuses a request with a field that it does not know,** at any depth, in binary Protobuf and in JSON (`invalid_argument`, reason `unknown_field`), since audit's emitter v0.33.0. Before, it dropped the field and answered with success. Update the sidecar before the product that calls it. The quota service is unchanged.
+- **audit's emitter v0.33.0 checks the names in a usage event more strictly,** and an event's subject needs a tenant id of audit's form or none. [audit's changelog](https://github.com/truvity/audit/blob/v0.33.0/CHANGELOG.md) has the forms.
+- **atoom's transport drivers have no default for the emitter's name** since atoom v0.45.0. A transport driver beside the sidecar that is moved to that version needs `--emitter <component>@<scope>`, the name in the sidecar's starting line ([the block page](docs/quota-block.md)).
 
 ### Added
 
 - **`quota.OperationIDFor`** makes one operation id out of the caller's id and the content of the work: the same id with the same content gives the same value, and with other content another value. The result is a UUIDv7 with the time of the caller's id.
+- **The emit service takes the time of an action,** `occurred_at`, for an event that is sent later than it happened. It needs a message id of the caller, and the time may be up to 13 days old.
 
 ### Changed
 
 - **The guide says that a client's own id must be bound to the content of the work** before it goes to `Admit` ([the guide](docs/integrating.md#one-id-counts-for-one-piece-of-work)). quota counts one id once and cannot see that a second request with it asks for other work. A product that passes a client's id to `Admit` as it is should change that.
+- **The module requires atoom v0.45.0**, in the root module and in `postgrescontract/`. quota's code builds and passes its tests unchanged. A program that links `store/postgres` itself reads atoom's upgrade notes: the driver moves to pgx 5.13.0, and password files are read by a stricter rule.
 
 ## v0.6.0 - 2027-01-01
 

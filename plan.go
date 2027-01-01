@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 )
 
 // PlanKind is the kind of the document that carries a Plan (docs/decisions/0003).
@@ -52,12 +51,6 @@ type Plan struct {
 	Lines   []Line `json:"lines"`
 }
 
-var (
-	productRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-	// meterRE is the grammar of audit's meter names without the slash, which separates the parts of a counter key.
-	meterRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
-)
-
 // Line returns the line of meter, and whether the Plan has one.
 func (p *Plan) Line(meter string) (Line, bool) {
 	for _, l := range p.Lines {
@@ -77,7 +70,7 @@ func (p *Plan) Validate() error {
 	}
 
 	if !productRE.MatchString(p.Product) {
-		bad("product %q must be 1 to 63 characters of a-z, 0-9 and '-', starting with a letter or digit", p.Product)
+		bad("product %q must be 1 to 63 characters of a-z, 0-9 and '-', starting with a letter", p.Product)
 	}
 	if len(p.Lines) == 0 {
 		bad("a plan has at least one line")
@@ -85,7 +78,7 @@ func (p *Plan) Validate() error {
 	seen := map[string]bool{}
 	for i, l := range p.Lines {
 		if !meterRE.MatchString(l.Meter) {
-			bad("lines[%d].meter %q is not a meter name", i, l.Meter)
+			bad("lines[%d].meter %q must be 1 to 64 characters of a-z, 0-9, '_', '.' and '-', starting with a letter", i, l.Meter)
 		}
 		if seen[l.Meter] {
 			bad("lines[%d].meter %q is declared twice", i, l.Meter)

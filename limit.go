@@ -181,8 +181,8 @@ func (q *Quota) line(product string, scope Scope, scopeID, meter string) (Line, 
 	switch {
 	case scope != line.Scope:
 		return Line{}, invalid(ReasonScope, "scope", "meter %q counts by %s, the request says %s", meter, line.Scope, scope)
-	case !validPart(scopeID):
-		return Line{}, invalid(ReasonScopeID, "scope_id", "scope id is empty, too long or has a space, a slash or a non-ASCII byte")
+	case !validScopeID(scopeID):
+		return Line{}, invalid(ReasonScopeID, "scope_id", "%s", scopeIDRule)
 	}
 	return line, nil
 }

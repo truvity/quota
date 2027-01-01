@@ -5,13 +5,13 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	atoom.id/common v0.44.0
-	atoom.id/otel v0.44.0
-	atoom.id/socket v0.44.0
-	atoom.id/store v0.44.0
-	atoom.id/transport v0.44.0
+	atoom.id/common v0.45.0
+	atoom.id/otel v0.45.0
+	atoom.id/socket v0.45.0
+	atoom.id/store v0.45.0
+	atoom.id/transport v0.45.0
 	connectrpc.com/connect v1.21.1
-	github.com/truvity/audit/emitter v0.30.1
+	github.com/truvity/audit/emitter v0.33.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
