@@ -1,6 +1,6 @@
 # 0005. The polyglot sidecar
 
-Status: accepted, 2026-12-10. Amended 2026-12-10 by 0007/owner: the sidecar is Go, with one implementation of quota and no Rust twin; the decision bullets below are as amended, and the Rust option is under Roads not taken. Design only: nothing here is built. Extended by [0006](0006-a-customers-limit-is-stored-beside-its-counters.md): the sidecar also serves the limit calls and `Usage`. Amended 2026-12-11: the ids follow audit record 0035.
+Status: accepted, 2026-12-10. Amended 2026-12-10 by 0007/owner: the sidecar is Go, with one implementation of quota and no Rust twin; the decision bullets below are as amended, and the Rust option is under Roads not taken. Design only: nothing here is built. Extended by [0006](0006-a-customers-limit-is-stored-beside-its-counters.md): the sidecar also serves the limit calls and `Usage`. Amended 2026-12-11: the ids follow audit record 0035. Partly superseded by [0011](0011-quota-service.md): the normal way is a service over the network, whose client has a setting of its own for no answer.
 
 ## Context
 

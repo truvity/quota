@@ -34,8 +34,15 @@ In order. Each step is one pull request or a few. A step that needs an atoom or 
 
 In this order.
 
-1. **The counter contract on rqlite.** The adapter reaches every engine through atoom's store port, and rqlite has a driver there. Built: the test (`rqlitecontract/`) and `just test-rqlite`, which pass by hand against the driver of atoom v0.45.0 over rqlite v10.6.6. CI does not run it yet; it runs the contract against PostgreSQL.
-2. **A usage event of a product that is not in Go** goes to a receiver that audit builds and that runs outside the product's pods (decided 2027-01-01). It takes the place of the single helper program that was planned here for 0.8.0. The emit service of the sidecar stays until its last user has moved, and the quota service of the sidecar is not touched by this.
+1. **`quota-service`** ([0011](decisions/0011-quota-service.md); nothing of it is released). In these steps:
+   1. the program `cmd/quota-service`, with its wall (TLS and a workload token) and its rights;
+   2. the separate table of limits, with its marker and the command that copies and compares limits;
+   3. the thin client and its test cases;
+   4. measured and tested as the record says;
+   5. released;
+   6. then the first product moves.
+2. **The counter contract on rqlite.** The adapter reaches every engine through atoom's store port, and rqlite has a driver there. Built: the test (`rqlitecontract/`) and `just test-rqlite`, which pass by hand against the driver of atoom v0.45.0 over rqlite v10.6.6. CI does not run it yet; it runs the contract against PostgreSQL.
+3. **A usage event of every product** goes to `audit-receiver`, which audit plans in front of its queue. It takes the place of the single helper program that was planned here for 0.8.0. The emit service of the sidecar stays until its last user has moved, and the quota service of the sidecar is not touched by this.
 
 ## Open
 

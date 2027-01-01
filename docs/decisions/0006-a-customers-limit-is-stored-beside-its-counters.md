@@ -1,6 +1,6 @@
 # 0006. A customer's limit is stored beside its counters
 
-Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed ([0003](0003-the-plan-document.md)); the mentions of a signed Plan are changed to Plan. Amended 2026-12-11 (owner decision): a customer's limit is no longer stored beside its counters. It is the product's data in its own main database, and quota reads and writes it through a separate interface, `Limits`, that the product supplies; the counters stay in the counter store. The decision bullets below are as amended, and the earlier choice is under Roads not taken. The title and the file name keep the first decision's words so that the links to this record hold.
+Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed ([0003](0003-the-plan-document.md)); the mentions of a signed Plan are changed to Plan. Amended 2026-12-11 (owner decision): a customer's limit is no longer stored beside its counters. It is the product's data in its own main database, and quota reads and writes it through a separate interface, `Limits`, that the product supplies; the counters stay in the counter store. The decision bullets below are as amended, and the earlier choice is under Roads not taken. The title and the file name keep the first decision's words so that the links to this record hold. Partly superseded by [0011](0011-quota-service.md): for a product that uses `quota-service`, the service keeps the customer's limit, not the product's main database.
 
 ## Context
 
