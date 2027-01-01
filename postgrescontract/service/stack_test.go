@@ -323,7 +323,7 @@ func (s *stack) await(what string, p *process, ok func() bool) {
 }
 
 func (s *stack) initLimits() (string, error) {
-	out, err := exec.Command(svcBin, "init-limits", "--limits-store-socket", s.limits.socket).CombinedOutput() //nolint:gosec // our own build
+	out, err := exec.Command(svcBin, "init-limits", "--limits-store-socket", s.limits.socket, "--plan", s.plan).CombinedOutput() //nolint:gosec // our own build
 	return string(out), err
 }
 
