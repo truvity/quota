@@ -53,54 +53,6 @@ func TestStoreLimitKeepsTheRefusalAtTheCeiling(t *testing.T) {
 	}
 }
 
-// counting is a store of items that counts its reads and can fail them for one key.
-type counting struct {
-	*quota.Memory
-	reads      int
-	failMarker bool
-}
-
-func (c *counting) GetItem(ctx context.Context, key string) ([]byte, bool, error) {
-	c.reads++
-	if c.failMarker && key == markerKey {
-		return nil, false, errors.New("no answer")
-	}
-	return c.Memory.GetItem(ctx, key)
-}
-
-func TestMarkerCostsNoReadPerQuestion(t *testing.T) {
-	ctx := context.Background()
-	store := &counting{Memory: quota.NewMemory()}
-	if err := writeMarker(ctx, store); err != nil {
-		t.Fatal(err)
-	}
-	m := newMarked(store)
-	if err := m.check(ctx); err != nil {
-		t.Fatal(err)
-	}
-	store.reads = 0
-	r := quota.LimitRequest{Product: "p", Scope: quota.ScopeCustomer, ScopeID: "c", Meter: "m"}
-	for range 10 {
-		if _, _, err := m.GetLimit(ctx, r); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if store.reads != 10 {
-		t.Fatalf("%d reads for 10 questions", store.reads)
-	}
-
-	// Reads of the marker that fail: the last good one counts for markerStale and no longer.
-	store.failMarker = true
-	if err := m.check(ctx); err == nil || !m.trusted() {
-		t.Fatalf("after one failed read: %v, trusted %v", err, m.trusted())
-	}
-	old := time.Now().Add(-markerStale)
-	m.seen.Store(&old)
-	if _, _, err := m.GetLimit(ctx, r); !errors.Is(err, errNoMarker) {
-		t.Fatalf("a marker read long ago: %v", err)
-	}
-}
-
 func TestMarkerKeyIsNoLimitsKey(t *testing.T) {
 	if strings.HasPrefix(markerKey, "limit/") || strings.Count(markerKey, "/") == 3 {
 		t.Fatalf("%q can be a limit's or a counter's key", markerKey)

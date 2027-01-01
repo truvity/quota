@@ -79,7 +79,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 	case "serve":
 		return serve(ctx, version, args[1:], stderr, deps)
 	case "check":
-		return exit(stderr, name, check(args[1:], stderr))
+		return exit(stderr, name, check(ctx, args[1:], stderr))
 	case "init-limits":
 		return exit(stderr, name, initLimits(ctx, args[1:], stdout, stderr))
 	case "copy-limits":
@@ -214,9 +214,30 @@ func ports() *otel.Ports {
 	}
 }
 
-// check holds the flags, the Plan and the OTEL_ settings to the rules that serve holds them to, for CI: it opens no port and no store,
-// reads no certificate and fetches no key.
-func check(args []string, stderr io.Writer) error {
+// errOneTable is two store sockets that lead to one table.
+var errOneTable = fmt.Errorf("%w: --store-socket holds the marker of the limits' store, so both sockets lead to one table: "+
+	"the counters and the limits have a table each", errUsage)
+
+// oneTable says errOneTable when the store of the counters holds the marker. Any other error is a store that did not answer.
+func oneTable(ctx context.Context, counter quota.Counter) error {
+	items, ok := counter.(quota.Items)
+	if !ok {
+		return nil // it cannot hold a marker
+	}
+	ctx, cancel := context.WithTimeout(ctx, markerTimeout)
+	defer cancel()
+	switch present, err := readMarker(ctx, items); {
+	case err != nil:
+		return err
+	case present:
+		return errOneTable
+	}
+	return nil
+}
+
+// check holds the flags, the Plan and the OTEL_ settings to the rules that serve holds them to, for CI: it opens no port, reads no
+// certificate and fetches no key. With --store-socket it also looks for the limits' marker there, and passes when nothing answers.
+func check(ctx context.Context, args []string, stderr io.Writer) error {
 	fs := flag.NewFlagSet("quota-service check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var s settings
@@ -236,6 +257,21 @@ func check(args []string, stderr io.Writer) error {
 	options.Service, options.Ports = serviceName, ports()
 	if err := host.CheckTelemetry(options, s.metrics.Wanted()); err != nil {
 		return usagef("%v", err)
+	}
+	if s.storeSocket == "" {
+		return nil
+	}
+	open, cancel := context.WithTimeout(ctx, markerTimeout)
+	defer cancel()
+	counter, err := host.OpenStore(open, s.storeSocket)
+	if err == nil {
+		err = oneTable(ctx, counter)
+	}
+	switch {
+	case errors.Is(err, errOneTable):
+		return err
+	case err != nil:
+		_, _ = fmt.Fprintln(stderr, "quota-service check: the counter store does not answer, so whether it holds the limits' table was not checked:", err)
 	}
 	return nil
 }
@@ -281,8 +317,7 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 }
 
 func (s *settings) run(ctx context.Context, version string, plans []*quota.Plan, log *slog.Logger, deps *Deps) error {
-	// What runs beside the calls (the verifier's fetch of keys, the watch of the marker) goes on until the listener has stopped, not
-	// only until the signal.
+	// What runs beside the calls (the verifier's fetch of keys) goes on until the listener has stopped, not only until the signal.
 	beside, stopBeside := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopBeside()
 	if err := s.listener.Set("token-max-lifetime", s.lifetime.String()); err != nil {
@@ -319,10 +354,17 @@ func (s *settings) run(ctx context.Context, version string, plans []*quota.Plan,
 	}
 	limits := newMarked(d.LimitItems)
 	limits.missing = report.markerMissing
-	// The first read of the marker is before the port opens, so that the first questions are not decided without it. A store that
-	// does not answer it keeps nothing from starting.
-	limits.checkWithin(beside)
-	go limits.watch(beside)
+	switch err := oneTable(ctx, d.Counter); {
+	case errors.Is(err, errOneTable):
+		return err
+	case err != nil:
+		log.Warn("the counter store does not answer: whether it holds the limits' table was not checked", "cause", cause(err))
+	}
+	// A look for the marker at the start, for the log only: the calls look for themselves. A store that does not answer keeps
+	// nothing from starting.
+	look, cancelLook := context.WithTimeout(ctx, markerTimeout)
+	_ = limits.check(look)
+	cancelLook()
 
 	store := bounded{counter: d.Counter, limits: limits, limit: s.storeTimeout}
 	// The rules are AllowAll: who may call is decided by the listener's guard, by procedure, and the Plan says which product is served.
@@ -354,7 +396,7 @@ func (s *settings) run(ctx context.Context, version string, plans []*quota.Plan,
 		d.Listening(bound.Addr(), healthLn.Addr())
 	}
 
-	path, h := block.Handler(connect.WithInterceptors(budget(s.storeTimeout)))
+	path, h := block.Handler(connect.WithInterceptors(budget(s.storeTimeout), limits.afterUsage(store, report.quotaEvent)))
 	if err := bound.Serve(ctx, path, h); err != nil {
 		return err
 	}

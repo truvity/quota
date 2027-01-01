@@ -162,11 +162,11 @@ func (r *reporter) quotaEvent(ctx context.Context, e quota.Event) {
 	}
 }
 
-// markerMissing is told by the watch of the marker.
+// markerMissing is told by a read that found no marker.
 func (r *reporter) markerMissing() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.say(context.Background(), "marker", slog.LevelError, "the limits store has no marker: its limits count as a store that does not answer")
+	r.say(context.Background(), "marker", slog.LevelError, "the limits store has no marker: an answer of no limit counts as a store that does not answer")
 }
 
 // refusalReasons are the reasons of the listener's refusals: atoom's and the guard's own.

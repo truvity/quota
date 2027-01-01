@@ -202,6 +202,7 @@ func TestHangingStoreIsDecidedByTheFailMode(t *testing.T) {
 	for _, name := range []string{"the add hangs", "the read of the limit hangs"} {
 		t.Run(name, func(t *testing.T) {
 			counters, limits := newFaulty(0), newFaulty(0)
+			withMarker(limits.Memory)
 			in := e.ready(t, service.Deps{Counter: counters, LimitItems: limits}, "--store-timeout", "100ms")
 			if name == "the add hangs" {
 				counters.hangAdd.Store(true)
@@ -246,6 +247,7 @@ func TestHangingStoreIsDecidedByTheFailMode(t *testing.T) {
 func TestHangingStoreOnTheOtherCalls(t *testing.T) {
 	e := newEnv(t)
 	limits := newFaulty(0)
+	withMarker(limits.Memory)
 	in := e.ready(t, service.Deps{Counter: quota.NewMemory(), LimitItems: limits}, "--store-timeout", "100ms")
 	limits.hangItems.Store(true)
 	c := e.client(t, in, e.good(t, "both"))
@@ -275,6 +277,14 @@ func TestSlowReadThenHangSharesOneBudget(t *testing.T) {
 	e := newEnv(t)
 	counters, limits := newFaulty(0), newFaulty(250*time.Millisecond)
 	counters.hangAdd.Store(true)
+	withMarker(limits.Memory)
+	// A customer with limits: one slow read each, and then the add that hangs.
+	for _, meter := range []string{meterClosed, meterOpen} {
+		r := quota.LimitRequest{Product: product, Scope: quota.ScopeCustomer, ScopeID: "c1", Meter: meter}
+		if err := quota.ItemLimits(limits.Memory).PutLimit(context.Background(), r, quota.Limit{Ceiling: 40, UpdatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	in := e.ready(t, service.Deps{Counter: counters, LimitItems: limits}, "--store-timeout", "400ms")
 	c := e.client(t, in, e.good(t, "spender"))
 	for _, tc := range []struct {

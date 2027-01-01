@@ -53,11 +53,22 @@ func openItems(ctx context.Context, name, path string) (quota.Items, error) {
 	return items, nil
 }
 
+// initHelp is the help of init-limits.
+const initHelp = `usage: quota-service init-limits --limits-store-socket <path>
+
+Writes the marker into the limits' table, once. Only for a new, empty table. After a restore the marker comes
+back with the data; if it does not, the restore is not complete. It refuses when the marker is there already.
+`
+
 // initLimits is quota-service init-limits: it writes the marker into the limits' store.
 func initLimits(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("quota-service init-limits", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	path := fs.String("limits-store-socket", "", "the socket of the driver of the limits' table (required)")
+	fs.Usage = func() {
+		_, _ = io.WriteString(stderr, initHelp)
+		fs.PrintDefaults()
+	}
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
@@ -70,6 +81,12 @@ func initLimits(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	}
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
+	switch present, err := readMarker(ctx, items); {
+	case err != nil:
+		return err
+	case present:
+		return errors.New("the marker is there already: init-limits is only for a new, empty table")
+	}
 	if err := writeMarker(ctx, items); err != nil {
 		return err
 	}
@@ -120,9 +137,10 @@ func readList(ctx context.Context, r io.Reader, plans []*quota.Plan) ([]listed, 
 var errDifferent = errors.New("the two stores differ")
 
 // copyLimits copies the limit of each listed customer and meter from one store to the other, one at a time, and then compares them. It
-// never scans. It writes only: a limit that the source lacks and the target has is reported and left. showIDs adds the customer's id to
+// never scans and never deletes: a limit that the source lacks and the target has is reported and left. A limit of the target that
+// differs from the source's is reported and left too, unless overwrite says otherwise: it may be the newer one. showIDs adds the customer's id to
 // a line about a difference, and the text of a store's error, which can hold it.
-func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showIDs bool, stdout io.Writer) error {
+func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showIDs, overwrite bool, stdout io.Writer) error {
 	source, target := quota.ItemLimits(from), quota.ItemLimits(to)
 	say := func(l listed, what string, err error) {
 		line := fmt.Sprintf("line %d: product %s, meter %s: %s", l.line, l.r.Product, l.r.Meter, what)
@@ -140,7 +158,7 @@ func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showID
 		return limits.GetLimit(ctx, r)
 	}
 
-	var copied, none, failed, different int
+	var copied, same, kept, none, failed, different int
 	for _, l := range list {
 		v, found, err := get(source, l.r)
 		switch {
@@ -150,6 +168,19 @@ func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showID
 		case !found:
 			none++
 		default:
+			old, there, err := get(target, l.r)
+			switch {
+			case err != nil:
+				failed++
+				say(l, "the target could not be read", err)
+				continue
+			case there && equalLimits(old, v):
+				same++
+				continue
+			case there && !overwrite:
+				kept++ // the comparison below reports it
+				continue
+			}
 			put, cancel := context.WithTimeout(ctx, commandTimeout)
 			err = target.PutLimit(put, l.r, v)
 			cancel()
@@ -173,7 +204,7 @@ func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showID
 			what = "the target has no limit"
 		case !inSource && inTarget:
 			what = "the target has a limit that the source has not"
-		case inSource && (a.Ceiling != b.Ceiling || !a.UpdatedAt.Equal(b.UpdatedAt) || !a.ValidFrom.Equal(b.ValidFrom)):
+		case inSource && !equalLimits(a, b):
 			what = "the limits differ"
 		}
 		if what != "" {
@@ -181,12 +212,20 @@ func copyLimits(ctx context.Context, from, to quota.Items, list []listed, showID
 			say(l, what, nil)
 		}
 	}
-	_, _ = fmt.Fprintf(stdout, "listed %d, copied %d, without a limit in the source %d, different %d, failed %d\n",
-		len(list), copied, none, different, failed)
+	if kept > 0 {
+		_, _ = fmt.Fprintf(stdout, "%d limits of the target differ and were not overwritten: --overwrite replaces them\n", kept)
+	}
+	_, _ = fmt.Fprintf(stdout, "listed %d, copied %d, there already %d, without a limit in the source %d, different %d, failed %d\n",
+		len(list), copied, same, none, different, failed)
 	if different > 0 || failed > 0 {
 		return errDifferent
 	}
 	return nil
+}
+
+// equalLimits says whether two stored limits are one.
+func equalLimits(a, b quota.Limit) bool {
+	return a.Ceiling == b.Ceiling && a.UpdatedAt.Equal(b.UpdatedAt) && a.ValidFrom.Equal(b.ValidFrom)
 }
 
 // copyLimitsCommand is quota-service copy-limits.
@@ -198,6 +237,7 @@ func copyLimitsCommand(ctx context.Context, args []string, stdout, stderr io.Wri
 	to := fs.String("to", "", "the socket of the driver of the service's limits' table, which has the marker (required)")
 	list := fs.String("list", "", `a file of "<product> <scope> <scope-id> <meter>" lines (required)`)
 	showIDs := fs.Bool("show-ids", false, "name the customer's id in a line about a difference")
+	overwrite := fs.Bool("overwrite", false, "replace a limit of the target that differs from the source's")
 	fs.Var(&plans, "plan", "the product's Plan document, which the list is held to (required)")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
@@ -238,5 +278,5 @@ func copyLimitsCommand(ctx context.Context, args []string, stdout, stderr io.Wri
 	if !present {
 		return fmt.Errorf("--to: %w", errNoMarker)
 	}
-	return copyLimits(ctx, source, target, entries, *showIDs, stdout)
+	return copyLimits(ctx, source, target, entries, *showIDs, *overwrite, stdout)
 }

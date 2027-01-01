@@ -309,9 +309,7 @@ type faulty struct {
 }
 
 func newFaulty(slow time.Duration) *faulty {
-	f := &faulty{Memory: quota.NewMemory(), slow: slow}
-	withMarker(f.Memory)
-	return f
+	return &faulty{Memory: quota.NewMemory(), slow: slow}
 }
 
 func (f *faulty) do(ctx context.Context, hang bool) error {
