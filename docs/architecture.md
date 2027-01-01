@@ -31,7 +31,7 @@ Each product has its own `quota-service`, in at least two copies. One never serv
 | quota library | Inside a product written in Go | Counts and answers yes or no. It cannot prove later what was used: that is audit's job. | Released |
 | `quota-sidecar` | A Go program in the pod of a product that is not in Go | Serves the quota calls and audit's emit calls on a local UNIX socket ([record 0008](decisions/0008-the-sidecars-deployment-shape.md)). | Released |
 | Product's database | The product | Holds each customer's own limit, for a product with the library. | Yours |
-| `audit-receiver` | In front of audit's queue | Takes the usage reports of every product. | Planned |
+| `audit-receiver` | In front of audit's queue | Takes the usage reports of every product ([audit's record 0052](https://github.com/truvity/audit/blob/master/docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)). | Planned |
 | Queue, `audit-writer` | audit | Keep and write the record ([audit](https://github.com/truvity/audit)). | Released |
 
 ## The normal way, case by case
