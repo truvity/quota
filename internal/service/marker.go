@@ -137,6 +137,9 @@ func (m *marked) afterUsage(store bounded, failed func(context.Context, quota.Ev
 				case ctx.Err() != nil:
 					return nil, refusal.New(connect.CodeDeadlineExceeded, quotablock.ReasonDeadline, "")
 				}
+				if errors.Is(err, errStorePanic) {
+					return nil, refusal.New(connect.CodeInternal, quotablock.ReasonInternal, "")
+				}
 				failed(ctx, quota.Event{Call: quota.CallUsage, Product: m.product, Err: err})
 				return nil, refusal.New(connect.CodeUnavailable, quotablock.ReasonStore, "")
 			}

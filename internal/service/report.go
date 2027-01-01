@@ -41,6 +41,7 @@ type reporter struct {
 	now      func() time.Time
 	quota    *quotametrics.Counters
 	refusals metric.Int64Counter
+	panics   metric.Int64Counter
 	queue    chan func()
 
 	mu    sync.Mutex
@@ -56,7 +57,9 @@ type line struct {
 func newReporter(ctx context.Context, log *slog.Logger, p metric.MeterProvider, plans []*quota.Plan) (*reporter, error) {
 	r := &reporter{log: log, now: time.Now, queue: make(chan func(), logQueue), lines: map[string]*line{}}
 	m := p.Meter(meterScope)
-	var errs [2]error
+	var errs [3]error
+	r.panics, errs[2] = m.Int64Counter("quota.store.panics", metric.WithUnit("{call}"),
+		metric.WithDescription("Store calls that panicked: a bug, not a store that does not answer."))
 	r.quota, errs[0] = quotametrics.New(m, plans)
 	r.refusals, errs[1] = m.Int64Counter("quota.refusals", metric.WithUnit("{call}"),
 		metric.WithDescription("Calls that the listener refused before their message was read, by reason."))
@@ -64,6 +67,9 @@ func newReporter(ctx context.Context, log *slog.Logger, p metric.MeterProvider, 
 		return nil, err
 	}
 	r.quota.Zero(ctx)
+	for _, call := range callOf {
+		r.panics.Add(ctx, 0, metric.WithAttributes(attribute.String("call", string(call))))
+	}
 	for _, reason := range refusalReasons {
 		r.refusals.Add(ctx, 0, metric.WithAttributes(attribute.String("reason", reason)))
 	}
@@ -147,6 +153,8 @@ func (r *reporter) quotaEvent(ctx context.Context, e quota.Event) {
 	defer r.mu.Unlock()
 	where := []slog.Attr{slog.String("call", string(e.Call)), slog.String("product", e.Product), slog.String("meter", e.Meter)}
 	switch {
+	case errors.Is(e.Err, errStorePanic):
+		return // panicked has counted and logged it
 	case errors.Is(e.Err, quota.ErrInvalid):
 		r.say(ctx, "invalid", slog.LevelError, "the store refused a call as malformed: this is a bug", where...)
 		return
@@ -176,6 +184,7 @@ func (r *reporter) silent(product string) func(quota.Call) {
 
 // panicked is told of a store call that panicked. A panic is a bug: each has its line, with where it was.
 func (r *reporter) panicked(call quota.Call, stack []byte) {
+	r.panics.Add(context.Background(), 1, metric.WithAttributes(attribute.String("call", string(call))))
 	r.log.Error("a store call panicked", "call", string(call), "stack", string(stack))
 }
 
