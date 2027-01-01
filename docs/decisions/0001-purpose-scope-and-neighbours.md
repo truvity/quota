@@ -1,6 +1,6 @@
 # 0001. Purpose, scope and neighbours
 
-Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed ([0003](0003-the-plan-document.md)). Amended 2026-12-11: the ids follow audit record 0035. Amended 2026-12-11 (owner decision): sluis has no quota limits; the sluis row of the neighbours table and step 4 of the plan are withdrawn (see the note under the table). Amended 2026-12-15 (owner decision): metering the issuance of workload tokens, if it comes, is audit usage through a meter, not quota (see the note under the neighbours table).
+Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed ([0003](0003-the-plan-document.md)). Amended 2026-12-11: the ids follow audit record 0035. Amended 2026-12-11 (owner decision): sluis has no quota limits; the sluis row of the neighbours table and step 4 of the plan are withdrawn (see the note under the table). Amended 2026-12-15 (owner decision): metering the issuance of workload tokens, if it comes, is audit usage through a meter, not quota (see the note under the neighbours table). Partly superseded by [0011](0011-quota-service.md): a product's project may run quota as a service of its own, with still no central server and no shared table.
 
 ## Context
 

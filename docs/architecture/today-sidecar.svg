@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 518" width="520" height="518" role="img" aria-labelledby="t d">
+<title id="t">Released today: quota-sidecar</title>
+<desc id="d">A product that is not in Go asks quota-sidecar over a local socket in its pod. The sidecar counts in the store, which holds the limits too, and sends usage reports to the queue for audit-writer.</desc>
+<style>
+text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+.h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
+.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}.pod{fill:none;stroke:#46524c;stroke-width:1.5;stroke-dasharray:2 4}
+.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
+.dash{stroke-dasharray:7 5}.dim{opacity:.3}
+.e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
+.hot .e{stroke:#d81b55;stroke-width:4}.hot .head{fill:#d81b55}
+.bd circle{fill:#d81b55;stroke:#fff;stroke-width:2}.bd text{fill:#fff;font-weight:800;font-size:15px;text-anchor:middle}
+@media (prefers-color-scheme:dark){
+text{fill:#eef7f2}.on{fill:#04140d}
+.bg{fill:#04140d}.box{fill:#04140d;stroke:#cfe3d8}.pod{stroke:#a9bdb3}
+.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
+.e{stroke:#cfe3d8}.head{fill:#cfe3d8}
+.hot .e{stroke:#ff7d9f}.hot .head{fill:#ff7d9f}
+}
+</style>
+<rect class="bg" width="520" height="518"/>
+<text x="10" y="20" class="l">Released today.</text>
+<rect class="pod" x="10" y="36" width="500" height="236"/>
+<g class="hot"><path class="e" d="M130 86V134"/><path class="head" d="M130 134L124 123L136 123Z"/><path class="head" d="M130 86L136 97L124 97Z"/><text x="142" y="118" class="l">local socket, in one pod</text></g>
+<g class="hot"><path class="e" d="M72 262V306"/><path class="head" d="M72 306L66 295L78 295Z"/><path class="head" d="M72 262L78 273L66 273Z"/></g>
+<g class="hot"><path class="e" d="M188 262V306"/><path class="head" d="M188 306L182 295L194 295Z"/><path class="head" d="M188 262L194 273L182 273Z"/></g>
+<g class="hot"><path class="e" d="M390 262V306"/><path class="head" d="M390 306L384 295L396 295Z"/><text x="402" y="291" class="l">report</text></g>
+<g class="hot"><path class="e" d="M390 372V420"/><path class="head" d="M390 420L384 409L396 409Z"/></g>
+<g class="lit"><rect class="box" x="20" y="46" width="480" height="40"/><text x="30" y="72" class="h">Product, not in Go</text></g>
+<g class="lit"><rect class="box" x="20" y="138" width="480" height="124"/><text x="30" y="164" class="h">quota-sidecar</text><rect class="box" x="30" y="176" width="220" height="28"/><rect class="quota" x="33" y="179" width="214" height="22"/><text x="39" y="195" class="l on">quota services</text><rect class="box" x="270" y="176" width="220" height="28"/><rect class="audit" x="273" y="179" width="214" height="22"/><text x="279" y="195" class="l on">audit&#x27;s emit service</text><rect class="box" x="30" y="214" width="460" height="28"/><rect class="atom" x="33" y="217" width="454" height="22"/><text x="39" y="233" class="l on">drivers: any store, queue</text></g>
+<g class="lit"><rect class="box" x="10" y="310" width="240" height="80"/><text x="20" y="336" class="h">Any store</text><rect class="box" x="20" y="350" width="105" height="28"/><text x="29" y="369" class="l">counters</text><rect class="box" x="135" y="350" width="105" height="28"/><text x="144" y="369" class="l">limits</text></g>
+<g class="lit"><rect class="box" x="280" y="310" width="230" height="62"/><text x="290" y="336" class="h">Queue</text><text x="290" y="358" class="">keeps each report</text></g>
+<g class="lit"><rect class="box" x="280" y="424" width="230" height="80"/><rect class="audit" x="283" y="427" width="224" height="74"/><text x="290" y="450" class="h on">audit-writer</text><text x="290" y="472" class="on">writes the logs</text></g>
+<g class="bd" transform="translate(104 112)"><circle r="13"/><text y="5">1</text></g>
+<g class="bd" transform="translate(214 286)"><circle r="13"/><text y="5">2</text></g>
+<g class="bd" transform="translate(46 286)"><circle r="13"/><text y="5">3</text></g>
+<g class="bd" transform="translate(368 286)"><circle r="13"/><text y="5">4</text></g>
+<g class="bd" transform="translate(496 424)"><circle r="13"/><text y="5">5</text></g>
+</svg>

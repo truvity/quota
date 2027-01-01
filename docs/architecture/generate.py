@@ -6,6 +6,9 @@ Run:  python3 docs/architecture/generate.py
 Python standard library only. The output is deterministic: the same input gives the same bytes.
 The numbers in a picture are the numbers of the steps of that case in docs/architecture.md:
 change both together. A place of a step is the name of a box or of an arrow of the layout.
+
+The pictures are narrow and tall, so that they stay readable on a phone.
+A dashed part is planned and not released. A solid part is released, or it is your own.
 """
 import html
 import pathlib
@@ -15,7 +18,7 @@ OUT = pathlib.Path(__file__).resolve().parent
 STYLE = """
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 .h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
-.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}.pod{fill:none;stroke:#46524c;stroke-width:1.5;stroke-dasharray:3 4}
+.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}.pod{fill:none;stroke:#46524c;stroke-width:1.5;stroke-dasharray:2 4}
 .audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
 .dash{stroke-dasharray:7 5}.dim{opacity:.3}
 .e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
@@ -30,101 +33,17 @@ text{fill:#eef7f2}.on{fill:#04140d}
 }
 """
 
-
-def box(x, y, w, h, title, *rows, fill="", dashed=False):
-    """A box. A row is a string (plain text) or (colour, string) for a coloured chip."""
-    return dict(x=x, y=y, w=w, h=h, title=title, rows=rows, fill=fill, dashed=dashed)
+WIDTH = 520
 
 
-def arrow(d, label="", at=(0, 0), both=False):
-    return dict(d=d, label=label, at=at, both=both)
+def box(x, y, w, h, title, *rows, fill="", dashed=False, chips=()):
+    """A box. rows are lines of text. A chip is (x, y, w, colour, label, dashed) inside the box."""
+    return dict(x=x, y=y, w=w, h=h, title=title, rows=rows, fill=fill, dashed=dashed, chips=chips)
 
 
-GO_ROWS = (("quota", "quota library"), ("audit", "emitter library"), ("atom", "drivers: any store, NATS"))
-
-# A layout: its size, its boxes, its arrows, and where the number of a step on an arrow goes
-# (x, y, and the shift of each further number at the same place). On a box the numbers sit on its top edge.
-BOTH = dict(
-    size=(880, 372),
-    boxes=dict(
-        go=box(10, 24, 240, 150, "Product in Go", *GO_ROWS),
-        cnt=box(10, 238, 240, 96, "Counters", "used this period,", "in the product's store"),
-        queue=box(306, 24, 112, 310, "Queue", "NATS", "", "keeps each", "message", "until the", "writer says", "done"),
-        writer=box(488, 24, 166, 130, "audit-writer", "checks,", "drops repeats", fill="audit"),
-        seal=box(488, 238, 166, 96, "audit-seal", "seals and", "signs", fill="audit"),
-        bucket=box(714, 24, 156, 150, "Log (bucket)", "usage log", "audit log", "signed points"),
-        kms=box(714, 238, 156, 96, "Keys", "AWS KMS"),
-    ),
-    arrows=dict(
-        count=arrow("M100 174V234", both=True),
-        gosend=arrow("M250 70H302", "send", (261, 60)),
-        take=arrow("M418 70H484", "take", (436, 60)),
-        write=arrow("M654 70H710", "write", (662, 60)),
-        seal=arrow("M571 154V234", both=True),
-        keys=arrow("M654 286H710", both=True),
-    ),
-    badges=dict(count=(130, 206, 30, 0), gosend=(276, 88, 0, 30), take=(452, 88, 0, 30), write=(684, 88, 0, 30), seal=(601, 196, 30, 0)),
-)
-
-GO = dict(
-    size=(880, 372),
-    boxes=dict(
-        bill=box(10, 24, 250, 80, "Admin tool or page", "billing, support"),
-        go=box(10, 180, 250, 154, "Product in Go", *GO_ROWS),
-        cnt=box(390, 180, 220, 96, "Counters", "used this period,", "in the product's store"),
-        db=box(390, 24, 220, 100, "Product's database", "each customer's", "own limit"),
-        queue=box(660, 24, 210, 100, "audit", "who changed what", fill="audit"),
-    ),
-    arrows=dict(
-        ask=arrow("M135 104V176", "ask, change", (150, 146)),
-        limit=arrow("M260 196H320V74H386", "limit", (328, 66), both=True),
-        count=arrow("M260 245H386", "count", (300, 268), both=True),
-        report=arrow("M260 310H765V128", "report", (700, 300)),
-    ),
-    badges=dict(ask=(104, 140, 0, 30), limit=(320, 130, 0, 30), count=(350, 245, -30, 0), report=(765, 210, 0, 30)),
-)
-
-POD = dict(
-    size=(880, 372),
-    pods=[(10, 24, 540, 330, "Pod of a product that is not in Go")],
-    boxes=dict(
-        prod=box(28, 80, 190, 100, "Product", "Kotlin, Java, ...", "plain calls"),
-        side=box(328, 80, 204, 124, "quota-sidecar", ("quota", "quota library"), ("audit", "emitter library")),
-        drv=box(328, 250, 204, 86, "Drivers", ("atom", "any store, NATS")),
-        cnt=box(650, 80, 220, 124, "Counter store", "used this period,", "each customer's", "own limit"),
-    ),
-    arrows=dict(
-        sock=arrow("M218 130H324", "local socket", (229, 120), both=True),
-        sd=arrow("M430 204V246", both=True),
-        count=arrow("M532 292H760V208", "count", (700, 284), both=True),
-    ),
-    badges=dict(sock=(270, 150, 30, 0), sd=(456, 228, 30, 0), count=(610, 292, 30, 0)),
-)
-
-# slug, layout, title, what the picture shows (alt text), lit boxes, the place of each step, lit arrows beyond those
-CASES = [
-    ("limited-and-billed", BOTH, "Limited and billed",
-     "A Go product asks quota, which counts in the product's store, then sends a usage record through a queue to audit-writer, which seals it and writes the usage log.",
-     "go cnt queue writer seal bucket kms", "go count go gosend take seal write", "keys"),
-    ("one-more", POD, "May this customer do one more?",
-     "A product that is not in Go asks quota-sidecar over a local socket in its pod. The sidecar counts in the counter store through a driver.",
-     "prod side drv cnt", "sock sd count prod", ""),
-    ("go-asks", GO, "A Go product asks itself",
-     "A Go product calls the quota library inside it, which reads the customer's limit from the product's database and counts in the counter store.",
-     "go cnt db", "go limit count", ""),
-    ("limit-reached", GO, "The limit is reached",
-     "A Go product asks, the counter store refuses the add at the ceiling, and the product refuses the customer.",
-     "go cnt", "go count go go", ""),
-    ("how-much-left", GO, "How much is left?",
-     "An admin tool asks the product, which reads limits from its database and counters from the counter store through the quota library.",
-     "bill go cnt db", "ask go limit count bill", ""),
-    ("change-limit", GO, "Change a customer's limit",
-     "An admin tool asks the product to change a limit. The quota library stores it in the product's database, and the product reports the change to audit.",
-     "bill go db queue", "ask go limit report db", ""),
-    ("store-down", GO, "The counter store does not answer",
-     "A Go product asks, the counter store does not answer, and the fail mode of the meter decides whether the work runs.",
-     "go cnt", "go count go go", ""),
-]
+def arrow(d, label="", at=(0, 0), both=False, dashed=False, badge=(0, 0, 0)):
+    """An arrow. badge is where a step number goes: x, y and the shift in x of each further one."""
+    return dict(d=d, label=label, at=at, both=both, dashed=dashed, badge=badge)
 
 
 def esc(s):
@@ -141,18 +60,15 @@ def draw_box(b, dim):
     on = "on" if fill else ""
     out = [f'<g class="{"dim" if dim else "lit"}">', f'<rect class="{cls}" x="{x}" y="{y}" width="{w}" height="{h}"/>']
     if fill:
-        out.append(f'<rect class="{fill}" x="{x + 2}" y="{y + 2}" width="{w - 4}" height="{h - 4}"/>')
-    out.append(text(x + 12, y + 27, b["title"], ("h " + on).strip()))
-    ry = y + 36
-    for row in b["rows"]:
-        if isinstance(row, tuple):
-            colour, label = row
-            out.append(f'<rect class="{colour}" x="{x + 10}" y="{ry}" width="{w - 20}" height="26"/>')
-            out.append(text(x + 17, ry + 18, label, "l on"))
-            ry += 31
-        else:
-            out.append(text(x + 12, ry + 13, row, on))
-            ry += 20
+        out.append(f'<rect class="{fill}" x="{x + 3}" y="{y + 3}" width="{w - 6}" height="{h - 6}"/>')
+    out.append(text(x + 10, y + 26, b["title"], ("h " + on).strip()))
+    for i, row in enumerate(b["rows"]):
+        out.append(text(x + 10, y + 48 + 20 * i, row, on))
+    for cx, cy, cw, colour, label, dashed in b["chips"]:
+        out.append(f'<rect class="box{" dash" if dashed else ""}" x="{cx}" y="{cy}" width="{cw}" height="28"/>')
+        if colour:
+            out.append(f'<rect class="{colour}" x="{cx + 3}" y="{cy + 3}" width="{cw - 6}" height="22"/>')
+        out.append(text(cx + 9, cy + 19, label, "l on" if colour else "l"))
     out.append("</g>")
     return "".join(out)
 
@@ -168,7 +84,7 @@ def head(tip, before):
 
 def points(d):
     """The points of a path of M, H and V commands."""
-    pts, i, cmds = [], 0, []
+    pts, cmds = [], []
     for c in d:
         if c in "MHV":
             cmds.append([c, ""])
@@ -186,7 +102,8 @@ def points(d):
 
 def draw_arrow(a, hot):
     pts = points(a["d"])
-    out = [f'<g class="{"hot" if hot else "dim"}">', f'<path class="e" d="{a["d"]}"/>', head(pts[-1], pts[-2])]
+    cls = "e dash" if a["dashed"] else "e"
+    out = [f'<g class="{"hot" if hot else "dim"}">', f'<path class="{cls}" d="{a["d"]}"/>', head(pts[-1], pts[-2])]
     if a["both"]:
         out.append(head(pts[0], pts[1]))
     out.append(text(a["at"][0], a["at"][1], a["label"], "l"))
@@ -194,20 +111,147 @@ def draw_arrow(a, hot):
     return "".join(out)
 
 
-def svg(size, title, desc, body):
-    w, h = size
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-labelledby="t d">\n'
-            f'<title id="t">{esc(title)}</title>\n<desc id="d">{esc(desc)}</desc>\n'
-            f'<style>{STYLE}</style>\n<rect class="bg" width="{w}" height="{h}"/>\n' + "\n".join(body) + "\n</svg>\n")
+def badge(x, y, number):
+    return f'<g class="bd" transform="translate({x} {y})"><circle r="13"/><text y="5">{number}</text></g>'
+
+
+def audit_column(boxes, arrows, product_bottom, y, receiver):
+    """The way of a usage report, on the right: to the queue and to audit-writer."""
+    if receiver:
+        boxes["receiver"] = box(280, y, 230, 80, "audit-receiver", "takes the reports", fill="audit", dashed=True)
+        arrows["report"] = arrow(f"M390 {product_bottom}V{y - 4}", "report", (402, y - 40), dashed=True,
+                                 badge=(368, y - 42, -30))
+        arrows["toqueue"] = arrow(f"M390 {y + 80}V{y + 102}", dashed=True, badge=(360, y + 93, -30))
+    else:
+        arrows["report"] = arrow(f"M390 {product_bottom}V{y + 102}", "report", (402, product_bottom + 29),
+                                 badge=(368, product_bottom + 24, -30))
+    boxes["queue"] = box(280, y + 106, 230, 62, "Queue", "keeps each report")
+    boxes["writer"] = box(280, y + 220, 230, 80, "audit-writer", "writes the logs", fill="audit")
+    arrows["towriter"] = arrow(f"M390 {y + 168}V{y + 216}", badge=(368, y + 192, -30))
+
+
+def legend(planned):
+    s = "Dashed: planned, not released. Solid: released or yours." if planned else "Released today."
+    return text(10, 20, s, "l")
+
+
+def normal(caller="Product", tool=False, ask="ask"):
+    """The normal way: quota-service and audit-receiver. caller is the program at the top."""
+    boxes, arrows, pods = {}, {}, []
+    top = 36
+    if tool:
+        boxes["tool"] = box(10, top, 500, 40, "Page or admin tool")
+        arrows["toolask"] = arrow("M130 76V128", "one customer", (142, 108), both=True, badge=(104, 104, -30))
+        top = 132
+    boxes["caller"] = box(10, top, 500, 90, caller, chips=(
+        (20, top + 50, 220, "quota", "quota thin client", True),
+        (280, top + 50, 220, "audit", "audit thin client", True),
+    ))
+    y = top + 170
+    pods.append((10, y - 10, 240, 182))
+    boxes["service"] = box(20, y, 220, 80, "quota-service", "one per product,", "2 or more copies", fill="quota", dashed=True)
+    boxes["cdriver"] = box(20, y + 106, 105, 60, "Driver", "counters", fill="atom")
+    boxes["ldriver"] = box(135, y + 106, 105, 60, "Driver", "limits", fill="atom")
+    boxes["store"] = box(10, y + 220, 240, 80, "Any store", chips=(
+        (20, y + 262 - 2, 105, "", "counters", False),
+        (135, y + 262 - 2, 105, "", "limits", True),
+    ))
+    arrows["ask"] = arrow(f"M130 {top + 90}V{y - 4}", ask, (142, y - 40), both=True, dashed=True,
+                          badge=(104, y - 42, -30))
+    for name, x, side in (("c", 72, -1), ("l", 188, 1)):
+        dashed = name == "l"
+        arrows[name + "call"] = arrow(f"M{x} {y + 80}V{y + 104}", both=True, dashed=True, badge=(x + side * 28, y + 93, 0))
+        arrows[name + "store"] = arrow(f"M{x} {y + 166}V{y + 216}", both=True, dashed=dashed,
+                                       badge=(x + side * 28, y + 194, 0))
+    audit_column(boxes, arrows, top + 90, y, receiver=True)
+    return dict(size=(WIDTH, y + 314), boxes=boxes, arrows=arrows, pods=pods, planned=True)
+
+
+def library():
+    """Released today: the quota library inside a product written in Go."""
+    boxes, arrows = {}, {}
+    boxes["caller"] = box(10, 36, 500, 122, "Product in Go", chips=(
+        (20, 74, 220, "quota", "quota library", False),
+        (280, 74, 220, "audit", "emitter library", False),
+        (20, 112, 480, "atom", "drivers: any store, queue", False),
+    ))
+    y = 206
+    boxes["counters"] = box(10, y + 30, 115, 100, "Counters", "used this", "period")
+    boxes["db"] = box(135, y + 30, 115, 100, "Database", "the product's,", "with limits")
+    arrows["cstore"] = arrow(f"M72 158V{y + 26}", both=True, badge=(46, y - 6, 0))
+    arrows["lstore"] = arrow(f"M188 158V{y + 26}", both=True, badge=(214, y - 6, 0))
+    audit_column(boxes, arrows, 158, y - 76, receiver=False)
+    return dict(size=(WIDTH, y + 238), boxes=boxes, arrows=arrows, pods=[], planned=False)
+
+
+def sidecar():
+    """Released today: quota-sidecar in the pod of a product that is not in Go."""
+    boxes, arrows = {}, {}
+    boxes["caller"] = box(20, 46, 480, 40, "Product, not in Go")
+    boxes["sidecar"] = box(20, 138, 480, 124, "quota-sidecar", chips=(
+        (30, 176, 220, "quota", "quota services", False),
+        (270, 176, 220, "audit", "audit's emit service", False),
+        (30, 214, 460, "atom", "drivers: any store, queue", False),
+    ))
+    arrows["socket"] = arrow("M130 86V134", "local socket, in one pod", (142, 118), both=True, badge=(104, 112, -30))
+    y = 310
+    boxes["store"] = box(10, y, 240, 80, "Any store", chips=(
+        (20, y + 40, 105, "", "counters", False),
+        (135, y + 40, 105, "", "limits", False),
+    ))
+    arrows["cstore"] = arrow(f"M72 262V{y - 4}", both=True, badge=(46, y - 24, 0))
+    arrows["lstore"] = arrow(f"M188 262V{y - 4}", both=True, badge=(214, y - 24, 0))
+    audit_column(boxes, arrows, 262, y - 106, receiver=False)
+    return dict(size=(WIDTH, y + 208), boxes=boxes, arrows=arrows, pods=[(10, 36, 500, 236)], planned=False)
+
+
+AUDIT_PATH = "receiver queue writer"
+
+# slug, layout, title, what the picture shows (alt text), lit boxes, the place of each step, lit arrows beyond those
+CASES = [
+    ("overview", normal(), "The normal way (planned)",
+     "Planned: a product asks its own quota-service before the work, which counts in the store through a driver. After the work the product reports the use to audit-receiver, in front of audit's queue and audit-writer.",
+     "caller service cdriver ldriver store " + AUDIT_PATH, "ask caller report", "ccall cstore lcall lstore toqueue towriter"),
+    ("limited-and-billed", normal(), "Limited and billed (planned)",
+     "Planned: a product asks quota-service, which reads the limit and counts in the store. The product does the work, then reports it to audit-receiver, which puts it on the queue for audit-writer.",
+     "caller service cdriver ldriver store " + AUDIT_PATH, "ask service lstore cstore caller report toqueue writer",
+     "ccall lcall towriter"),
+    ("one-more", normal(), "May this customer do one more? (planned)",
+     "Planned: a product asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.",
+     "caller service cdriver ldriver store", "ask service lstore cstore caller", "ccall lcall"),
+    ("limit-reached", normal(), "The limit is reached (planned)",
+     "Planned: the store refuses the add at the ceiling, quota-service answers exhausted, and the product refuses the customer.",
+     "caller service cdriver ldriver store", "ask store ask caller", "ccall cstore lcall lstore"),
+    ("how-much-left", normal(tool=True, ask="Usage"), "How much is left? (planned)",
+     "Planned: a page or admin tool asks the product, which asks quota-service for the limits and the counters.",
+     "tool caller service cdriver ldriver store", "toolask ask lstore cstore toolask", "ccall lcall"),
+    ("change-limit", normal(caller="The program that writes limits", ask="SetLimit"), "Change a customer's limit (planned)",
+     "Planned: a program with the right limits sends the new limit to quota-service, which stores it in its own table. The program reports the change to audit.",
+     "caller service ldriver store " + AUDIT_PATH, "ask service lstore report store", "lcall toqueue towriter"),
+    ("store-down", normal(), "The store does not answer (planned)",
+     "Planned: the store does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to the product.",
+     "caller service cdriver store", "ask store ask caller", "ccall cstore"),
+    ("service-down", normal(), "quota-service does not answer (planned)",
+     "Planned: the product gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.",
+     "caller service " + AUDIT_PATH, "ask ask caller report", "toqueue towriter"),
+    ("exchange-store", normal(), "Exchange the store or its driver (planned)",
+     "Planned: the store driver beside quota-service, or the store, is exchanged. The product and its calls stay as they are.",
+     "caller service cdriver ldriver store", "ldriver ccall store ask", "lcall cstore lstore"),
+    ("today-library", library(), "Released today: the library in a Go product",
+     "A Go product calls the quota library inside it, which counts in the store and reads limits from the product's database. The emitter library sends the usage report to the queue for audit-writer.",
+     "caller counters db queue writer", "caller lstore cstore report writer", "towriter"),
+    ("today-sidecar", sidecar(), "Released today: quota-sidecar",
+     "A product that is not in Go asks quota-sidecar over a local socket in its pod. The sidecar counts in the store, which holds the limits too, and sends usage reports to the queue for audit-writer.",
+     "caller sidecar store queue writer", "socket lstore cstore report writer", "towriter"),
+]
 
 
 def picture(layout, title, desc, lit, places, more):
     lit, places = lit.split(), places.split()
     hot = {p for p in places if p in layout["arrows"]} | set(more.split())
-    body = []
-    for x, y, w, h, label in layout.get("pods", []):
-        body.append(f'<rect class="pod" x="{x}" y="{y}" width="{w}" height="{h}"/>' + text(x + 16, y + 30, label, "l"))
-    # Dimmed arrows first, so that a hot arrow is on top of a dimmed one that shares its way.
+    body = [legend(layout["planned"])]
+    for x, y, w, h in layout["pods"]:
+        body.append(f'<rect class="pod" x="{x}" y="{y}" width="{w}" height="{h}"/>')
     for name, a in sorted(layout["arrows"].items(), key=lambda kv: kv[0] in hot):
         body.append(draw_arrow(a, name in hot))
     for name, b in layout["boxes"].items():
@@ -217,36 +261,17 @@ def picture(layout, title, desc, lit, places, more):
         k = seen[place] = seen.get(place, -1) + 1
         if place in layout["boxes"]:
             b = layout["boxes"][place]
-            x, y, dx, dy = b["x"] + b["w"] - 14, b["y"], -29, 0
+            x, y, dx = b["x"] + b["w"] - 14, b["y"], -29
         else:
-            x, y, dx, dy = layout["badges"][place]
-        body.append(f'<g class="bd" transform="translate({x + k * dx} {y + k * dy})"><circle r="13"/><text y="5">{number}</text></g>')
-    return svg(layout["size"], title, desc, body)
-
-
-def overview():
-    """Narrow and tall, so that it stays readable on a phone."""
-    body = [
-        draw_box(box(10, 20, 220, 60, "A product"), False),
-        draw_box(box(286, 20, 220, 118, "quota", "before the work:", "one more allowed?", fill="quota"), False),
-        draw_box(box(10, 190, 220, 80, "The work", "only after a yes"), False),
-        draw_box(box(10, 344, 220, 118, "audit", "after the work:", "records what", "was used", fill="audit"), False),
-        draw_box(box(286, 190, 220, 80, "Counters", "used this period"), False),
-        draw_box(box(286, 344, 220, 118, "Log", "what happened,", "what was used;", "bills come from it"), False),
-        draw_arrow(arrow("M230 50H282", both=True), True),
-        draw_arrow(arrow("M390 138V186", both=True), True),
-        draw_arrow(arrow("M120 80V186"), True),
-        draw_arrow(arrow("M120 270V340"), True),
-        draw_arrow(arrow("M230 400H282"), True),
-    ]
-    for number, (x, y) in enumerate([(256, 50), (120, 134), (120, 306)], 1):
-        body.append(f'<g class="bd" transform="translate({x} {y})"><circle r="15"/><text y="5">{number}</text></g>')
-    return svg((516, 482), "quota before the work, audit after it",
-               "A product asks quota before the work, does the work only after a yes, then records the use with audit.", body)
+            x, y, dx = layout["arrows"][place]["badge"]
+        body.append(badge(x + k * dx, y, number))
+    w, h = layout["size"]
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-labelledby="t d">\n'
+            f'<title id="t">{esc(title)}</title>\n<desc id="d">{esc(desc)}</desc>\n'
+            f'<style>{STYLE}</style>\n<rect class="bg" width="{w}" height="{h}"/>\n' + "\n".join(body) + "\n</svg>\n")
 
 
 def main():
-    (OUT / "overview.svg").write_text(overview(), encoding="utf-8", newline="\n")
     for slug, layout, title, desc, lit, places, more in CASES:
         (OUT / f"{slug}.svg").write_text(picture(layout, title, desc, lit, places, more), encoding="utf-8", newline="\n")
 
