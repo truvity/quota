@@ -9,7 +9,8 @@
 //	                    [--default-deadline D] [--store-timeout D] [--store-write-timeout D]
 //	                    [--metrics HOST:PORT|unix:PATH] [--otel-allow-plain-http]
 //	quota-service check the flags of serve; the listener, the certificate, the health port and the stores may be left out
-//	quota-service init-limits --limits-store-socket PATH --plan FILE [--remove]
+//	quota-service init-limits --limits-store-socket PATH --plan FILE
+//	quota-service init-limits --remove --store-socket PATH --plan FILE
 //	quota-service copy-limits --from PATH --to PATH --plan FILE --list FILE [--show-ids] [--overwrite]
 //	quota-service version  (also --version)
 //
@@ -20,8 +21,20 @@
 //
 // The store calls of one question share one limit (--store-timeout), which starts when the handler gets the call and does not follow
 // the caller's deadline or cancel, so that a store that hangs is decided by the line's fail mode and a caller cannot make one up.
-// SetLimit and DeleteLimit have their own (--store-write-timeout), and Usage gets a little more for each meter of the Plan, up to a
-// second. No call's deadline is longer than 4 seconds, and no message larger than 64 KiB.
+// SetLimit and DeleteLimit have their own (--store-write-timeout) and, unlike the others, end with the caller: nothing of a write
+// starts after that. Usage gets a little more for each meter of the Plan, under the default deadline and a second at most. No call's
+// deadline is longer than 4 seconds, which holds for reading its message too, and no message is larger than 64 KiB. At most 256
+// calls are in the service at once, those whose store call outlives its caller included.
+//
+// Every unavailable and deadline_exceeded that quota-service sends carries an atoom Refusal whose reason is one of this closed list:
+//
+//	store     the store gave no answer, or the limits' table has no marker of the product (unavailable)
+//	busy      the service has no place for another call (unavailable)
+//	keys      the keys of the callers' tokens cannot be had (unavailable)
+//	deadline  the call's time passed (deadline_exceeded)
+//
+// The one answer without a reason is atom's listener's "not examined" (unavailable), which says that the call was not looked at and
+// can be repeated on a new connection.
 //
 // The customers' limits are in a store of their own, which init-limits marks; without the marker they count as a store that does not
 // answer; the marker names the product (marker.go says when it is read). copy-limits copies and compares the limits of the customers

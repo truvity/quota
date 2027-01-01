@@ -167,6 +167,27 @@ func (r *reporter) quotaEvent(ctx context.Context, e quota.Event) {
 	}
 }
 
+// silent is what a budget that ended for a caller that had left is told to: a store failure of that call, as any other.
+func (r *reporter) silent(product string) func(quota.Call) {
+	return func(call quota.Call) {
+		r.quotaEvent(context.Background(), quota.Event{Call: call, Product: product, Err: errStoreSlow})
+	}
+}
+
+// panicked is told of a store call that panicked. A panic is a bug: each has its line, with where it was.
+func (r *reporter) panicked(call quota.Call, stack []byte) {
+	r.log.Error("a store call panicked", "call", string(call), "stack", string(stack))
+}
+
+// busy is told of a call that found the service full.
+func (r *reporter) busy() {
+	ctx := context.Background()
+	r.refusals.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reasonBusy)))
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.say(ctx, "busy", slog.LevelWarn, "too many calls at once: refused", slog.Int("most", mostCalls))
+}
+
 // markerMissing is told by a read that found no marker of the product.
 func (r *reporter) markerMissing(err error) {
 	msg := "the limits store has no marker: an answer of no limit counts as a store that does not answer"
@@ -198,7 +219,7 @@ func (h handshakeLog) Write(p []byte) (int, error) {
 }
 
 // refusalReasons are the reasons of the listener's refusals: atoom's and the guard's own.
-var refusalReasons = []string{socket.ReasonToken, socket.ReasonKeys, socket.ReasonCaller, reasonRight, reasonProcedure}
+var refusalReasons = []string{socket.ReasonToken, socket.ReasonKeys, socket.ReasonCaller, reasonRight, reasonProcedure, reasonBusy}
 
 // refused is the listener's OnRefused. It does not block.
 func (r *reporter) refused(f socket.Refused) {

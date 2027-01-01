@@ -150,12 +150,20 @@ func (m *marked) PutLimit(ctx context.Context, r quota.LimitRequest, l quota.Lim
 	if err := m.check(ctx); err != nil {
 		return err
 	}
+	// The read of the marker takes time: nothing is written for a caller that has gone meanwhile.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return m.limits.PutLimit(ctx, r, l)
 }
 
 // DeleteLimit implements quota.Limits.
 func (m *marked) DeleteLimit(ctx context.Context, r quota.LimitRequest) error {
 	if err := m.check(ctx); err != nil {
+		return err
+	}
+	// The read of the marker takes time: nothing is written for a caller that has gone meanwhile.
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	return m.limits.DeleteLimit(ctx, r)

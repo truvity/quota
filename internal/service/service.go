@@ -360,10 +360,11 @@ func (s *settings) run(ctx context.Context, version string, plans []*quota.Plan,
 	stopLog := report.start()
 	defer stopLog()
 	cfg.Allow = s.callers.allow()
-	b := budgets{question: s.storeTimeout, write: s.writeTimeout, deadline: s.deadline}
+	b := budgets{question: s.storeTimeout, write: s.writeTimeout, deadline: s.deadline, places: make(chan struct{}, mostCalls)}
 	for _, p := range plans {
 		b.meters += len(p.Lines)
 	}
+	b.full = report.busy
 	cfg.DefaultDeadline = b.listenerDeadline()
 	cfg.OnRefused = report.refused
 	cfg.Logger = slog.New(withoutRefusals{log.Handler()})
@@ -403,7 +404,10 @@ func (s *settings) run(ctx context.Context, version string, plans []*quota.Plan,
 	_ = limits.check(look)
 	cancelLook()
 
-	store := bounded{counter: d.Counter, limits: limits, limit: s.storeTimeout}
+	store := bounded{
+		counter: d.Counter, limits: limits, limit: s.storeTimeout,
+		silent: report.silent(plans[0].Product), panicked: report.panicked,
+	}
 	// The rules are AllowAll: who may call is decided by the listener's guard, by procedure, and the Plan says which product is served.
 	block, err := quotablock.New(quotablock.Options{
 		Counter: store, Limits: store, Plans: plans, Rules: quotablock.AllowAll(),

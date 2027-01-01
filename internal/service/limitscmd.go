@@ -57,15 +57,17 @@ func openItems(ctx context.Context, name, path string) (quota.Items, error) {
 }
 
 // initHelp is the help of init-limits.
-const initHelp = `usage: quota-service init-limits --limits-store-socket <path> --plan <file> [--remove]
+const initHelp = `usage: quota-service init-limits --limits-store-socket <path> --plan <file>
+       quota-service init-limits --remove --store-socket <path> --plan <file>
 
 Writes the marker of the Plan's product into the limits' table, once. Only for a new, empty table. After a
 restore the marker comes back with the data; if it does not, the restore is not complete. It refuses when a
 marker is there already.
 
 Give it the limits' socket, never the counters'. A marker in the counters' table makes quota-service refuse to
-start ("both sockets lead to one table"). The way back is --remove with the counters' socket: it deletes the
-one item quota-service/limits-marker, and only when that is this product's.
+start ("both sockets lead to one table"). The way back is --remove with --store-socket, the counters' socket: it
+deletes the one item quota-service/limits-marker there, and only when that is this product's. --remove does not
+take --limits-store-socket: a limits' table in use keeps its marker.
 
 `
 
@@ -79,9 +81,10 @@ func initLimits(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	fs := flag.NewFlagSet("quota-service init-limits", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var plans host.PlanList
-	path := fs.String("limits-store-socket", "", "the socket of the driver of the limits' table (required)")
+	limitsPath := fs.String("limits-store-socket", "", "the socket of the driver of the limits' table (to write the marker)")
+	countersPath := fs.String("store-socket", "", "the socket of the driver of the counters' table (with --remove)")
 	fs.Var(&plans, "plan", "the Plan document of the product whose table this is (required)")
-	remove := fs.Bool("remove", false, "remove the marker of the Plan's product instead")
+	remove := fs.Bool("remove", false, "remove the marker of the Plan's product from the counters' table instead")
 	fs.Usage = func() {
 		_, _ = io.WriteString(stderr, initHelp)
 		fs.PrintDefaults()
@@ -89,14 +92,18 @@ func initLimits(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
-	if *path == "" || len(plans) == 0 || fs.NArg() != 0 {
-		return usagef("--limits-store-socket and --plan are required, and no argument is taken")
+	name, path, other := "--limits-store-socket", *limitsPath, *countersPath
+	if *remove {
+		name, path, other = "--store-socket", *countersPath, *limitsPath
+	}
+	if path == "" || other != "" || len(plans) == 0 || fs.NArg() != 0 {
+		return usagef("init-limits takes --limits-store-socket and --plan, or --remove, --store-socket and --plan, and no argument")
 	}
 	product, err := oneProductOf(plans)
 	if err != nil {
 		return err
 	}
-	items, err := openItems(ctx, "--limits-store-socket", *path)
+	items, err := openItems(ctx, name, path)
 	if err != nil {
 		return err
 	}

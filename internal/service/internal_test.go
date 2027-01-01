@@ -100,10 +100,18 @@ func TestBudgets(t *testing.T) {
 		}
 	}
 	usage := quotav1alpha1connect.QuotaServiceUsageProcedure
-	if got := (budgets{question: 150 * time.Millisecond, meters: 500}).of(usage); got != usageMost {
+	if got := (budgets{question: 150 * time.Millisecond, meters: 500, deadline: 2 * time.Second}).of(usage); got != usageMost {
 		t.Errorf("many meters: %s", got)
 	}
-	if got := (budgets{question: 3 * time.Second, meters: 1}).of(usage); got != 3*time.Second {
+	// From 43 meters the sum passes the default deadline, which the budget stays under.
+	for _, deadline := range []time.Duration{defaultDeadline, 200 * time.Millisecond} {
+		for _, meters := range []int{1, 42, 43, 500} {
+			if got := (budgets{question: 150 * time.Millisecond, meters: meters, deadline: deadline}).of(usage); got >= deadline {
+				t.Errorf("%d meters, deadline %s: %s", meters, deadline, got)
+			}
+		}
+	}
+	if got := (budgets{question: 3 * time.Second, meters: 1, deadline: 4 * time.Second}).of(usage); got != 3*time.Second {
 		t.Errorf("a long --store-timeout: %s", got)
 	}
 }
