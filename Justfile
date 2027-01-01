@@ -71,15 +71,29 @@ lint:
 
 # Generate the Go code of the contract: buf.gen.yaml makes gen/ from proto/ (protoc-gen-go from devbox, protoc-gen-connect-go as the Go tool
 # that go.mod pins).
+#
+# The thin client (client/) is a module of its own and does not import gen/, which is in the root module and would bring atoom with it.
+# It has its own messages, made from the same file with another proto package (quotaclient.v1alpha1): the Go protobuf registry refuses two
+# copies of one proto name in one program, and a product may link both modules. The package name of a message is not on the wire; the
+# service's name, which is, is written in the client. clientcontract/ holds the two to each other.
 generate:
+    #!/usr/bin/env bash
+    set -euo pipefail
     buf generate
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/quota-client-proto.XXXXXX")
+    trap 'rm -rf "$tmp"' EXIT
+    mkdir -p "$tmp/quotaclient/v1alpha1"
+    sed 's/^package quota\.v1alpha1;$/package quotaclient.v1alpha1;/' proto/quota/v1alpha1/quota.proto >"$tmp/quotaclient/v1alpha1/quota.proto"
+    grep -q '^package quotaclient\.v1alpha1;$' "$tmp/quotaclient/v1alpha1/quota.proto" || { echo "generate: the package line of the proto was not found" >&2; exit 1; }
+    buf generate "$tmp" --template client/buf.gen.yaml
 
-# generate must leave no difference: the committed gen/ is what the generators make, and no generated file is untracked. CI runs it.
+# generate must leave no difference: the committed gen/ and client/gen/ are what the generators make, and no generated file is untracked.
+# CI runs it.
 generate-check: generate
     #!/usr/bin/env bash
     set -euo pipefail
-    git diff --exit-code -- gen proto || { echo "generate-check: the generated code is not current: run just generate" >&2; exit 1; }
-    test -z "$(git ls-files --others --exclude-standard -- gen)" || { echo "generate-check: untracked generated files: run just generate and add them" >&2; exit 1; }
+    git diff --exit-code -- gen proto client/gen || { echo "generate-check: the generated code is not current: run just generate" >&2; exit 1; }
+    test -z "$(git ls-files --others --exclude-standard -- gen client/gen)" || { echo "generate-check: untracked generated files: run just generate and add them" >&2; exit 1; }
 
 # Compare the contract with the last release (`buf breaking`). Before the first release there is nothing to compare with, and it says so.
 # While the contract is v1alpha1 a break is allowed, and the changelog says so.

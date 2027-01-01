@@ -1,0 +1,13 @@
+# The Go messages of the client module. `just generate` runs this over a copy of proto/quota/v1alpha1/quota.proto whose package is
+# quotaclient.v1alpha1 (see the Justfile for why). Only messages are made: the client names the service's procedures itself.
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/truvity/quota/client/gen
+plugins:
+  - local: protoc-gen-go
+    out: client/gen
+    opt: paths=source_relative
