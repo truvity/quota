@@ -91,7 +91,8 @@ metrics:
   enabled: false
   port: 9090
 
-# Each value is a Go duration; empty leaves the program's default.
+# Each value is a Go duration; empty leaves the program's default. The program refuses to start outside its bounds: the store
+# limit is below the default deadline (1s), which is at most 4s, and the write limit (1s) is at most 3.5s.
 timeouts:
   defaultDeadline: ""
   store: ""

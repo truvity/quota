@@ -108,20 +108,32 @@ networkPolicy:
     port: 6443
 ```
 
-## The first install
+## Install, upgrade, retry, loss
 
-The limits' table needs the marker of the product, once. Without it, reading a limit counts as a store that does not answer.
+The limits' table holds a marker of the product. Without it, a customer for whom no limit is found is not given the Plan's
+ceiling: the read counts as a store that does not answer, so each line's fail mode decides in `Admit`, and the other calls
+answer `unavailable`. `limits.writeMarker` writes the marker, through `quota-service init-limits`.
+
+**The first install.** Turn `limits.writeMarker` on once.
 
 ```sh
 helm install quota oci://ghcr.io/truvity/charts/quota-service --version X.Y.Z -n shop -f values.yaml --set limits.writeMarker=true
-helm upgrade quota oci://ghcr.io/truvity/charts/quota-service --version X.Y.Z -n shop -f values.yaml
 ```
 
-**Leave `limits.writeMarker` off after that.** `init-limits` fails when the marker is there already, which fails the release, and
-a marker written into a table that was lost would hide the loss. With a tool that applies on its own (Argo CD), turn it on for
-one sync and off again. It never overwrites the marker of another product.
+With a tool that applies on its own (Argo CD), turn it on for one sync and off again.
 
-The schema Job runs before every install and upgrade and is safe to run again.
+**An upgrade.** Leave `limits.writeMarker` off. The schema Job runs before every install and upgrade, leaves tables that are
+there as they are, and is safe to run again. The marker is not touched.
+
+**A first install that is retried after the marker was written.** Turn `limits.writeMarker` off and install again. With it on,
+`init-limits` fails with "the marker is there already", and so does the release. Uninstalling the release does not remove the
+database, so the marker stays. `init-limits` never overwrites the marker of another product.
+
+**The limits' table is lost.** Restore it from its backup: the marker comes back with the data, and if it does not, the restore
+is not complete. Do not turn `limits.writeMarker` on to make the errors stop. The next upgrade makes an empty table without a
+marker (if the schema went with the table, run its SQL above first), and the service keeps treating it as a store that does not
+answer. Only with no backup: write the marker once and set every customer's limit again with `SetLimit`. Until a customer's
+limit is set, that customer gets the Plan's ceiling.
 
 ## Calling it
 

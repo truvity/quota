@@ -46,3 +46,4 @@
 --set callers[0].right=spend	additional properties 'right'
 --set database.limits.schema=Quota	does not match pattern
 --set spread.whenUnsatisfiable=Never	value must be one of
+--set project=a.b	at most 63 long
