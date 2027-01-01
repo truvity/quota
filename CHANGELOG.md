@@ -2,7 +2,7 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
-## Unreleased
+## v0.7.1
 
 ### Added
 
