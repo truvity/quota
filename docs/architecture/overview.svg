@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 516 482" width="516" height="482" role="img" aria-labelledby="t d">
+<title id="t">quota before the work, audit after it</title>
+<desc id="d">A product asks quota before the work, does the work only after a yes, then records the use with audit.</desc>
+<style>
+text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+.h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
+.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}.pod{fill:none;stroke:#46524c;stroke-width:1.5;stroke-dasharray:3 4}
+.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
+.dash{stroke-dasharray:7 5}.dim{opacity:.3}
+.e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
+.hot .e{stroke:#d81b55;stroke-width:4}.hot .head{fill:#d81b55}
+.bd circle{fill:#d81b55;stroke:#fff;stroke-width:2}.bd text{fill:#fff;font-weight:800;font-size:15px;text-anchor:middle}
+@media (prefers-color-scheme:dark){
+text{fill:#eef7f2}.on{fill:#04140d}
+.bg{fill:#04140d}.box{fill:#04140d;stroke:#cfe3d8}.pod{stroke:#a9bdb3}
+.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
+.e{stroke:#cfe3d8}.head{fill:#cfe3d8}
+.hot .e{stroke:#ff7d9f}.hot .head{fill:#ff7d9f}
+}
+</style>
+<rect class="bg" width="516" height="482"/>
+<g class="lit"><rect class="box" x="10" y="20" width="220" height="60"/><text x="22" y="47" class="h">A product</text></g>
+<g class="lit"><rect class="box" x="286" y="20" width="220" height="118"/><rect class="quota" x="288" y="22" width="216" height="114"/><text x="298" y="47" class="h on">quota</text><text x="298" y="69" class="on">before the work:</text><text x="298" y="89" class="on">one more allowed?</text></g>
+<g class="lit"><rect class="box" x="10" y="190" width="220" height="80"/><text x="22" y="217" class="h">The work</text><text x="22" y="239" class="">only after a yes</text></g>
+<g class="lit"><rect class="box" x="10" y="344" width="220" height="118"/><rect class="audit" x="12" y="346" width="216" height="114"/><text x="22" y="371" class="h on">audit</text><text x="22" y="393" class="on">after the work:</text><text x="22" y="413" class="on">records what</text><text x="22" y="433" class="on">was used</text></g>
+<g class="lit"><rect class="box" x="286" y="190" width="220" height="80"/><text x="298" y="217" class="h">Counters</text><text x="298" y="239" class="">used this period</text></g>
+<g class="lit"><rect class="box" x="286" y="344" width="220" height="118"/><text x="298" y="371" class="h">Log</text><text x="298" y="393" class="">what happened,</text><text x="298" y="413" class="">what was used;</text><text x="298" y="433" class="">bills come from it</text></g>
+<g class="hot"><path class="e" d="M230 50H282"/><path class="head" d="M282 50L271 44L271 56Z"/><path class="head" d="M230 50L241 56L241 44Z"/></g>
+<g class="hot"><path class="e" d="M390 138V186"/><path class="head" d="M390 186L384 175L396 175Z"/><path class="head" d="M390 138L396 149L384 149Z"/></g>
+<g class="hot"><path class="e" d="M120 80V186"/><path class="head" d="M120 186L114 175L126 175Z"/></g>
+<g class="hot"><path class="e" d="M120 270V340"/><path class="head" d="M120 340L114 329L126 329Z"/></g>
+<g class="hot"><path class="e" d="M230 400H282"/><path class="head" d="M282 400L271 394L271 406Z"/></g>
+<g class="bd" transform="translate(256 50)"><circle r="15"/><text y="5">1</text></g>
+<g class="bd" transform="translate(120 134)"><circle r="15"/><text y="5">2</text></g>
+<g class="bd" transform="translate(120 306)"><circle r="15"/><text y="5">3</text></g>
+</svg>
