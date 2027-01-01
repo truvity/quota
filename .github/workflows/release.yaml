@@ -12,6 +12,14 @@
 # check names it as the signer workflow; the archives are attested by this file.
 # The files are already public when the signing jobs run. A job that failed
 # can be run again with "Re-run failed jobs".
+#
+# The thin client is a Go module of its own in client/, and Go finds its
+# version by a tag that carries the directory. `tag-client` makes
+# `client/vX.Y.Z` on the commit of the root tag, and `consume-client` gets it
+# through the public proxy. No other job waits for them. The other modules
+# here are tests and get no tag. The tag needs a token of the release App; a
+# run without that right fails in `tag-client` only, and "Re-run failed jobs"
+# finishes it when the right is there.
 name: Release
 
 on:
@@ -165,3 +173,91 @@ jobs:
           for ref in $refs; do
             gh attestation verify "oci://$ref" --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
           done
+
+  tag-client:
+    name: tag-client (client/vX.Y.Z on the commit of the root tag)
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The App's token holds the write permission; the job's own token only reads.
+    permissions:
+      contents: read
+      id-token: write # the token exchange
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          # The token is passed to one push, and no credential is left in .git/config.
+          persist-credentials: false
+      - name: The token of the release App
+        id: app
+        uses: truvity/ci-actions/token-exchange@3152a8b146886d783af7d999cd1b594c4d89d228 # v3.15.0
+        with:
+          issuer: ${{ vars.ACCESS_ROSTER_ISSUER }}
+          github-app: truvity-ci-automation
+          repositories: ${{ github.event.repository.name }}
+          permissions: contents:write
+      - name: The client module's tag
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.github-token }}
+          GIT_COMMITTER_NAME: truvity-ci-automation[bot]
+          GIT_COMMITTER_EMAIL: truvity-ci-automation[bot]@users.noreply.github.com
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [ -n "$GH_TOKEN" ] || { echo "::error::no token of the release App"; exit 1; }
+          [ -f client/go.mod ] || { echo "::error::$TAG has no client module"; exit 1; }
+          tag="client/$TAG"
+          head="$(git rev-parse HEAD)"
+          # The commit of the tag on origin, if it is there: an annotated tag is an object of its own, and ^{} names its commit.
+          remote="$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}")"
+          at="$(awk -v r="refs/tags/$tag^{}" '$2 == r { print $1 }' <<<"$remote")"
+          [ -n "$at" ] || at="$(awk -v r="refs/tags/$tag" '$2 == r { print $1 }' <<<"$remote")"
+          if [ "$at" = "$head" ]; then
+            echo "$tag is on $head already"
+            exit 0
+          fi
+          if [ -n "$at" ]; then
+            echo "::error::$tag names $at, not $head; a tag is never moved"
+            exit 1
+          fi
+          git -c tag.gpgsign=false tag -a -m "quota client ${TAG#v}" "$tag" "$head"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git push origin "refs/tags/$tag"
+          echo "pushed $tag at $head"
+
+  consume-client:
+    name: consume-client (go get through the proxy)
+    needs: tag-client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
+      - name: Get the client as a program does
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          go="$(devbox run -q -- go env GOROOT)/bin/go"
+          dir="$(mktemp -d)"
+          cd "$dir"
+          "$go" mod init example.com/consume
+          # The proxy alone, with no direct way beside it; the checksum database stays on. The proxy may need a while for a new tag.
+          for attempt in 1 2 3 4 5 6; do
+            if GOPROXY=https://proxy.golang.org "$go" get "github.com/truvity/quota/client@$TAG"; then
+              exit 0
+            fi
+            echo "attempt $attempt failed"
+            [ "$attempt" = 6 ] || sleep 60
+          done
+          echo "::error::go get github.com/truvity/quota/client@$TAG does not work through the proxy"
+          exit 1
