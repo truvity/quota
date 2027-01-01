@@ -17,15 +17,12 @@ import (
 
 	otelapi "go.opentelemetry.io/otel"
 
-	"atoom.id/common/call"
 	"atoom.id/otel"
 	"atoom.id/socket"
-	"atoom.id/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
 
 	"github.com/truvity/audit/emitter/emitterblock"
 
-	"github.com/truvity/quota"
-	"github.com/truvity/quota/atoomstore"
+	"github.com/truvity/quota/internal/host"
 )
 
 // ReadMaxBytes is the most bytes the sidecar reads of one request message, compressed or not: atoom's default, 4 MiB, named here so that
@@ -91,7 +88,7 @@ type flagsOf struct {
 	guard         socket.Flags
 	socket        string
 	services      string
-	plans         planList
+	plans         host.PlanList
 	cacheTTL      time.Duration
 	storeSocket   string
 	auditTable    string
@@ -142,7 +139,7 @@ func (f *flagsOf) config() (Config, error) {
 	if f.cacheTTL < 0 {
 		return Config{}, usagef("--limit-cache-ttl must not be negative")
 	}
-	plans, err := f.plans.read()
+	plans, err := f.plans.Read()
 	if err != nil {
 		return Config{}, err
 	}
@@ -214,7 +211,7 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 		}
 		// The store's client is made here, so that its first calls are counted.
 		if deps == nil && slicesContain(cfg.Services, "quota") {
-			counter, err := openStore(ctx, f.storeSocket)
+			counter, err := host.OpenStore(ctx, f.storeSocket)
 			if err != nil {
 				return fail(stderr, "quota-sidecar serve", err)
 			}
@@ -336,20 +333,6 @@ func fail(stderr io.Writer, name string, err error) int {
 	return 1
 }
 
-// openStore is the counter store on the socket of an atoom item-port driver. Check refuses a driver that cannot serve counters or the
-// idempotency key; it does not call the store.
-func openStore(ctx context.Context, path string) (quota.Counter, error) {
-	client := storev1alpha1connect.NewItemServiceClient(socket.Client(path), "http://store", call.ClientOptions()...)
-	s, err := atoomstore.New(client)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.Check(ctx); err != nil {
-		return nil, fmt.Errorf("--store-socket: %w", err)
-	}
-	return s, nil
-}
-
 func slicesContain(l []string, s string) bool {
 	for _, x := range l {
 		if x == s {
@@ -357,34 +340,4 @@ func slicesContain(l []string, s string) bool {
 		}
 	}
 	return false
-}
-
-// planList is a repeatable --plan.
-type planList []string
-
-func (l *planList) String() string { return strings.Join(*l, ",") }
-
-func (l *planList) Set(s string) error {
-	if s == "" {
-		return errors.New("a path")
-	}
-	*l = append(*l, s)
-	return nil
-}
-
-// read parses every Plan file. A message names the path and the Plan's own reason, never a value.
-func (l planList) read() ([]*quota.Plan, error) {
-	var plans []*quota.Plan
-	for _, p := range l {
-		b, err := os.ReadFile(p) //nolint:gosec // the path is the operator's flag
-		if err != nil {
-			return nil, fmt.Errorf("--plan: %s cannot be read", p)
-		}
-		plan, err := quota.ParsePlan(b)
-		if err != nil {
-			return nil, fmt.Errorf("--plan %s: %w", p, err)
-		}
-		plans = append(plans, plan)
-	}
-	return plans, nil
 }
