@@ -221,10 +221,13 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 			d.Counter = counter
 		}
 		d.report = newReporter(log, time.Now)
+		stopLog := d.report.start()
+		defer stopLog()
 		var err error
 		if d.report.count, err = newCounters(otelapi.GetMeterProvider(), cfg.Plans); err != nil {
 			return fail(stderr, "quota-sidecar serve", err)
 		}
+		d.report.count.zero(ctx, cfg.Services)
 		mux, err := mount(cfg, d)
 		if err != nil {
 			return fail(stderr, "quota-sidecar serve", err)
@@ -238,6 +241,7 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 		if err := socket.Serve(ctx, sock, "/", mux); err != nil {
 			return fail(stderr, "quota-sidecar serve", err)
 		}
+		stopLog() // before the last line, so that it is the last
 		log.Info("quota-sidecar stopped")
 		return 0
 	})
@@ -276,10 +280,31 @@ func check(args []string, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if _, _, err := f.resolve(fs, false); err != nil {
+	cfg, _, err := f.resolve(fs, false)
+	if err != nil {
 		return fail(stderr, "quota-sidecar check", err)
 	}
+	if err := checkTelemetry(f.telemetry, cfg, f.metrics.Wanted()); err != nil {
+		_, _ = fmt.Fprintln(stderr, "quota-sidecar check:", err)
+		return 2 // as serve answers a wrong setting of the telemetry
+	}
 	return 0
+}
+
+// checkTelemetry holds the OTEL_ settings of the environment to atoom's rules, as serve does. atoom.id/otel has no call that only
+// judges them, so it is started and shut down at once: Start opens no connection, and a Shutdown whose time is already over sends
+// nothing. No listener is opened for the metrics.
+func checkTelemetry(options otel.Options, cfg Config, metrics bool) error {
+	options.Service, options.Ports = serviceName, ports(cfg.Services)
+	options.Stderr, options.Prometheus = slog.DiscardHandler, metrics
+	t, err := otel.Start(context.Background(), options)
+	if err != nil {
+		return err
+	}
+	over, cancel := context.WithDeadline(context.Background(), time.Unix(0, 0))
+	defer cancel()
+	t.Shutdown(over)
+	return nil
 }
 
 // probe is the exec probe of the container.

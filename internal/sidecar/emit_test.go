@@ -202,7 +202,7 @@ func TestBothServices(t *testing.T) {
 func TestTransportName(t *testing.T) {
 	table := writeTable(t, tableJSON)
 	for _, name := range []string{"--audit-component", "--audit-scope"} {
-		for _, bad := range []string{"urls@devel", "urls devel", "urls\tdevel", "urls\x01devel"} {
+		for _, bad := range []string{"demo@test", "demo test", "demo\ttest", "demo\x01test"} {
 			args := append(emitArgs(table), name, bad) // the last value of a flag stands
 			for _, command := range [][]string{{"check"}, {"serve", "--socket", sock(t)}} {
 				var out, errb bytes.Buffer
@@ -211,7 +211,7 @@ func TestTransportName(t *testing.T) {
 				if code != 2 || !strings.Contains(got, name) || !strings.Contains(got, `give the two parts separately, without "@"`) {
 					t.Errorf("%s %s %q: exit %d: %s", command[0], name, bad, code, got)
 				}
-				if strings.Contains(got, bad) || strings.Contains(got, "urls") {
+				if strings.Contains(got, bad) || strings.Contains(got, "demo") {
 					t.Errorf("%s repeats the value: %s", command[0], got)
 				}
 			}

@@ -27,6 +27,7 @@ import (
 	"atoom.id/socket"
 	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 
+	emitkit "github.com/truvity/audit/emitter/conformance"
 	emitpb "github.com/truvity/audit/emitter/gen/audit/emitter/v1alpha1"
 
 	"github.com/truvity/quota"
@@ -215,6 +216,66 @@ func TestCounters(t *testing.T) {
 	}
 	if t.Failed() {
 		t.Log(got)
+	}
+}
+
+// TestFailureCountersStartAtZero reads the metrics right after the start: the failure counters of the services served are there with 0,
+// those of the other service are not, and quota.decisions is not set up in advance.
+func TestFailureCountersStartAtZero(t *testing.T) {
+	store := []string{`call="admit"`, `call="set_limit"`, `call="get_limit"`, `call="delete_limit"`, `call="usage"`}
+	emit := []string{`reason="rule"`, `reason="upstream"`, `reason="canceled"`, `reason="deadline"`, `reason="internal"`, `reason="none"`}
+	for _, tc := range []struct {
+		services    string
+		store, emit []string
+	}{
+		{"quota", store, nil},
+		{"emit", nil, emit},
+		{"quota,emit", store, emit},
+	} {
+		t.Run(tc.services, func(t *testing.T) {
+			noOTel(t)
+			path, page := sock(t), sock(t)
+			args := []string{"--metrics", "unix:" + page, "--services", tc.services}
+			deps := &Deps{}
+			if tc.store != nil {
+				args = append(args, "--plan", writePlan(t, planJSON))
+				deps.Counter = quota.NewMemory()
+			}
+			if tc.emit != nil {
+				args = append(args, emitArgs(writeTable(t, tableJSON))...)
+				deps.Transport = &emitkit.Sink{}
+			}
+			start(t, path, deps, args...)
+			got := scrape(t, page)
+			for name, labels := range map[string][]string{"quota_store_failures_total": tc.store, "quota_emit_failures_total": tc.emit} {
+				series := 0
+				for _, l := range strings.Split(got, "\n") {
+					if !strings.HasPrefix(l, name+"{") {
+						continue
+					}
+					series++
+					if !strings.HasSuffix(l, " 0") {
+						t.Errorf("not zero: %s", l)
+					}
+				}
+				if series != len(labels) {
+					t.Errorf("%s has %d series, want %d", name, series, len(labels))
+				}
+				for _, label := range labels {
+					if !slices.ContainsFunc(strings.Split(got, "\n"), func(l string) bool {
+						return strings.HasPrefix(l, name+"{") && strings.Contains(l, label)
+					}) {
+						t.Errorf("%s has no series with %s", name, label)
+					}
+				}
+			}
+			if strings.Contains(got, "quota_decisions_total{") {
+				t.Error("quota.decisions has a series before any decision")
+			}
+			if t.Failed() {
+				t.Log(got)
+			}
+		})
 	}
 }
 

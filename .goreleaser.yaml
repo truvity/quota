@@ -16,6 +16,9 @@ builds:
     main: ./cmd/quota-sidecar
     binary: quota-sidecar
     env: [CGO_ENABLED=0]
+    # atoom's build tag for a released program that takes atoom.id/otel: without it gRPC links its trace pages (/debug/requests,
+    # /debug/events) and the executable is larger. It is under `flags`, which `kos:` takes over for the image; the build's `tags` it does not.
+    flags: [-tags=grpcnotrace]
     goos: [linux]
     goarch: [amd64, arm64]
 
