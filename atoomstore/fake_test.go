@@ -25,6 +25,9 @@ import (
 // versions, conditions in Transact, and the refusals with their codes and reasons. It is served through a real Connect handler, so
 // the adapter is tested across the wire.
 type fakeStore struct {
+	// Export and Restore, which quota does not call, answer unimplemented.
+	storev1alpha1connect.UnimplementedItemServiceHandler
+
 	mu       sync.Mutex
 	now      func() time.Time
 	keys     int // the idempotency keys kept for each item: the newest N
