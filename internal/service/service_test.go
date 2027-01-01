@@ -253,16 +253,68 @@ func TestHangingStoreOnTheOtherCalls(t *testing.T) {
 	}
 }
 
-// A slow store that stays inside its own limit is ended by the deadline that the service gives a call without one.
+// A call without a deadline gets one from the service. The store here answers the read of the limit after that deadline, whatever the
+// context says: the add then finds the call's own time over, and not only the store's budget.
 func TestDefaultDeadline(t *testing.T) {
 	e := newEnv(t)
-	in := e.ready(t, service.Deps{Counter: &faulty{Memory: quota.NewMemory(), slow: 150 * time.Millisecond}},
-		"--store-timeout", "240ms", "--default-deadline", "500ms")
+	in := e.ready(t, service.Deps{Counter: &deaf{Memory: quota.NewMemory(), wait: 300 * time.Millisecond}},
+		"--store-timeout", "150ms", "--default-deadline", "200ms")
 	c := e.client(t, in, e.good(t, "spender"))
-	// Usage makes two calls for each meter of the scope: four, 600 ms.
-	err := fiveCalls[4].do(context.Background(), c, product)
+	err := fiveCalls[0].do(context.Background(), c, product)
 	if connect.CodeOf(err) != connect.CodeDeadlineExceeded {
 		t.Fatalf("got %v, want deadline_exceeded", err)
+	}
+}
+
+// A slow read of the limit followed by an add that hangs share one budget.
+func TestSlowReadThenHangSharesOneBudget(t *testing.T) {
+	e := newEnv(t)
+	store := &faulty{Memory: quota.NewMemory(), hangAdd: true, slow: 250 * time.Millisecond}
+	in := e.ready(t, service.Deps{Counter: store}, "--store-timeout", "400ms")
+	c := e.client(t, in, e.good(t, "spender"))
+	for _, tc := range []struct {
+		meter   string
+		outcome pb.Outcome
+		flagged bool
+	}{
+		{meterClosed, pb.Outcome_OUTCOME_UNAVAILABLE, false},
+		{meterOpen, pb.Outcome_OUTCOME_ADMITTED, true},
+	} {
+		began := time.Now()
+		res, err := c.Admit(context.Background(), admitRequest(product, tc.meter, "c1", newID()))
+		took := time.Since(began)
+		if err != nil || res.Msg.GetOutcome() != tc.outcome || res.Msg.GetFlagged() != tc.flagged {
+			t.Fatalf("%s: %v %v", tc.meter, res, err)
+		}
+		// Two limits of their own would take 650 ms.
+		if took < 400*time.Millisecond || took >= 600*time.Millisecond {
+			t.Fatalf("%s: took %s, want the budget of 400 ms", tc.meter, took)
+		}
+	}
+}
+
+// A caller's short deadline does not move the budget: it gets deadline_exceeded, never a flagged admission.
+func TestShortDeadlineForcesNothing(t *testing.T) {
+	e := newEnv(t)
+	in := e.ready(t, service.Deps{Counter: &faulty{Memory: quota.NewMemory(), hangAdd: true}}, "--store-timeout", "400ms")
+	c := e.client(t, in, e.good(t, "spender"))
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	res, err := c.Admit(ctx, admitRequest(product, meterOpen, "c1", newID()))
+	if connect.CodeOf(err) != connect.CodeDeadlineExceeded {
+		t.Fatalf("got %v %v, want deadline_exceeded", res, err)
+	}
+}
+
+func TestPlansOfTwoProducts(t *testing.T) {
+	e := newEnv(t)
+	second := t.TempDir() + "/other.json"
+	sockettest.WriteFile(t, second, []byte(`{"kind":"QuotaPlan","product":"other","lines":[{"meter":"tokens","period":"month","ceiling":1,"scope":"customer","fail":"closed"}]}`))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var out syncBuffer
+	if s := service.Run(ctx, "test", append(e.args(), "--plan", second), &out, &out, &service.Deps{Counter: quota.NewMemory()}); s != 2 || !strings.Contains(out.String(), "two products") {
+		t.Fatalf("exit status %d: %s", s, out.String())
 	}
 }
 
@@ -374,7 +426,7 @@ func TestDoesNotStartWithout(t *testing.T) {
 		"a wildcard":              with("--caller", "sa:app/*=spend"),
 		"a caller twice":          with("--caller", "sa:app/spender=limits"),
 		"the default account":     with("--caller", "sa:app/default=spend"),
-		"a store limit too long":  with("--store-timeout", "500ms"),
+		"a store limit too long":  with("--store-timeout", "1s"),
 		"an argument":             with("extra"),
 	} {
 		t.Run(name, func(t *testing.T) {

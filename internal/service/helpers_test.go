@@ -271,6 +271,17 @@ func used(t testing.TB, c quotav1alpha1connect.QuotaServiceClient, meter, custom
 	return 0
 }
 
+// deaf is quota.Memory whose read of an item answers after wait, whatever its context says.
+type deaf struct {
+	*quota.Memory
+	wait time.Duration
+}
+
+func (d *deaf) GetItem(_ context.Context, key string) ([]byte, bool, error) {
+	time.Sleep(d.wait)
+	return d.Memory.GetItem(context.Background(), key)
+}
+
 // faulty is quota.Memorywith a store that can fail, hang, be slow or hold its adds.
 type faulty struct {
 	*quota.Memory
