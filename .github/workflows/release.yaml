@@ -1,6 +1,15 @@
 # Tag-triggered release — the shared implementation (truvity/ci-workflows).
 # A library repository: the release is the git tag (Go module versioning)
 # plus a GitHub Release with the changelog.
+#
+# The jobs: `release` publishes the sidecar's image and the archives;
+# `sign-image` signs the image by digest and attests it; `attest-archives`
+# attests the archives of the release; `verify-image` and the last step of
+# `attest-archives` run the commands of the README, "Checking a release".
+# Two signers: the shared sign-images.yaml signs the image, so a check names
+# it as the signer workflow; the archives are attested by this file.
+# The files are already public when the signing jobs run. A job that failed
+# can be run again with "Re-run failed jobs".
 name: Release
 
 on:
@@ -25,3 +34,90 @@ jobs:
     with:
       # The image of the sidecar goes to <image-repo>/quota-sidecar; the package is public (decision 0008).
       image-repo: ghcr.io/truvity/quota
+
+  sign-image:
+    needs: release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: truvity/ci-workflows/.github/workflows/sign-images.yaml@f0cdced3f974d769e32919ca5e2852315fae4f1b # v7.1.0
+    with:
+      images: ${{ needs.release.outputs.images }}
+
+  attest-archives:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the release's files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir assets
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" --dir assets --pattern checksums.txt --pattern '*.tar.gz'
+
+      - name: Check the archives against checksums.txt
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd assets
+          version="${TAG#v}"
+          want="$(printf 'quota_%s_linux_%s.tar.gz\n' "$version" amd64 "$version" arm64)"
+          have="$(find . -mindepth 1 ! -name checksums.txt -printf '%f\n' | LC_ALL=C sort)"
+          named="$(awk '{print $2}' checksums.txt | LC_ALL=C sort)"
+          if [ "$have" != "$want" ]; then
+            echo "::error::the release does not have exactly the two archives of $TAG: $have"
+            exit 1
+          fi
+          if [ "$named" != "$want" ]; then
+            echo "::error::checksums.txt does not name exactly the two archives of $TAG: $named"
+            exit 1
+          fi
+          sha256sum --check --strict checksums.txt
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: assets/checksums.txt
+
+      - name: Check the archives as the README says
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd assets
+          for archive in quota_*.tar.gz; do
+            gh attestation verify "$archive" --repo truvity/quota
+          done
+
+  verify-image:
+    needs: [release, sign-image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      # No registry login: the package is public, and a reader of the README has none either.
+      - name: Check the image as the README says
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGES: ${{ needs.release.outputs.images }}
+        run: |
+          set -euo pipefail
+          refs="$(jq -r '.[] | "\(.repo)@\(.digest)"' <<<"$IMAGES")"
+          if [ -z "$refs" ]; then
+            echo "::error::the release published no image to check"
+            exit 1
+          fi
+          for ref in $refs; do
+            gh attestation verify "oci://$ref" --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
+          done

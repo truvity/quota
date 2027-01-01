@@ -89,7 +89,7 @@ Plans are not signed, by design ([0003](docs/decisions/0003-the-plan-document.md
 
 ### Added in v0.3.0
 
-- **The sidecar, `cmd/quota-sidecar`** ([0008](docs/decisions/0008-the-sidecars-deployment-shape.md)): the quota services and audit's emit service on one UNIX socket, with the guard, the probe and the subcommand `check`. Each release publishes it as a binary and as the image `ghcr.io/truvity/quota/quota-sidecar`.
+- **The sidecar, `cmd/quota-sidecar`** ([0008](docs/decisions/0008-the-sidecars-deployment-shape.md)): the quota services and audit's emit service on one UNIX socket, with the guard, the probe and the subcommand `check`. Each release publishes it as a binary and as the image `ghcr.io/truvity/quota/quota-sidecar` ([checking a release](#checking-a-release)).
 
 ### In use
 
@@ -115,6 +115,26 @@ q, _ := quota.New(counter, limits, []*quota.Plan{plan}) // limits is the product
 ## The block
 
 `b.Handler()` mounts the same service on a socket, and a consumer in another language calls it there with a client generated from the proto. `quotablock.BindProducts` binds each caller of a host to its products in the rules. `conformance.Run` is the kit: it holds any host of the contract to the rules, with `conformance.Plans()` and `conformance.Rules()`. See [the contract page](docs/quota-block.md).
+
+## Checking a release
+
+Releases after v0.7.0 have build attestations for the sidecar's image and for the two release archives. v0.7.0 and older do not. The GitHub CLI checks them:
+
+```sh
+# the image, by digest
+gh attestation verify oci://ghcr.io/truvity/quota/quota-sidecar@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
+
+# an archive, after you downloaded it from the release
+gh attestation verify quota_X.Y.Z_linux_amd64.tar.gz --repo truvity/quota
+```
+
+The digest to check is that of the multi-architecture index, the one a deployment pins, not that of one platform's image. Read it from a tag with this command (the image tag has no `v`):
+
+```sh
+docker buildx imagetools inspect ghcr.io/truvity/quota/quota-sidecar:X.Y.Z
+```
+
+A check that passes proves that the release workflow of this repository published this digest or this file. For the image, the signing step is the shared workflow that the command names. It does not prove that the code is free of faults.
 
 ## Read next
 
