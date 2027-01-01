@@ -24,7 +24,7 @@ quota and audit hold the same rule, and it is the stricter of the two:
 
 - A name that works with quota works with audit.
 - It is a breaking change. An id that is refused now cannot be used to read or delete a limit that was stored under it.
-- A test holds the copy to the checksum of audit's file. It does not see a change made in audit alone.
+- A test holds the copy to the checksum of audit's file, and puts each of its values to the checks of the audit emitter that quota requires. A change made in audit is seen when quota takes that version.
 
 ## Roads not taken
 
