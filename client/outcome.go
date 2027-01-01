@@ -31,6 +31,12 @@ const (
 // server did not send, after the try's time ran out, is "nothing in time".
 func classify(tryCtx context.Context, err error) (kind, connect.Code, string) {
 	code, reason := connect.CodeOf(err), refusalReason(err)
+	// connect-go makes "canceled" out of a connection that was reset or broke (ECONNRESET, EPIPE), on the client's side too. The
+	// caller has not cancelled, which is checked before, and the try's context is only ever ended by its time: so a "canceled" that
+	// the server did not send is a connection that gave no answer.
+	if code == connect.CodeCanceled && !connect.IsWireError(err) {
+		return noAnswer, connect.CodeUnavailable, reason
+	}
 	switch code {
 	case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeUnknown:
 		return noAnswer, code, reason

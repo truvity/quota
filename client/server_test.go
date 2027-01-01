@@ -38,8 +38,9 @@ type behaviour struct {
 		ContentType string `json:"contentType"`
 		Body        string `json:"body"`
 	} `json:"raw"`
-	Hang bool `json:"hang"`
-	Drop bool `json:"drop"`
+	Hang  bool `json:"hang"`
+	Drop  bool `json:"drop"`
+	Reset bool `json:"reset"`
 }
 
 // seen is one request as the server got it.
@@ -121,8 +122,11 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTeapot)
 	case b.Hang:
 		<-r.Context().Done()
-	case b.Drop:
+	case b.Drop, b.Reset:
 		if c, ok := r.Context().Value(netConnKey{}).(*tls.Conn); ok {
+			if tcp, ok := c.NetConn().(*net.TCPConn); ok && b.Reset {
+				_ = tcp.SetLinger(0) // Close then sends a reset
+			}
 			_ = c.NetConn().Close()
 		}
 		panic(http.ErrAbortHandler)

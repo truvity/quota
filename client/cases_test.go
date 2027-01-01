@@ -109,7 +109,7 @@ func TestCases(t *testing.T) {
 				want := st.Expect
 				got := s.requests()[before:]
 				if len(got) != want.Tries {
-					t.Fatalf("step %d: the server got %d requests, want %d", i, len(got), want.Tries)
+					t.Fatalf("step %d: the server got %d requests, want %d (decision %+v, err %v)", i, len(got), want.Tries, d, err)
 				}
 				if d.Work != want.Work {
 					t.Errorf("step %d: work = %v, want %v (%+v)", i, d.Work, want.Work, d)
