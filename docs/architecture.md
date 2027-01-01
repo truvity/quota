@@ -47,7 +47,7 @@ The full path of one paid action. **State: Released.**
 6. **audit-seal:** seals it with the customer's key.
 7. **audit-writer:** writes the use to the usage log and the event to the audit log.
 
-Only the product knows whether the work was done, so it asks first and records after. A product that is not in Go does both through `quota-sidecar`. A bill is built from the usage log. The part of audit that reads the log for a bill is not released yet.
+Only the product knows whether the work was done, so it asks first and records after. A product that is not in Go does both through `quota-sidecar`. A bill is built from the usage log. The part of audit that reads the log for a bill is not released yet. [audit's page](https://github.com/truvity/audit/blob/master/docs/how-it-works.md) shows what happens after the queue.
 
 ## Quota: limits
 
@@ -138,6 +138,7 @@ audit builds a receiver, `audit-receiver`, that runs outside the product's pods 
 
 ## Read next
 
+- [How audit works, case by case](https://github.com/truvity/audit/blob/master/docs/how-it-works.md): the same kind of pictures for audit's side
 - [Integrating quota into a Go service](integrating.md)
 - [The quota block](quota-block.md): the contract and its rules
 - [Decision records](decisions/README.md)
