@@ -123,6 +123,8 @@ type Quota struct {
 
 	cacheTTL time.Duration // 0: no limit cache
 	cache    *limitCache
+
+	observer func(context.Context, Event) // nil: none (WithObserver)
 }
 
 // Option changes a Quota at New.
@@ -260,7 +262,7 @@ func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
 	}
 	ceiling, src, err := q.ceilingFor(ctx, line, LimitRequest{Product: r.Product, Scope: r.Scope, ScopeID: r.ScopeID, Meter: r.Meter}, lkey, true)
 	if err != nil {
-		return q.storeFailed(ctx, d, line, err)
+		return q.storeFailed(ctx, r, d, line, err)
 	}
 	d.Ceiling, d.LimitSource = ceiling, src
 
@@ -274,23 +276,27 @@ func (q *Quota) Admit(ctx context.Context, r AdmitRequest) (Decision, error) {
 	case errors.Is(err, ErrCeiling):
 		d.Outcome = OutcomeExhausted
 	default:
-		return q.storeFailed(ctx, d, line, err)
+		return q.storeFailed(ctx, r, d, line, err)
 	}
+	q.observe(ctx, Event{Call: CallAdmit, Product: r.Product, Meter: r.Meter, Outcome: d.Outcome, Replayed: d.Replayed})
 	return d, nil
 }
 
 // storeFailed turns an error of the store, on the read of the limit or on the add, into the line's fail mode. A contract break is a
 // bug of ours or of the adapter and not an outage, and a cancelled context is the caller's.
-func (q *Quota) storeFailed(ctx context.Context, d Decision, line Line, err error) (Decision, error) {
+func (q *Quota) storeFailed(ctx context.Context, r AdmitRequest, d Decision, line Line, err error) (Decision, error) {
 	switch {
 	case errors.Is(err, ErrInvalid):
+		q.observeFailure(ctx, CallAdmit, r.Product, r.Meter, err)
 		return Decision{}, err
 	case ctx.Err() != nil:
+		q.observeFailure(ctx, CallAdmit, r.Product, r.Meter, err)
 		return Decision{}, ctx.Err() // the caller has gone; no fail mode speaks for it
 	case line.Fail == FailOpen:
 		d.Outcome, d.Flagged = OutcomeAdmitted, true
 	default:
 		d.Outcome = OutcomeUnavailable
 	}
+	q.observe(ctx, Event{Call: CallAdmit, Product: r.Product, Meter: r.Meter, Outcome: d.Outcome, Flagged: d.Flagged, Err: err})
 	return d, nil
 }

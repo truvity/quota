@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -34,6 +35,7 @@ const ReadMaxBytes = socket.DefaultReadMaxBytes
 func Main(version string, args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	slog.SetDefault(newLogger(stderr)) // the lines of the guard and of audit's emitter have the form of ours
 	return Run(ctx, version, args, stdout, stderr, nil)
 }
 
@@ -49,7 +51,7 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		_, _ = fmt.Fprintln(stdout, versionString(version))
 		return 0
 	case "serve":
-		return serve(ctx, args[1:], stderr, deps)
+		return serve(ctx, version, args[1:], stderr, deps)
 	case "probe":
 		return probe(ctx, args[1:], stderr)
 	case "check":
@@ -59,6 +61,9 @@ func Run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return 2
 	}
 }
+
+// newLogger is the log of the sidecar: one line of key=value pairs for each event, on stderr.
+func newLogger(stderr io.Writer) *slog.Logger { return slog.New(slog.NewTextHandler(stderr, nil)) }
 
 func versionString(stamped string) string {
 	if stamped != "" {
@@ -162,7 +167,7 @@ func (f *flagsOf) emitConfig() (EmitConfig, error) {
 }
 
 // serve serves until ctx ends.
-func serve(ctx context.Context, args []string, stderr io.Writer, deps *Deps) int {
+func serve(ctx context.Context, version string, args []string, stderr io.Writer, deps *Deps) int {
 	fs := flag.NewFlagSet("quota-sidecar serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	f := flagsOf{needSocket: true, needStoreFlag: true}
@@ -187,13 +192,17 @@ func serve(ctx context.Context, args []string, stderr io.Writer, deps *Deps) int
 		}
 		d.Counter = counter
 	}
+	log := newLogger(stderr)
+	d.report = newReporter(log, time.Now)
 	mux, err := mount(cfg, d)
 	if err != nil {
 		return fail(stderr, "quota-sidecar serve", err)
 	}
+	log.Info("quota-sidecar starting", "version", versionString(version), "services", strings.Join(cfg.Services, ","))
 	if err := socket.Serve(ctx, sock, "/", mux); err != nil {
 		return fail(stderr, "quota-sidecar serve", err)
 	}
+	log.Info("quota-sidecar stopped")
 	return 0
 }
 

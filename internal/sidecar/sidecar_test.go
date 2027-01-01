@@ -48,8 +48,9 @@ func writePlan(t *testing.T, content string) string {
 	return p
 }
 
-// start runs `serve` with args on a temporary socket, waits until the probe answers, and stops it when the test ends.
-func start(t *testing.T, path string, deps *Deps, args ...string) {
+// start runs `serve` with args on a temporary socket, waits until the probe answers, and stops it when the test ends. The function it returns
+// reads what the sidecar has written on stderr.
+func start(t *testing.T, path string, deps *Deps, args ...string) (stderrSoFar func() string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	var stderr bytes.Buffer
@@ -82,7 +83,11 @@ func start(t *testing.T, path string, deps *Deps, args ...string) {
 		default:
 		}
 		if err := Probe(ctx, path, time.Second); err == nil {
-			return
+			return func() string {
+				mu.Lock()
+				defer mu.Unlock()
+				return stderr.String()
+			}
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("the sidecar never answered its probe")
