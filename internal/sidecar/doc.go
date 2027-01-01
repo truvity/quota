@@ -9,5 +9,12 @@
 // The log is on stderr, one line of key=value pairs for each event: the start and the stop, a store that gives no answer and that it
 // answers again, a refusal at the ceiling, an audit message that was not handed on, and atoom's lines about refused callers. The lines
 // about one thing come at most once a minute, with the count since the last one. A line names the product, the meter and the call, and
-// never a customer.
+// never a customer. With the emit service the starting line also names <component>@<scope>, the name the transport driver must be given.
+//
+// Telemetry is atoom.id/otel (otel.Run): nothing is sent and no port is opened without an OTEL_ address or --metrics. The calls that
+// the sidecar serves and makes are counted by the hook of the ports, and telemetry.go holds three counters of its own, fed by the
+// reporter with every event: quota.decisions (product, meter, outcome), quota.store.failures (call) and quota.emit.failures (reason).
+// An event with an outcome and an error is one decision and one store failure; a call refused as malformed is no store failure. A caller
+// cannot make a new series: a product or meter that is not in the Plans is "other". A collector that is away or hangs makes no call
+// wait; the end waits for it at most 5 seconds.
 package sidecar

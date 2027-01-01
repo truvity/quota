@@ -414,7 +414,7 @@ The service never creates a table. Your platform team provides the table and the
 
 A `Decision` says that the store gave no answer (`UNAVAILABLE`, or `flagged` on a line that fails open), and not why. Give `quota.New`, or `quotablock.Options.QuotaOptions`, a `quota.WithObserver(f)`: `f` is told of every decision, and of every call for which a store gave no answer, with the error. Count the decisions by product, meter and outcome, and log the errors. An event names no customer.
 
-Do not log every event: an outage fails every call. The sidecar writes one line a minute for each kind, with the count.
+Do not log every event: an outage fails every call. The sidecar writes one line a minute for each kind, with the count. It also counts every event: its flags `--metrics` and `--otel-allow-plain-http` and the `OTEL_` variables are on [the contract page](quota-block.md).
 
 ## 10. Test
 

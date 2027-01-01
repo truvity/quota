@@ -5,6 +5,7 @@
 //	                    [--plan FILE]... [--limit-cache-ttl D] [--store-socket PATH]
 //	                    [--audit-table FILE --audit-product P --audit-release R --audit-scope S --audit-component C --audit-socket PATH]
 //	                    [--allow-uid UID]... [--allow-any-uid] [--socket-gid GID] [--socket-mode MODE]
+//	                    [--metrics HOST:PORT|unix:PATH] [--otel-allow-plain-http]
 //	quota-sidecar probe --socket PATH [--timeout 2s]
 //	quota-sidecar check --services LIST [the flags of the services and the guard]
 //	quota-sidecar version  (also --version)

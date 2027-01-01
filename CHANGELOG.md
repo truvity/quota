@@ -14,8 +14,12 @@ The Go API gains an option; nothing else in it changes. The contract `quota.v1al
 
 - **`quota.WithObserver`**: a host is told of every decision of `Admit`, and of every call for which the counters' or the limits' store gave no answer, with the cause. Until now nothing showed the cause of an outage. An event names the product and the meter, and never a customer.
 - **The sidecar writes a log**, on stderr: its start and stop, a store that gives no answer and that it answers again, a refusal at the ceiling, and an audit message that was not handed on. Lines about one thing come at most once a minute, with a count.
+- **The sidecar has telemetry**, with atoom's module `atoom.id/otel`. Nothing is sent and no port is opened unless an `OTEL_` address is set or `--metrics` is given. It counts the calls it serves and makes, and counts decisions (`quota.decisions`), calls for which a store gave no answer (`quota.store.failures`) and audit messages that were not handed on (`quota.emit.failures`). New flags: `--metrics` and `--otel-allow-plain-http` ([the block page](docs/quota-block.md)).
+- **The sidecar's starting line names the transport's emitter** when the emit service is on: `transport_emitter=<component>@<scope>`, the name that the transport driver must be given.
 
 ### Changed
+
+- **The sidecar refuses a `--audit-component` or `--audit-scope` that holds `@`, a space or a control character,** at start and in `check`. This changes something for a manifest that put an `@` into one of the two; audit's writer never accepted the records of such a sidecar. Give the two parts separately.
 
 - **The sidecar's lines about refused callers have the form of its other lines,** `time=... level=... msg=...`. They had the form of Go's plain log.
 - **The module requires atoom v0.43.2**, in the root module (`atoom.id/common`, `socket`, `store` and `transport`) and in `postgrescontract/` (the first three with `store/postgres`). Apart from the two calls above, quota's code builds and passes its tests unchanged.
