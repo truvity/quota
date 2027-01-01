@@ -40,7 +40,7 @@ What is expected:
 | `alert` | whether the decision asks for an alert |
 | `tries` | the number of requests the server got |
 | `code` | optional: the Connect code of the last error |
-| `cancelled` | the client reports the caller's cancel and gives no decision; `work` is false |
+| `cancelled` | the client reports the caller's cancel and gives no decision; `work` is false, and the question is counted as `cancelled` |
 | `freshToken` | the second request carries a token that the client read after the first |
 | `connections` | optional, one for each request: `new` is a connection that no earlier request of the case came on, `kept` is the connection of the request before |
 

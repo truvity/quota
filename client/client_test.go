@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -329,6 +330,76 @@ func TestMaxRepeats(t *testing.T) {
 				t.Errorf("after the others: %+v, %v, want a repeat", d, err)
 			}
 		})
+	}
+}
+
+// slowFresh counts the fresh reads and takes long over each, as a change of the token does to many calls at once.
+type slowFresh struct {
+	counting
+	reads atomic.Int32
+}
+
+func (s *slowFresh) Token(ctx context.Context, fresh bool) (string, error) {
+	if fresh {
+		s.reads.Add(1)
+		time.Sleep(time.Second)
+	}
+	return s.counting.Token(ctx, fresh)
+}
+
+// The repeat after a refused token is not under MaxRepeats, and those who are refused at once share one fresh read.
+func TestManyUnauthenticated(t *testing.T) {
+	const questions = 12
+	s := newServer(t)
+	refused := map[string]bool{}
+	s.choose = func(body []byte) behaviour { // under the server's lock
+		if !refused[string(body)] {
+			refused[string(body)] = true
+			return failing(401, "unauthenticated", "token")
+		}
+		return behaviour{Answer: []byte(`{"outcome":"OUTCOME_ADMITTED"}`)}
+	}
+	source := &slowFresh{}
+	c := newClient(t, s, client.Refuse, func(cfg *client.Config) {
+		cfg.MaxRepeats = 1
+		cfg.Tokens = source
+		cfg.Times = client.Times{Total: 5 * time.Second, FirstTry: 3 * time.Second}
+	})
+	var wg sync.WaitGroup
+	for i := range questions {
+		wg.Go(func() {
+			d, err := c.Admit(context.Background(), admitRequest(fmt.Sprintf("019b7c1e-0000-7000-8000-%012d", i)))
+			if err != nil || !d.Work || d.Tries != 2 {
+				t.Errorf("Admit = %+v, %v, want work after a repeat", d, err)
+			}
+		})
+	}
+	wg.Wait()
+	if n := source.reads.Load(); n != 1 {
+		t.Errorf("%d fresh reads, want one for all", n)
+	}
+}
+
+// A question that the caller ended before it began is counted too.
+func TestCancelledIsCounted(t *testing.T) {
+	s := newServer(t)
+	var events []client.Event
+	c := newClient(t, s, client.LetPass, func(cfg *client.Config) {
+		cfg.Hooks.Decided = func(ctx context.Context, e client.Event) {
+			if ctx.Err() != nil {
+				t.Error("the hook got an ended context")
+			}
+			events = append(events, e)
+		}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	d, err := c.Admit(ctx, admitRequest(id))
+	if !errors.Is(err, context.Canceled) || d.Work || len(s.requests()) != 0 {
+		t.Errorf("Admit = %+v, %v", d, err)
+	}
+	if len(events) != 1 || events[0].Reason != client.ReasonCancelled || events[0].Work || events[0].Tries != 0 {
+		t.Errorf("the hook got %+v", events)
 	}
 }
 

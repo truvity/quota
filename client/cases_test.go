@@ -115,8 +115,10 @@ func TestCases(t *testing.T) {
 					t.Errorf("step %d: work = %v, want %v (%+v)", i, d.Work, want.Work, d)
 				}
 				if want.Cancelled {
-					if !errors.Is(err, context.Canceled) || len(hooked) != hooks {
-						t.Errorf("step %d: err = %v, hooks %d: want the caller's cancel and no decision", i, err, len(hooked)-hooks)
+					counted := len(hooked) == hooks+1 && strings.Contains(hooked[hooks], "Reason:cancelled") &&
+						strings.Contains(hooked[hooks], fmt.Sprintf("Tries:%d ", want.Tries))
+					if !errors.Is(err, context.Canceled) || !counted {
+						t.Errorf("step %d: err = %v, hooked %v: want the caller's cancel, counted once as cancelled", i, err, hooked[hooks:])
 					}
 				} else {
 					if err != nil {

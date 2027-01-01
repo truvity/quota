@@ -55,7 +55,7 @@ func DefaultTimes() Times {
 	}
 }
 
-// defaultMaxRepeats is how many repeats one client has in flight at once.
+// defaultMaxRepeats is how many repeats after no answer one client has in flight at once.
 const defaultMaxRepeats = 8
 
 // alertQuestions is how many questions without an answer, with none answered between, a long spell has at least.
@@ -81,8 +81,8 @@ type Config struct {
 	// NoAnswer is the rule of each meter that the product asks about. A meter without a rule is an error of Admit.
 	NoAnswer map[string]Rule
 
-	// MaxRepeats is how many repeats may be in flight at once; 0 means 8. Above it the first try alone decides, so that a
-	// service that struggles does not get twice the load.
+	// MaxRepeats is how many repeats after no answer may be in flight at once; 0 means 8. Above it the first try alone decides,
+	// so that a service that struggles does not get twice the load. A repeat after a refused token is not under it.
 	MaxRepeats int
 
 	// Hooks are for the product's log and counters.
@@ -100,9 +100,10 @@ type Client struct {
 	repeats      chan struct{} // one place for each repeat in flight
 
 	mu            sync.Mutex
-	kept          *conn     // the kept connection; nil until it is needed, and after one that gave no answer
-	noAnswerSince time.Time // the start of the unbroken run of questions without an answer
-	noAnswers     int       // the questions in that run; 0 while there is an answer
+	kept          *conn      // the kept connection; nil until it is needed, and after one that gave no answer
+	noAnswerSince time.Time  // the start of the unbroken run of questions without an answer
+	noAnswers     int        // the questions in that run; 0 while there is an answer
+	reading       *freshRead // the read of a refused token that is running, or nil
 }
 
 // New checks the configuration. It does not connect.

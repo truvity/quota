@@ -46,7 +46,8 @@ if !d.Work {
 - **A meter needs a rule for no answer.** There is no default.
 - **`NewTransport` must return a new pool of connections.** The repeat goes out on it, and it is kept from then on. A factory that hands out one transport is refused by `New`.
 - **A caller's own deadline or cancel is the caller's:** `Admit` returns its error, and the work must not start.
-- **At most 8 repeats are in flight** (`MaxRepeats`). Above that the first try alone decides.
+- **At most 8 repeats after no answer are in flight** (`MaxRepeats`). Above that the first try alone decides. The repeat after a refused token is not under the limit, and calls that are refused at once share one fresh read of the token.
+- **The hook counts every question,** one that the caller cancelled as `cancelled`.
 - **`OperationIDFor`** makes the id from the customer's id and the content of the work, with the results of `quota.OperationIDFor`.
 - **`SetLimit`, `GetLimit`, `DeleteLimit` and `Usage`** are plain calls under the caller's context, with no repeat, and with a limit of 2 seconds when the context has no deadline. Their error is a `*connect.Error` with the code and the reason word only.
 - **Log and count through `Hooks`.** No error and no hook holds a token, a customer id or an operation id.

@@ -51,7 +51,15 @@ func (f *fileToken) Token(_ context.Context, fresh bool) (string, error) {
 // token asks the source and checks that the answer can go into a header: a token that cannot is a fault here, and would otherwise
 // look like "no answer".
 func (c *Client) token(ctx context.Context, fresh bool) (string, error) {
-	t, err := c.tokens.Token(ctx, fresh)
+	var (
+		t   string
+		err error
+	)
+	if fresh {
+		t, err = c.freshToken(ctx)
+	} else {
+		t, err = c.tokens.Token(ctx, false)
+	}
 	if err != nil {
 		// The source's own text is not passed on: it may hold anything.
 		return "", errNoToken
@@ -63,3 +71,39 @@ func (c *Client) token(ctx context.Context, fresh bool) (string, error) {
 }
 
 var errNoToken = errors.New("quota client: no usable token")
+
+// freshRead is one read of the token after it was refused, shared by all who ask while it runs.
+type freshRead struct {
+	done  chan struct{} // closed when token and err are set
+	token string
+	err   error
+}
+
+// freshToken reads the token again. During a change of the token many calls are refused at once: they share one read.
+func (c *Client) freshToken(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	r := c.reading
+	if r != nil {
+		c.mu.Unlock()
+		select {
+		case <-r.done:
+			return r.token, r.err
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	r = &freshRead{done: make(chan struct{})}
+	c.reading = r
+	c.mu.Unlock()
+
+	// The read is for the others too: the end of this caller's context does not end it.
+	shared, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.times.Total)
+	defer cancel()
+	r.token, r.err = c.tokens.Token(shared, true)
+
+	c.mu.Lock()
+	c.reading = nil
+	c.mu.Unlock()
+	close(r.done)
+	return r.token, r.err
+}

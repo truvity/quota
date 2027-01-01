@@ -22,6 +22,7 @@ const (
 	ReasonNoAnswer    Reason = "no_answer"   // work or refuse, by the meter's rule
 	ReasonFault       Reason = "fault"       // refuse: something is wrong that a wait does not mend; alert
 	ReasonBadID       Reason = "bad_id"      // refuse: the id that the customer sent is not one quota takes
+	ReasonCancelled   Reason = "cancelled"   // in Event only: the caller's context ended, and Admit returned its error
 )
 
 // Decision is what the product does with one piece of work. The zero value refuses.
@@ -67,16 +68,25 @@ func (c *Client) Admit(ctx context.Context, req *quotav1alpha1.AdmitRequest, opt
 	if !ok {
 		return Decision{}, ErrNoRule
 	}
-	if err := ctx.Err(); err != nil {
+	start := time.Now()
+	// A question that the caller ends is counted too, so that the counts add up to the questions asked.
+	cancelled := func(tries int, err error) (Decision, error) {
+		if c.hooks.Decided != nil {
+			c.hooks.Decided(context.WithoutCancel(ctx), Event{
+				Meter: req.GetMeter(), Reason: ReasonCancelled, Tries: tries, Elapsed: time.Since(start),
+			})
+		}
 		return Decision{}, err
 	}
-	start := time.Now()
+	if err := ctx.Err(); err != nil {
+		return cancelled(0, err)
+	}
 	total, cancel := context.WithTimeout(ctx, c.times.Total)
 	defer cancel()
 
 	d, err := c.ask(ctx, total, req, q)
 	if err != nil {
-		return Decision{}, err
+		return cancelled(d.Tries, err)
 	}
 	if d.Reason == ReasonNoAnswer {
 		d.Work = rule == LetPass
@@ -110,7 +120,7 @@ func (c *Client) goneOnTooLong(without bool) bool {
 }
 
 // ask runs the tries of one question: one, and at most one more, after "no answer" or after a refused token, while fewer than
-// MaxRepeats repeats are in flight. The error is the caller's context.
+// MaxRepeats repeats after no answer are in flight. The error is the caller's context; the decision then holds the tries only.
 func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequest, q question) (Decision, error) {
 	var (
 		d            Decision
@@ -151,7 +161,7 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 	for {
 		token, err := c.token(total, fresh)
 		if cerr := caller.Err(); cerr != nil {
-			return Decision{}, cerr
+			return d, cerr
 		}
 		if err != nil {
 			return done(ReasonFault, true)
@@ -173,7 +183,7 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 		}
 		if cerr := caller.Err(); cerr != nil {
 			cancel()
-			return Decision{}, cerr
+			return d, cerr
 		}
 		what, code, reason := classify(tryCtx, err, met)
 		cancel()
@@ -185,7 +195,7 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			if mayRepeat() {
 				ready, cerr := wait(caller, total, c.pause())
 				if cerr != nil {
-					return Decision{}, cerr
+					return d, cerr
 				}
 				if ready {
 					cn = c.fresh()
@@ -201,7 +211,9 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			return done(ReasonNoAnswer, false)
 		case unauthenticated:
 			refusedToken, fresh = true, true
-			if total.Err() == nil && mayRepeat() {
+			// On the kept connection, and not under MaxRepeats: a change of the token refuses many at once, and each of them
+			// has to get through.
+			if d.Tries < 2 && total.Err() == nil {
 				continue
 			}
 			// No repeat is left. The token is still read again, for the next question.
