@@ -56,7 +56,7 @@ None of this needs a build, a release or a restart of the product:
 - **The product's plan data stays the product's.** Which tier a customer bought is a fact of the product. The product, or its billing, writes the ceiling that follows from it with `SetLimit`.
 - **One program writes the limits, and one write at a time for each customer and meter.** The last write wins, so a late repeat could bring an old ceiling back. Each repeat therefore reads the customer's current tier again and sends that, until it has an answer. The write no longer shares a transaction with the product's own change.
 - **A limit is not a counter.** Counters may be dropped and start again. Limits are business data: the table is backed up, and a move to another store copies and compares it first.
-- **An empty table must not look healthy.** No limit means the Plan's ceiling, so after a lost table or a wrong setting a blocked customer is let in and a paying one is cut. The installation writes one marker into the table. When no limit is found for a customer, the service looks for the marker. Without the marker, the read counts as a store that does not answer. So a customer without a limit of their own costs one more read. The driver of this table has no right to create tables.
+- **An empty table must not look healthy.** No limit means the Plan's ceiling, so after a lost table or a wrong setting a blocked customer is let in and a paying one is cut. The installation writes one marker into the table, and the marker names the product. When no limit is found for a customer, the service looks for the marker. Without the marker of this product, the read counts as a store that does not answer. So a customer without a limit of their own costs one more read. The driver of this table has no right to create tables.
 - **How it is built:** a second store socket (`--limits-store-socket`) with a driver of its own, and `ItemLimits` ([0006](0006-a-customers-limit-is-stored-beside-its-counters.md)) over it. The drivers can do this today. The flag, the marker and a command that copies and compares limits are new. The command gets the list of customers from the product and reads one limit at a time: the store is never scanned.
 - **Who changed a limit** is recorded by the program that changes it, as an event to audit.
 
@@ -101,7 +101,7 @@ The client is generated from the proto. The rules below are the same in every la
 
 1. Install the service against **the same counters** that the product uses today. The keys are the same, so a running month goes on.
 2. Release a version of the product that writes each limit to both places, and still reads its own.
-3. Copy the limits into the service and compare the two.
+3. Copy the limits into the service and compare the two. No limit is written during this short time.
 4. Release the version with the thin client. Old and new copies of the product may run together: they count in the same store and see the same limits.
 5. Keep both writes until nobody wants to go back. Up to here the way back is the previous version of the product.
 6. Stop the old writes and take the access to the counters away from the product. From then on the service alone owns them.
