@@ -1,12 +1,15 @@
 // Package service is the thin main of cmd/quota-service, as a library so that it can be tested: quota.v1alpha1.QuotaService over the
-// quota block, on atoom's network listener, for the services of one product (docs/decisions/0011, a draft: this is a trial of it).
+// quota block, on atoom's network listener, for the services of one product (docs/decisions/0011).
 //
 //	quota-service serve --listen HOST:PORT --tls-cert FILE --tls-key FILE
 //	                    --token-issuer URL --token-audience quota-service.PROJECT [--token-jwks-url URL] [--token-jwks-ca FILE]
 //	                    [--token-jwks-bearer-file FILE] [--token-max-lifetime D]
 //	                    --caller sa:NAMESPACE/NAME=spend|limits|spend,limits [--caller ...]
-//	                    --plan FILE [--plan FILE]... --store-socket PATH --health-listen HOST:PORT
-//	                    [--default-deadline D] [--store-timeout D]
+//	                    --plan FILE --store-socket PATH --limits-store-socket PATH --health-listen HOST:PORT
+//	                    [--default-deadline D] [--store-timeout D] [--metrics HOST:PORT|unix:PATH] [--otel-allow-plain-http]
+//	quota-service check the flags of serve; the listener, the certificate, the health port and the stores may be left out
+//	quota-service init-limits --limits-store-socket PATH
+//	quota-service copy-limits --from PATH --to PATH --plan FILE --list FILE [--show-ids]
 //	quota-service version  (also --version)
 //
 // The listener is atoom's socket.ServeTLS: TLS 1.3 only, and a projected ServiceAccount token on every call. Who may call is the list of
@@ -14,7 +17,16 @@
 // runs) and GET /readyz (the keys of the tokens are loaded and the service is not stopping; the Plans and the callers are loaded before
 // the port is open). Neither asks the store.
 //
-// Each call to the store has a time limit of its own (--store-timeout), so that a store that hangs is decided by the line's fail mode.
+// The store calls of one question share one limit (--store-timeout), which starts when the handler gets the call and does not follow
+// the caller's deadline, so that a store that hangs is decided by the line's fail mode.
+//
+// The customers' limits are in a store of their own, which init-limits marks; without the marker they count as a store that does not
+// answer (marker.go says how it is watched, and the gap). copy-limits copies and compares the limits of the customers it is given,
+// one at a time, and never scans.
+//
+// The log is on stderr, each kind of line at most once a minute: the store gives no answer, answers again, an admission flagged, a
+// refusal at the ceiling, a refused caller, the marker missing. Telemetry is atoom.id/otel: the counters quota.decisions,
+// quota.store.failures and quota.refusals (reason), and atoom's counters of the ports.
 //
 // On SIGINT or SIGTERM /readyz answers 503, the listener stops, and the running calls finish in atoom's grace of 5 seconds. The pause
 // between the two, in which a cluster takes the pod out of its Service, is the installation's (a preStop sleep). The exit status is 0 on

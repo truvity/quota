@@ -22,8 +22,6 @@ import (
 	"github.com/truvity/quota/internal/service"
 )
 
-func memory() service.Deps { return service.Deps{Counter: quota.NewMemory()} }
-
 func TestRefusedOnEveryCall(t *testing.T) {
 	e := newEnv(t)
 	in := e.ready(t, memory())
@@ -148,7 +146,7 @@ func TestTLS12IsRefused(t *testing.T) {
 func TestBurstThroughTwoInstances(t *testing.T) {
 	e := newEnv(t)
 	shared := quota.NewMemory()
-	a, b := e.ready(t, service.Deps{Counter: shared}), e.ready(t, service.Deps{Counter: shared})
+	a, b := e.ready(t, over(shared)), e.ready(t, over(shared))
 	token := e.good(t, "spender")
 	clients := []quotav1alpha1connect.QuotaServiceClient{e.client(t, a, token), e.client(t, b, token)}
 
@@ -184,7 +182,7 @@ func TestBurstThroughTwoInstances(t *testing.T) {
 func TestRepeatAtTheOtherInstanceCountsOnce(t *testing.T) {
 	e := newEnv(t)
 	shared := quota.NewMemory()
-	a, b := e.ready(t, service.Deps{Counter: shared}), e.ready(t, service.Deps{Counter: shared})
+	a, b := e.ready(t, over(shared)), e.ready(t, over(shared))
 	token, id := e.good(t, "spender"), newID()
 	first, err := e.client(t, a, token).Admit(context.Background(), admitRequest(product, meterClosed, "c1", id))
 	if err != nil || first.Msg.GetReplayed() {
@@ -201,12 +199,15 @@ func TestRepeatAtTheOtherInstanceCountsOnce(t *testing.T) {
 
 func TestHangingStoreIsDecidedByTheFailMode(t *testing.T) {
 	e := newEnv(t)
-	for name, store := range map[string]*faulty{
-		"the add hangs":           {Memory: quota.NewMemory(), hangAdd: true},
-		"the read of limit hangs": {Memory: quota.NewMemory(), hangItems: true},
-	} {
+	for _, name := range []string{"the add hangs", "the read of the limit hangs"} {
 		t.Run(name, func(t *testing.T) {
-			in := e.ready(t, service.Deps{Counter: store}, "--store-timeout", "100ms")
+			counters, limits := newFaulty(0), newFaulty(0)
+			in := e.ready(t, service.Deps{Counter: counters, LimitItems: limits}, "--store-timeout", "100ms")
+			if name == "the add hangs" {
+				counters.hangAdd.Store(true)
+			} else {
+				limits.hangItems.Store(true)
+			}
 			c := e.client(t, in, e.good(t, "spender"))
 			for _, tc := range []struct {
 				meter   string
@@ -244,7 +245,9 @@ func TestHangingStoreIsDecidedByTheFailMode(t *testing.T) {
 // The calls that have no fail mode answer unavailable for a store that hangs, not that the caller's time is over.
 func TestHangingStoreOnTheOtherCalls(t *testing.T) {
 	e := newEnv(t)
-	in := e.ready(t, service.Deps{Counter: &faulty{Memory: quota.NewMemory(), hangItems: true}}, "--store-timeout", "100ms")
+	limits := newFaulty(0)
+	in := e.ready(t, service.Deps{Counter: quota.NewMemory(), LimitItems: limits}, "--store-timeout", "100ms")
+	limits.hangItems.Store(true)
 	c := e.client(t, in, e.good(t, "both"))
 	for _, call := range fiveCalls[1:] {
 		t.Run(call.name, func(t *testing.T) {
@@ -257,8 +260,9 @@ func TestHangingStoreOnTheOtherCalls(t *testing.T) {
 // context says: the add then finds the call's own time over, and not only the store's budget.
 func TestDefaultDeadline(t *testing.T) {
 	e := newEnv(t)
-	in := e.ready(t, service.Deps{Counter: &deaf{Memory: quota.NewMemory(), wait: 300 * time.Millisecond}},
-		"--store-timeout", "150ms", "--default-deadline", "200ms")
+	limits := &deaf{Memory: quota.NewMemory(), wait: 300 * time.Millisecond}
+	withMarker(limits.Memory)
+	in := e.ready(t, service.Deps{Counter: quota.NewMemory(), LimitItems: limits}, "--store-timeout", "150ms", "--default-deadline", "200ms")
 	c := e.client(t, in, e.good(t, "spender"))
 	err := fiveCalls[0].do(context.Background(), c, product)
 	if connect.CodeOf(err) != connect.CodeDeadlineExceeded {
@@ -269,8 +273,9 @@ func TestDefaultDeadline(t *testing.T) {
 // A slow read of the limit followed by an add that hangs share one budget.
 func TestSlowReadThenHangSharesOneBudget(t *testing.T) {
 	e := newEnv(t)
-	store := &faulty{Memory: quota.NewMemory(), hangAdd: true, slow: 250 * time.Millisecond}
-	in := e.ready(t, service.Deps{Counter: store}, "--store-timeout", "400ms")
+	counters, limits := newFaulty(0), newFaulty(250*time.Millisecond)
+	counters.hangAdd.Store(true)
+	in := e.ready(t, service.Deps{Counter: counters, LimitItems: limits}, "--store-timeout", "400ms")
 	c := e.client(t, in, e.good(t, "spender"))
 	for _, tc := range []struct {
 		meter   string
@@ -296,7 +301,9 @@ func TestSlowReadThenHangSharesOneBudget(t *testing.T) {
 // A caller's short deadline does not move the budget: it gets deadline_exceeded, never a flagged admission.
 func TestShortDeadlineForcesNothing(t *testing.T) {
 	e := newEnv(t)
-	in := e.ready(t, service.Deps{Counter: &faulty{Memory: quota.NewMemory(), hangAdd: true}}, "--store-timeout", "400ms")
+	counters := newFaulty(0)
+	counters.hangAdd.Store(true)
+	in := e.ready(t, over(counters), "--store-timeout", "400ms")
 	c := e.client(t, in, e.good(t, "spender"))
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
@@ -320,7 +327,9 @@ func TestPlansOfTwoProducts(t *testing.T) {
 
 func TestStoreErrorKeepsReady(t *testing.T) {
 	e := newEnv(t)
-	in := e.ready(t, service.Deps{Counter: &faulty{Memory: quota.NewMemory(), failing: true}})
+	counters := newFaulty(0)
+	counters.failing.Store(true)
+	in := e.ready(t, over(counters))
 	c := e.client(t, in, e.good(t, "spender"))
 	res, err := c.Admit(context.Background(), admitRequest(product, meterClosed, "c1", newID()))
 	if err != nil || res.Msg.GetOutcome() != pb.Outcome_OUTCOME_UNAVAILABLE {
@@ -343,8 +352,9 @@ func TestNotReadyWithoutTheKeys(t *testing.T) {
 
 func TestStopLetsARunningCallFinish(t *testing.T) {
 	e := newEnv(t)
-	store := &faulty{Memory: quota.NewMemory(), entered: make(chan struct{}, 1), release: make(chan struct{})}
-	in := e.ready(t, service.Deps{Counter: store}, "--store-timeout", "3s", "--default-deadline", "10s")
+	store := newFaulty(0)
+	store.entered, store.release = make(chan struct{}, 1), make(chan struct{})
+	in := e.ready(t, over(store), "--store-timeout", "3s", "--default-deadline", "10s")
 	c := e.client(t, in, e.good(t, "spender"))
 
 	type answer struct {
