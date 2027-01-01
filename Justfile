@@ -6,7 +6,7 @@ default:
     @just --list
 
 # Everything CI runs, in one go: build, format and lint, test, the generated code, the contract against the last release, advisories.
-check: build lint test test-postgres generate-check proto-breaking check-advisories
+check: build lint test test-postgres test-service-postgres generate-check proto-breaking check-advisories
 
 # Build the module and vet it.
 build:
@@ -22,7 +22,13 @@ test:
 # so the driver and pgx are not dependencies of quota. QUOTA_POSTGRES_DSN names the database (a libpq connection string of a role that may create schemas and roles; the driver runs as a role of its own with exactly the documented grants); without it the
 # test skips and says so, and QUOTA_REQUIRE_POSTGRES=1, which CI sets, makes a missing database a failure.
 test-postgres:
-    cd postgrescontract && go test -race -count=1 ./...
+    cd postgrescontract && go test -race -count=1 .
+
+# quota-service as it is installed (postgrescontract/service/): two copies of it, and a process of atom's store/postgres driver for the
+# counters and another for the limits, on a real PostgreSQL. The database and the two variables are those of test-postgres. The test
+# builds both programs and stops what it starts.
+test-service-postgres:
+    cd postgrescontract && go test -race -count=1 ./service/
 
 # The adapter's contracts (countertest, and limitstest over ItemLimits) against atoom's rqlite driver. QUOTA_RQLITED names an rqlited and
 # QUOTA_STORE_RQLITE atoom's store-rqlite of the release that go.mod requires: the recipe starts both on this machine and stops them. Or

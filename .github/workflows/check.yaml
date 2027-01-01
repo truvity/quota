@@ -4,7 +4,8 @@
 # CI reports it. It fails when any other job fails, is cancelled or is skipped, so that adding a job here needs no change in the rules.
 #
 # - build and test: `just build test` (go build, go vet, go test -race), on a runner of each architecture; nothing is cross-compiled.
-# - postgres: `just test-postgres`, the adapter's contract against atoom's store/postgres on a real PostgreSQL (a service container).
+# - postgres: `just test-postgres`, the adapter's contract against atoom's store/postgres on a real PostgreSQL (a service container),
+#   and `just test-service-postgres`, quota-service with its two driver processes on the same server.
 # - lint: `just lint` (gofmt, golangci-lint, buf lint, actionlint over the workflows) and `just generate-check` (gen/ is what buf makes).
 # - supply chain: `just check-advisories` (govulncheck; it reaches vuln.go.dev).
 #
@@ -73,6 +74,7 @@ jobs:
           persist-credentials: false
       - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
       - run: devbox run -- just test-postgres
+      - run: devbox run -- just test-service-postgres
 
   lint:
     name: lint (Go, workflows)
