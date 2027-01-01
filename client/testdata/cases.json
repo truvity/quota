@@ -94,6 +94,22 @@
       }]
     },
     {
+      "name": "the connection is reset twice",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "reset": true }, { "reset": true }],
+        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable", "connections": ["new", "new"] }
+      }]
+    },
+    {
+      "name": "the repeat is answered after a reset connection",
+      "rule": "refuse",
+      "steps": [{
+        "server": [{ "reset": true }, { "answer": { "outcome": "OUTCOME_ADMITTED" } }],
+        "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 2 }
+      }]
+    },
+    {
       "name": "a proxy answers 502 without a Connect error",
       "rule": "letPass",
       "steps": [{

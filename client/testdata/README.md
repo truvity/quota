@@ -28,6 +28,7 @@ What the server does with one request (exactly one of these):
 | `raw` | answers with this `status`, `contentType` and `body`, which is no Connect answer |
 | `hang` | does not answer, and waits until the client gives the request up |
 | `drop` | closes the connection without an answer |
+| `reset` | resets the connection (TCP RST) without an answer |
 
 What is expected:
 
@@ -41,6 +42,8 @@ What is expected:
 | `cancelled` | the client reports the caller's cancel and gives no decision; `work` is false |
 | `freshToken` | the second request carries a token that the client read after the first |
 | `connections` | optional, one for each request: `new` is a connection that no earlier request of the case came on, `kept` is the connection of the request before |
+
+A connection that is dropped or reset is "no answer", whatever a library calls it: connect-go calls a reset `canceled`, and a client must not take that for the caller's cancel or for a fault.
 
 The runner also checks, for every case, that both requests of one question carry the same id, that every request is an `Admit` with a bearer token, and that no error or hook text holds the id, the customer id or the token. The error messages of its server hold all three, on purpose.
 
