@@ -8,7 +8,7 @@ New to quota? Start with [Integrating quota into a Go service](docs/integrating.
 
 ## Terms
 
-- **Operation id.** The UUIDv7 a product makes once, at the start of an operation, and passes to `Admit` on every retry. It is the idempotency key, and its time picks the period.
+- **Operation id.** The UUIDv7 a product makes once, at the start of an operation, and passes to `Admit` on every retry. It is the idempotency key, and its time picks the period. When a client chooses it, the product first binds it to the content of the work with `quota.OperationIDFor`, so that one id counts for one piece of work ([the guide](docs/integrating.md#one-id-counts-for-one-piece-of-work)).
 - **Plan** (capital P) is the JSON document, one per product, that declares meters, periods, default ceilings, scopes and fail modes. **plan** (lower case) is a customer's tariff, which quota never holds.
 - **Block** is quota's service, `quota.v1alpha1.QuotaService`, with a kit that tests it. A Go host runs it in-process.
 - **Sidecar** is the program `quota-sidecar`, a Go process that serves the block to a host not written in Go, on a local socket ([0008](docs/decisions/0008-the-sidecars-deployment-shape.md)).
