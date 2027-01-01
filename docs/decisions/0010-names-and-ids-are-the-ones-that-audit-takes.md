@@ -1,6 +1,6 @@
 # 0010. Names and ids are the ones that audit takes
 
-Status: proposed, 2026-12-31. When accepted it supersedes one line each of [0003](0003-the-plan-document.md) (the form of `meter` and `product`) and [0004](0004-counter-keys-and-store.md) (the form of a part of a key), and their Status lines say so.
+Status: accepted, 2027-01-01. It supersedes one line each of [0003](0003-the-plan-document.md) (the form of `meter` and `product`) and [0004](0004-counter-keys-and-store.md) (the form of a part of a key).
 
 ## Context
 
