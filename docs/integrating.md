@@ -269,6 +269,7 @@ id, err := quota.OperationIDFor(operationID, msg.GetKey(), msg.GetLongUrl())
 - **The parts** are what makes two requests the same piece of work, in a fixed order, as the client sent them. Leave out what a retry may change.
 - **One path for all ids.** An id that the service made itself can go through the same function.
 - **Check the client's id first,** as above. The function refuses an id of another form, and the time in the id stays, so the period does too.
+- **Call it only when admission is on.** It refuses an empty id too, and with quota switched off a request may come without one.
 - **Do not refuse a replay instead** because its result is not there: an honest retry of a request that failed after it was counted looks the same.
 - **Not in Go?** The form is fixed and written at [`OperationIDFor`](../opid.go), with test values in [`opid_test.go`](../opid_test.go). Make the id yourself and put it into `AdmitRequest.id`.
 
