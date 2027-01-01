@@ -1,6 +1,6 @@
 # 0011. `quota-service`: every product asks over the network
 
-Status: accepted, 2027-01-01. Nothing of it is released yet. It partly supersedes [0001](0001-purpose-scope-and-neighbours.md), [0004](0004-counter-keys-and-store.md), [0005](0005-polyglot-sidecar.md), [0006](0006-a-customers-limit-is-stored-beside-its-counters.md), [0007](0007-quota-is-a-block.md) and [0008](0008-the-sidecars-deployment-shape.md) ([which words](#which-words-it-overtakes)).
+Status: accepted, 2027-01-01. Nothing of it is released yet. It partly supersedes [0001](0001-purpose-scope-and-neighbours.md), [0004](0004-counter-keys-and-store.md), [0005](0005-polyglot-sidecar.md), [0006](0006-a-customers-limit-is-stored-beside-its-counters.md), [0007](0007-quota-is-a-block.md), [0008](0008-the-sidecars-deployment-shape.md) and [0009](0009-quota-stays-its-own-project.md) ([which words](#which-words-it-overtakes)).
 
 ## Context
 
@@ -18,10 +18,17 @@ Status: accepted, 2027-01-01. Nothing of it is released yet. It partly supersede
 - **It serves the contract `quota.v1alpha1.QuotaService` unchanged:** the same five calls as `quota-sidecar`. For the quota calls a product moves from the sidecar to the service by a new address and a sign-in.
 - **It is the normal way for every product, in Go too.** The product holds a thin client ([below](#what-the-product-does)).
 - **It is a new program, `cmd/quota-service`,** over the same block ([0007](0007-quota-is-a-block.md)). The rules of admission are not written twice. `quota-sidecar` keeps its promise to open no network port for its services ([0008](0008-the-sidecars-deployment-shape.md)).
-- **The library and the sidecar stay supported.** The sidecar goes when its last user has moved. The library stays for a program that has no place for a service that runs all the time, such as a function or a single host.
+- **No program calls quota's Go library directly.** The library is the inside of the server. A program that calls it directly today may do so until it has moved, and the sidecar stays supported until its last user has moved. Once `quota-service` is released, neither is for a new program.
 - **It and audit's receiver ([audit's record 0052](https://github.com/truvity/audit/blob/master/docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)) never call each other.** The product asks quota before the work and reports the use to audit after it.
 - **It holds no balance.** Paid credits, if they come, live in the product's own database, in one step with the work.
-- **Kubernetes only for now.** The sign-in needs a token that Kubernetes issues. On one machine or in a function, use the library.
+- **Kubernetes only for now.** The sign-in needs a token that Kubernetes issues. Elsewhere the same server runs [inside the program](#a-program-without-a-network-service).
+
+### A program without a network service
+
+- **It runs the same server inside itself,** and calls it over a connection in memory. This is for a program with no place for a service that runs all the time, such as a function or a single host.
+- **It is the same contract with the same thin client,** and the same rules for what came back. So it can move to `quota-service` later by a setting. There is no token, because the only caller is the program itself.
+- **The program then holds the access to the counters,** and is still rebuilt for quota's changes. It may keep its customers' limits in its own database, through the interface `Limits` ([0006](0006-a-customers-limit-is-stored-beside-its-counters.md)).
+- **State:** in Go the server side exists: the handler of [0007](0007-quota-is-a-block.md) and its connection in memory. The thin client over it is built with the first program that needs it. For another language there is only the sidecar today, and nothing more is planned until a program needs it.
 
 ### What may change behind it
 
@@ -110,7 +117,7 @@ A product moves to one new service at a time, `quota-service` or audit's receive
 
 ## Consequences
 
-- **One more network step and a token check for every paid action.** Not measured yet.
+- **One more network step and a token check for every paid action.** On one shared computer with PostgreSQL, 2027-01-01, the middle call took 3.8 ms through the service and 3.1 ms through the library. There, with two copies and the store limit of 0.15 seconds, 50 questions at once for one customer were all answered, and 287 of 300 when 100 came at once.
 - **Measured before the first use, and written here:** the time of a call, and the memory of one copy (three containers: the service and two store drivers).
 - **One more service for each product** to run, update and watch, with two copies and two store drivers beside each: one for the counters, one for the limits.
 - **While both copies are down,** paid work stops, or runs without a limit, as the product wrote down.
@@ -139,14 +146,16 @@ A product moves to one new service at a time, `quota-service` or audit's receive
 | 0004 | The limits are in the product's main database | As for 0006 below |
 | 0005 | The client reads the fail mode from the same Plan | The client has a setting of its own for no answer, with no default |
 | 0005 | "No TCP port, no token, no network hop beyond the pod." | Holds for the sidecar. The normal way is the service |
-| 0006 | "A customer's limit is the product's data, in the product's main database" | For a product that uses the service, the service keeps it. The library keeps the interface `Limits` |
+| 0006 | "A customer's limit is the product's data, in the product's main database" | For a product that uses the service, the service keeps it. The interface `Limits` stays for the server inside a program |
 | 0007 | "A block runs in each product's process or pod, on that product's own store." | Or in a service of that product |
 | 0008 | A customer's limits live in the sidecar's store, by a record that is still to be written | For the service, this is that record. The sidecar is unchanged |
+| 0009 | "Package `quota` stays public." "A Go host that calls it directly keeps its import path." | Until the last such host has moved. What then becomes of the package is decided then |
 
 ## Roads not taken
 
 - **One service for all products.** Refused before, and refused here.
 - **The service only for products that are not in Go.** Saves Go products the network step. It keeps two ways, and each change of quota still needs a build of every Go product.
+- **The library stays for a program that has no place for a service.** Nothing to change there. But it keeps a second way to call quota for ever, with rules of its own for errors. The server inside the program gives it the one contract without a network step.
 - **A network port on `quota-sidecar`.** One program less. But it would be one program with two very different walls, and a wrong setting would open the sidecar's calls, which check no caller, to the network.
 - **The store driver inside `quota-service`.** One container less and one local step less. But each new driver, and each repair of one, would be a build of `quota-service`.
 - **The product sends the ceiling with each question,** and limits stay in its database. No second copy of a limit. But the program that spends would then also set its own ceiling, every product would read its limit first, and `Usage` could not show it.

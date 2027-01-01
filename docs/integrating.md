@@ -4,7 +4,7 @@ This is a worked path for a Go service that wants a ceiling on something a custo
 
 The terms (operation id, Plan, plan, block, sidecar) are defined in the [README](../README.md#terms). A service not written in Go uses the sidecar ([0008](decisions/0008-the-sidecars-deployment-shape.md)), which this page does not cover.
 
-Planned, not released: `quota-service`, asked over the network, as the normal way ([0011](decisions/0011-quota-service.md)). This page describes what is released today.
+Planned, not released: `quota-service`, asked over the network, as the normal way, also in Go ([0011](decisions/0011-quota-service.md)). This page describes what is released today.
 
 The steps, in order:
 
