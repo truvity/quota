@@ -1,6 +1,6 @@
 # 0009. quota stays its own project, on atoom's store
 
-Status: accepted, 2026-12-31. Supersedes [0007](0007-quota-is-a-block.md) in part: the move into atoom at the second consumer.
+Status: accepted, 2026-12-31. Supersedes [0007](0007-quota-is-a-block.md) in part: the move into atoom at the second consumer. Partly superseded by [0011](0011-quota-service.md): a program that calls package `quota` directly may do so only until it has moved.
 
 ## Context
 

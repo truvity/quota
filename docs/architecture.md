@@ -16,7 +16,7 @@ quota answers before the work: may this customer do one more? [audit](https://gi
 2. The product does the work only after a yes.
 3. After the work, the product reports the use through a thin client to `audit-receiver`, which is in front of audit's queue. Bills are built from audit's usage log, never from quota's counters.
 
-Each product has its own `quota-service`, in at least two copies. One never serves several products. quota and `audit-receiver` do not call each other. A product installs what it needs: one of the two, or both. The service needs Kubernetes, because its sign-in needs a token that Kubernetes issues.
+Each product has its own `quota-service`, in at least two copies. One never serves several products. quota and `audit-receiver` do not call each other. A product installs what it needs: one of the two, or both. The service needs Kubernetes, because its sign-in needs a token that Kubernetes issues. Elsewhere a program runs [the same server inside itself](decisions/0011-quota-service.md#a-program-without-a-network-service), and asks it with the same thin client.
 
 ## Who does what
 
@@ -143,7 +143,7 @@ The product is not touched. **State: Planned.**
 
 ## Released today
 
-This is what runs now. quota is a library in a Go product, or a sidecar beside any other product. The calls are the same. A product moves to `quota-service` as [record 0011](decisions/0011-quota-service.md#moving-a-product) says, and [the plan](plan.md) says what is built first. The library stays for a program that has no place for a service that runs all the time, such as a function or a single host.
+This is what runs now. quota is a library in a Go product, or a sidecar beside any other product. The calls are the same. A product moves to `quota-service` as [record 0011](decisions/0011-quota-service.md#moving-a-product) says, and [the plan](plan.md) says what is built first. Once it is released, no new program starts with the library. A program that has no place for a service that runs all the time, such as a function or a single host, will run [the same server inside itself](decisions/0011-quota-service.md#a-program-without-a-network-service).
 
 ### The library in a Go product
 
