@@ -18,7 +18,7 @@ quota and audit do not call each other. A product installs what it needs: one of
 | --- | --- | --- | --- |
 | Product | Your program | Asks before the work. Does the work only after a yes. Records the use after it. | |
 | quota library | Inside a product written in Go | Counts and answers yes or no. It cannot prove later what was used: that is audit's job. | Released |
-| `quota-sidecar` | A Go program in the pod of a product that is not in Go | Serves the quota calls and audit's emit calls on a local UNIX socket ([record 0008](decisions/0008-the-sidecars-deployment-shape.md)). | Released |
+| `quota-sidecar` | A Go program in the pod of a product that is not in Go | Serves the quota calls and audit's emit calls on a local UNIX socket ([record 0008](decisions/0008-the-sidecars-deployment-shape.md)). It cannot record an event that names a person: the emit call refuses it. | Released |
 | Store driver | Inside a Go product, or beside the sidecar | Reaches the counter store through atoom's store port. | Released (atoom) |
 | Counter store | A database that the product's project owns | Holds what each customer used in the current period. | |
 | Product's database | The product | Holds each customer's own limit, for a Go product. The sidecar keeps limits beside the counters. | |
@@ -130,7 +130,7 @@ Each line of the Plan declares its fail mode. There is no default. If `quota-sid
 
 A quota service that runs outside the product's pods, for products to call over the network, is not built and not decided. Today quota is a library in a Go product and a sidecar for the others.
 
-audit builds a receiver, `audit-receiver`, that runs outside the product's pods and takes the usage reports of products that are not in Go. It is decided and planned, not released. Until then the emit service of `quota-sidecar` does that job. The quota calls of the sidecar are not affected ([the plan](plan.md)).
+audit builds a receiver, `audit-receiver`, that runs outside the product's pods and takes the usage reports of products that are not in Go or Rust. It is planned, not released. Until then the emit service of `quota-sidecar` takes them. The quota calls of the sidecar are not affected ([the plan](plan.md)).
 
 ## About these pictures
 
