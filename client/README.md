@@ -1,0 +1,58 @@
+# The thin client of `quota-service`
+
+**Planned.** Nothing of it is released. It goes with `quota-service`, which is not built yet ([record 0011](../docs/decisions/0011-quota-service.md)). Until then a Go product uses the library ([integrating](../docs/integrating.md)).
+
+A Go module of its own, `github.com/truvity/quota/client`. It depends on connect-go and protobuf only.
+
+## Use
+
+The same code as [example_test.go](example_test.go):
+
+```go
+roots := x509.NewCertPool()
+roots.AppendCertsFromPEM(ca)
+
+quota, err := client.New(client.Config{
+	BaseURL: "https://quota-service.example.svc:8443",
+	NewTransport: func() http.RoundTripper { // a new pool of connections on every call
+		return &http.Transport{
+			TLSClientConfig:   &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
+			ForceAttemptHTTP2: true,
+			IdleConnTimeout:   time.Minute,
+		}
+	},
+	Tokens:   client.FileToken("/var/run/quota/token"),
+	NoAnswer: map[string]client.Rule{"links-created": client.Refuse}, // as the Plan's fail mode
+})
+if err != nil {
+	return err
+}
+
+d, err := quota.Admit(ctx, &quotav1alpha1.AdmitRequest{
+	Product: "example", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID,
+	Meter: "links-created", Amount: 1, Id: operationID,
+})
+if err != nil {
+	return err // the caller went away, or the meter has no rule
+}
+if !d.Work {
+	return refused(d.Reason)
+}
+// do the work
+```
+
+- **`Admit` decides.** What it does with each answer and each error is [the table of record 0011](../docs/decisions/0011-quota-service.md#what-the-product-does). `Decision` says whether to work, why, whether to alert, and holds the service's answer if there was one.
+- **The id is the caller's:** one for one piece of work, the same on every repeat ([the guide](../docs/integrating.md#one-id-counts-for-one-piece-of-work)). Say `client.IDFromCustomer()` when it came from the customer.
+- **A meter needs a rule for no answer.** There is no default.
+- **`NewTransport` must return a new pool of connections.** The repeat goes out on it, and it is kept from then on. A factory that hands out one transport is refused by `New`.
+- **`SetLimit`, `GetLimit`, `DeleteLimit` and `Usage`** are plain calls under the caller's context, with no repeat. Their error is a `*connect.Error` with the service's code and the reason word only.
+- **Log and count through `Hooks`.** No error and no hook holds a token, a customer id or an operation id.
+- **"No answer" for longer than five minutes** is measured across the questions of one `Client`. Use one for the process.
+
+## The messages
+
+`gen/` holds messages of its own, made by `just generate` from [the contract](../proto/quota/v1alpha1/quota.proto) with the proto package renamed to `quotaclient.v1alpha1`. The wire is the contract's. A program may therefore link this module and `github.com/truvity/quota`, whose messages are other Go types. [clientcontract](../clientcontract/contract_test.go) holds the two to each other.
+
+## In another language
+
+The rules exist as data: [testdata/](testdata/README.md).
