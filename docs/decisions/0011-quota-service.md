@@ -65,7 +65,8 @@ None of this needs a build, a release or a restart of the product:
 The client is generated from the proto. The rules below are the same in every language and exist once as test cases.
 
 - **One id for one piece of work,** made as [the guide](../integrating.md#one-id-counts-for-one-piece-of-work) says, and the same id on every repeat. It is not the message id of the audit event: they are two ids, and the event names quota's id in its `request_id`.
-- **A short time limit.** 0.5 seconds for the whole question. A first try of 0.2 seconds, then a pause of about 0.05 seconds with a random part, so that a slow service is not loaded further, then at most one repeat, on a new connection: a kept connection stays on one copy, and that copy may be the dead one. The values are first guesses until they are measured.
+- **A short time limit.** 0.5 seconds for the whole question. A first try of 0.2 seconds, then a pause of about 0.05 seconds with a random part, so that a slow service is not loaded further, then at most one repeat, on a new connection, and only a few repeats at the same time: a kept connection stays on one copy, and that copy may be the dead one. The values are first guesses until they are measured.
+- **A caller that gives up by itself does not start the work.** That is not "no answer", and the rule below does not apply.
 - **The product decides what happens without an answer, for each meter, and must write it down: refuse or let pass.** There is no default. It is the same choice as the Plan's fail mode ([0003](0003-the-plan-document.md)), and the two should say the same. The product logs and counts every such case.
 
 | What came back | What the product does |
@@ -74,13 +75,13 @@ The client is generated from the proto. The rules below are the same in every la
 | `ADMITTED` with `flagged` | It works, logs, counts and alerts. The store did not answer in time and the Plan let it pass. The use is probably not counted, but a slow store may still have counted it |
 | `EXHAUSTED` | It refuses: the customer's ceiling is reached |
 | `UNAVAILABLE` as the outcome: the service answered, its store did not | It refuses. The Plan has decided |
-| The error `unavailable`, `deadline_exceeded` or `unknown`, or nothing in time | **No answer:** refuse or let pass, as written down |
+| Nothing in time, a connection that fails or breaks, or the error `unavailable` or `deadline_exceeded` | **No answer:** refuse or let pass, as written down. A client library may name a broken connection otherwise, such as `canceled`: what counts is that no answer came |
 | The error `unauthenticated` | It reads the token again and repeats once. Then it refuses and alerts |
 | The error `invalid_argument` for an id that the customer sent (`id`, `id_time`) | It refuses, as a fault of the customer's request |
-| Every other error, and an outcome that it does not know | It refuses and alerts |
+| Every other error, `unknown` too, an outcome that it does not know, and an answer that is not of this contract, such as a web page | It refuses and alerts |
 
 - **Only "no answer" may let work pass.** A wrong path, a wrong token or a caller that is not listed stays wrong for ever, and would switch the limit off in silence.
-- **Some faults of the installation still look like no answer,** such as a wrong address, a wrong CA or token keys that cannot be fetched. So "no answer" that goes on for more than five minutes is an alert, also where the product lets work pass. An error that carries the reason `keys` (the service has no token keys) is an alert at once. The code alone decides whether work may pass, and never the reason.
+- **Some faults of the installation still look like no answer,** such as a wrong address, a wrong CA or token keys that cannot be fetched. So "no answer" that goes on for more than five minutes, over three questions or more, is an alert, also where the product lets work pass. The client counts every case by its reason, so that the installation can also alert on their share. An error that carries the reason `keys` (the service has no token keys) is an alert at once. The code alone decides whether work may pass, and never the reason.
 - **A lost answer may have been counted,** and so may an `UNAVAILABLE` from a slow store. A repeat with the same id gets the first answer back and is counted once, as long as the id is not older than an hour and is still among the last ones that the store remembers ([0004](0004-counter-keys-and-store.md)). Later than that it is counted again or refused. If nobody repeats, one use is counted that was never done. All of this errs against the customer by a small amount, never past the ceiling, and is gone with the period.
 - **Work that is let pass is not counted here.** audit still records the use, so the bill is right. The ceiling can be passed by that amount.
 
