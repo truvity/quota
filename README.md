@@ -91,11 +91,11 @@ Plans are not signed, by design ([0003](docs/decisions/0003-the-plan-document.md
 
 ### Added in v0.3.0
 
-- **The sidecar, `cmd/quota-sidecar`** ([0008](docs/decisions/0008-the-sidecars-deployment-shape.md)): the quota services and audit's emit service on one UNIX socket, with the guard, the probe and the subcommand `check`. Each release publishes it as a binary and as the image `ghcr.io/truvity/quota/quota-sidecar` ([checking a release](#checking-a-release)).
+- **The sidecar, `cmd/quota-sidecar`** ([0008](docs/decisions/0008-the-sidecars-deployment-shape.md)): the quota services and audit's emit service on one UNIX socket, with the guard, the probe and the subcommand `check`. Each release publishes it as a binary and as the image `ghcr.io/truvity/quota/images/quota-sidecar` (`ghcr.io/truvity/quota/quota-sidecar` up to v0.7.1; [checking a release](#checking-a-release)).
 
 ### Added in v0.8.0
 
-- **`quota-service`** (`cmd/quota-service`, image `ghcr.io/truvity/quota/quota-service`), its [chart](charts/quota-service/README.md) and the [thin client](client/README.md), a Go module of its own ([0011](docs/decisions/0011-quota-service.md), [changelog](CHANGELOG.md#v080)). Not run in a cluster yet; the chart is for PostgreSQL only.
+- **`quota-service`** (`cmd/quota-service`, image `ghcr.io/truvity/quota/images/quota-service`), its [chart](charts/quota-service/README.md) and the [thin client](client/README.md), a Go module of its own ([0011](docs/decisions/0011-quota-service.md), [changelog](CHANGELOG.md)). Not run in a cluster yet; the chart is for PostgreSQL only.
 
 ### In use
 
@@ -127,12 +127,12 @@ q, _ := quota.New(counter, limits, []*quota.Plan{plan}) // limits is the product
 Releases after v0.7.0 have build attestations for the sidecar's image and for the two release archives, and from v0.8.0 also for the service's image and its chart. v0.7.0 and older have none. The GitHub CLI checks them:
 
 ```sh
-# the sidecar's image, by digest
-gh attestation verify oci://ghcr.io/truvity/quota/quota-sidecar@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
+# the sidecar's image, by digest (up to v0.7.1 it is ghcr.io/truvity/quota/quota-sidecar)
+gh attestation verify oci://ghcr.io/truvity/quota/images/quota-sidecar@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
 
 # the service's image and its chart, by their digests
-gh attestation verify oci://ghcr.io/truvity/quota/quota-service@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
-gh attestation verify oci://ghcr.io/truvity/charts/quota-service@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
+gh attestation verify oci://ghcr.io/truvity/quota/images/quota-service@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
+gh attestation verify oci://ghcr.io/truvity/quota/charts/quota-service@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
 
 # an archive, after you downloaded it from the release
 gh attestation verify quota_X.Y.Z_linux_amd64.tar.gz --repo truvity/quota
@@ -141,9 +141,9 @@ gh attestation verify quota_X.Y.Z_linux_amd64.tar.gz --repo truvity/quota
 The digest to check is that of the multi-architecture index, the one a deployment pins, not that of one platform's image. Read it from a tag with this command (the image tag has no `v`):
 
 ```sh
-docker buildx imagetools inspect ghcr.io/truvity/quota/quota-sidecar:X.Y.Z
-docker buildx imagetools inspect ghcr.io/truvity/quota/quota-service:X.Y.Z
-docker buildx imagetools inspect ghcr.io/truvity/charts/quota-service:X.Y.Z   # the chart's digest
+docker buildx imagetools inspect ghcr.io/truvity/quota/images/quota-sidecar:X.Y.Z
+docker buildx imagetools inspect ghcr.io/truvity/quota/images/quota-service:X.Y.Z
+docker buildx imagetools inspect ghcr.io/truvity/quota/charts/quota-service:X.Y.Z   # the chart's digest
 ```
 
 A check that passes proves that the release workflow of this repository published this digest or this file. For an image or the chart, the signing step is the shared workflow that the command names. It does not prove that the code is free of faults.

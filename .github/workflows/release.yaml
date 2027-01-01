@@ -41,9 +41,11 @@ jobs:
       packages: write
     uses: truvity/ci-workflows/.github/workflows/release-public.yaml@f0cdced3f974d769e32919ca5e2852315fae4f1b # v7.1.0
     with:
-      # The images go to <image-repo>/quota-sidecar and <image-repo>/quota-service; the packages are public (decision 0008).
-      image-repo: ghcr.io/truvity/quota
-      # Published to oci://ghcr.io/truvity/charts/quota-service, with the release's version as version and appVersion.
+      # Packages are ghcr.io/truvity/<project>/images|charts/<component>, and public (decision 0008).
+      # The images go to <image-repo>/quota-sidecar and <image-repo>/quota-service.
+      image-repo: ghcr.io/truvity/quota/images
+      # Published to <chart-registry>/quota-service, with the release's version as version and appVersion.
+      chart-registry: oci://ghcr.io/truvity/quota/charts
       charts: '["quota-service"]'
 
   sign-image:
@@ -76,14 +78,14 @@ jobs:
         run: |
           set -euo pipefail
           echo "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
-          out="$(helm pull oci://ghcr.io/truvity/charts/quota-service --version "${TAG#v}" 2>&1)"
+          out="$(helm pull oci://ghcr.io/truvity/quota/charts/quota-service --version "${TAG#v}" 2>&1)"
           echo "$out"
           digest="$(sed -n 's/^Digest: *//p' <<<"$out")"
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::no digest of the chart"
             exit 1
           fi
-          echo "charts=[{\"repo\":\"ghcr.io/truvity/charts/quota-service\",\"digest\":\"$digest\"}]" >>"$GITHUB_OUTPUT"
+          echo "charts=[{\"repo\":\"ghcr.io/truvity/quota/charts/quota-service\",\"digest\":\"$digest\"}]" >>"$GITHUB_OUTPUT"
 
   sign-chart:
     needs: chart-digest

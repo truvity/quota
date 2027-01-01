@@ -2,14 +2,18 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
-## v0.8.0
+## Unreleased
 
-A product now asks quota over the network: `quota-service`, one for each product, beside it ([0011](docs/decisions/0011-quota-service.md)). This release has the service, its Helm chart and a thin Go client. The contract `quota.v1alpha1`, the sidecar and the Go API are unchanged. The library and the sidecar are now older ways, supported until the last user has moved.
+A product now asks quota over the network: `quota-service`, one for each product, beside it ([0011](docs/decisions/0011-quota-service.md)). This release has the service, its Helm chart and a thin Go client. The contract `quota.v1alpha1` and the Go API are unchanged. The sidecar works as before, and its image has a new address. The library and the sidecar are now older ways, supported until the last user has moved.
+
+### Changed (breaking)
+
+- **The sidecar's image moved.** From this release it is `ghcr.io/truvity/quota/images/quota-sidecar`. **If you use the sidecar, change the image's address in your installation when you update:** no new version is published under `ghcr.io/truvity/quota/quota-sidecar`, and a tool that follows versions there sees none. The versions up to v0.7.1 stay where they are.
 
 ### Added
 
-- **The service, `quota-service`** (`cmd/quota-service`), published as the image `ghcr.io/truvity/quota/quota-service`. It serves `quota.v1alpha1.QuotaService` over TLS 1.3, and takes a projected ServiceAccount token on every call. Each caller is listed with the right `spend`, `limits` or both. The customers' limits are in a table of their own, which `init-limits` marks with the product; `copy-limits` copies and compares them when a product moves. Without the marker the limits count as a store that does not answer.
-- **The chart, `oci://ghcr.io/truvity/charts/quota-service`** ([its page](charts/quota-service/README.md)): two copies, each with the service and two PostgreSQL store drivers, a job that makes the tables, and an optional certificate and NetworkPolicy.
+- **The service, `quota-service`** (`cmd/quota-service`), published as the image `ghcr.io/truvity/quota/images/quota-service`. It serves `quota.v1alpha1.QuotaService` over TLS 1.3, and takes a projected ServiceAccount token on every call. Each caller is listed with the right `spend`, `limits` or both. The customers' limits are in a table of their own, which `init-limits` marks with the product; `copy-limits` copies and compares them when a product moves. Without the marker the limits count as a store that does not answer.
+- **The chart, `oci://ghcr.io/truvity/quota/charts/quota-service`** ([its page](charts/quota-service/README.md)): two copies, each with the service and two PostgreSQL store drivers, a job that makes the tables, and an optional certificate and NetworkPolicy.
 - **The thin client, a Go module of its own: `github.com/truvity/quota/client`** ([its page](client/README.md)). It depends on connect-go and protobuf only. It has a short time limit, and does what the product wrote down for each meter when there is no answer. The client's rules are also there as data, for a client in another language.
 - **A release makes the client module's tag,** `client/vX.Y.Z`, on the commit of the release, and gets the module through the Go proxy.
 - **The image and the chart of the service are signed and attested** as the sidecar's image is ([checking a release](README.md#checking-a-release)).

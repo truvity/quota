@@ -291,7 +291,7 @@ spec:
               readOnly: true
       containers:
         - name: quota-service
-          image: "ghcr.io/truvity/quota/quota-service@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          image: "ghcr.io/truvity/quota/images/quota-service@sha256:1111111111111111111111111111111111111111111111111111111111111111"
           imagePullPolicy: IfNotPresent
           args:
             - serve
@@ -650,7 +650,7 @@ spec:
               readOnly: true
       containers:
         - name: init-limits
-          image: "ghcr.io/truvity/quota/quota-service@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          image: "ghcr.io/truvity/quota/images/quota-service@sha256:1111111111111111111111111111111111111111111111111111111111111111"
           imagePullPolicy: IfNotPresent
           args:
             - init-limits

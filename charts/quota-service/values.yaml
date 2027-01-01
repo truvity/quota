@@ -12,7 +12,7 @@ replicaCount: 2
 allowSingleCopy: false
 
 image:
-  repository: ghcr.io/truvity/quota/quota-service
+  repository: ghcr.io/truvity/quota/images/quota-service
   # Empty is the chart's appVersion, which is the release version.
   tag: ""
   # sha256:..., of the multi-architecture index. Wins over the tag.
