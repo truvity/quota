@@ -2,6 +2,12 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## Unreleased
+
+### Added
+
+- **A release has keyless build attestations** for the image `ghcr.io/truvity/quota/quota-sidecar`, which is signed with cosign too, and for the two release archives. [Checking a release](README.md#checking-a-release) has the commands. v0.7.0 and older do not have them.
+
 ## v0.7.0
 
 quota refuses a name or an id that audit's emitter would refuse, so that what a product limits can also be recorded. The Go API gains a function, `OperationIDFor`. The messages of `quota.v1alpha1` are unchanged. The module moves to atoom v0.45.0 (from v0.44.0) and to `github.com/truvity/audit/emitter` v0.34.0 (from v0.30.1).
