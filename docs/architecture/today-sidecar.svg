@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 518" width="520" height="518" role="img" aria-labelledby="t d">
-<title id="t">Released today: quota-sidecar</title>
+<title id="t">An older way: quota-sidecar</title>
 <desc id="d">A product that is not in Go asks quota-sidecar over a local socket in its pod. The sidecar counts in the store, which holds the limits too, and sends usage reports to the queue for audit-writer.</desc>
 <style>
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -19,7 +19,7 @@ text{fill:#eef7f2}.on{fill:#04140d}
 }
 </style>
 <rect class="bg" width="520" height="518"/>
-<text x="10" y="20" class="l">Released today.</text>
+<text x="10" y="20" class="l">An older way, still supported.</text>
 <rect class="pod" x="10" y="36" width="500" height="236"/>
 <g class="hot"><path class="e" d="M130 86V134"/><path class="head" d="M130 134L124 123L136 123Z"/><path class="head" d="M130 86L136 97L124 97Z"/><text x="142" y="118" class="l">local socket, in one pod</text></g>
 <g class="hot"><path class="e" d="M72 262V306"/><path class="head" d="M72 306L66 295L78 295Z"/><path class="head" d="M72 262L78 273L66 273Z"/></g>

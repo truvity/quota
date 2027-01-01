@@ -1,6 +1,6 @@
 # 0011. `quota-service`: every product asks over the network
 
-Status: accepted, 2027-01-01. Amended 2027-01-01: the client's rules say which answers that look like no answer are not, and that a token that stays refused is not repeated by every question. Nothing of it is released yet. It partly supersedes [0001](0001-purpose-scope-and-neighbours.md), [0004](0004-counter-keys-and-store.md), [0005](0005-polyglot-sidecar.md), [0006](0006-a-customers-limit-is-stored-beside-its-counters.md), [0007](0007-quota-is-a-block.md), [0008](0008-the-sidecars-deployment-shape.md) and [0009](0009-quota-stays-its-own-project.md) ([which words](#which-words-it-overtakes)).
+Status: accepted, 2027-01-01. Amended 2027-01-01: the client's rules say which answers that look like no answer are not, and that a token that stays refused is not repeated by every question. Released in v0.8.0, except the server inside a program, which is planned. It partly supersedes [0001](0001-purpose-scope-and-neighbours.md), [0004](0004-counter-keys-and-store.md), [0005](0005-polyglot-sidecar.md), [0006](0006-a-customers-limit-is-stored-beside-its-counters.md), [0007](0007-quota-is-a-block.md), [0008](0008-the-sidecars-deployment-shape.md) and [0009](0009-quota-stays-its-own-project.md) ([which words](#which-words-it-overtakes)).
 
 ## Context
 

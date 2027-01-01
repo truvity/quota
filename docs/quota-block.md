@@ -4,7 +4,7 @@
 
 It is a block in the sense of [atoom's record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md), decided in [0007](decisions/0007-quota-is-a-block.md): a contract with a kit, built from a port, with its dependencies passed in and its rules supplied by its host. It lives in this repository and stays here ([0009](decisions/0009-quota-stays-its-own-project.md)). The Go implementation is the package `quota`; the package `quotablock` serves the contract over it. The decisions behind each rule are the [records](decisions/README.md), which this page links and does not restate.
 
-Planned, not released: `quota-service`, which serves this contract over the network ([0011](decisions/0011-quota-service.md)). This page describes what is released today.
+`quota-service` serves this contract over the network, released in v0.8.0 ([0011](decisions/0011-quota-service.md), [its chart](../charts/quota-service/README.md), [integrating](integrating.md#with-quota-service)); it is the normal way. This page describes the contract, which did not change, and the block and the sidecar, the older ways, supported until the last user has moved.
 
 ## What it is built from
 

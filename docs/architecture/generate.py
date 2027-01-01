@@ -131,7 +131,7 @@ def audit_column(boxes, arrows, product_bottom, y, receiver):
 
 
 def legend(planned):
-    s = "Dashed: planned, not released. Solid: released or yours." if planned else "Released today."
+    s = "Dashed: planned, not released. Solid: released or yours." if planned else "An older way, still supported."
     return text(10, 20, s, "l")
 
 
@@ -144,31 +144,28 @@ def normal(caller="Product", tool=False, ask="ask"):
         arrows["toolask"] = arrow("M130 76V128", "one customer", (142, 108), both=True, badge=(104, 104, -30))
         top = 132
     boxes["caller"] = box(10, top, 500, 90, caller, chips=(
-        (20, top + 50, 220, "quota", "quota thin client", True),
+        (20, top + 50, 220, "quota", "quota thin client", False),
         (280, top + 50, 220, "audit", "audit thin client", True),
     ))
     y = top + 170
     pods.append((10, y - 10, 240, 182))
-    boxes["service"] = box(20, y, 220, 80, "quota-service", "one per product,", "2 or more copies", fill="quota", dashed=True)
+    boxes["service"] = box(20, y, 220, 80, "quota-service", "one per product,", "2 or more copies", fill="quota")
     boxes["cdriver"] = box(20, y + 106, 105, 60, "Driver", "counters", fill="atom")
     boxes["ldriver"] = box(135, y + 106, 105, 60, "Driver", "limits", fill="atom")
     boxes["store"] = box(10, y + 220, 240, 80, "Any store", chips=(
         (20, y + 262 - 2, 105, "", "counters", False),
-        (135, y + 262 - 2, 105, "", "limits", True),
+        (135, y + 262 - 2, 105, "", "limits", False),
     ))
-    arrows["ask"] = arrow(f"M130 {top + 90}V{y - 4}", ask, (142, y - 40), both=True, dashed=True,
-                          badge=(104, y - 42, -30))
+    arrows["ask"] = arrow(f"M130 {top + 90}V{y - 4}", ask, (142, y - 40), both=True, badge=(104, y - 42, -30))
     for name, x, side in (("c", 72, -1), ("l", 188, 1)):
-        dashed = name == "l"
-        arrows[name + "call"] = arrow(f"M{x} {y + 80}V{y + 104}", both=True, dashed=True, badge=(x + side * 28, y + 93, 0))
-        arrows[name + "store"] = arrow(f"M{x} {y + 166}V{y + 216}", both=True, dashed=dashed,
-                                       badge=(x + side * 28, y + 194, 0))
+        arrows[name + "call"] = arrow(f"M{x} {y + 80}V{y + 104}", both=True, badge=(x + side * 28, y + 93, 0))
+        arrows[name + "store"] = arrow(f"M{x} {y + 166}V{y + 216}", both=True, badge=(x + side * 28, y + 194, 0))
     audit_column(boxes, arrows, top + 90, y, receiver=True)
     return dict(size=(WIDTH, y + 314), boxes=boxes, arrows=arrows, pods=pods, planned=True)
 
 
 def library():
-    """Released today: the quota library inside a product written in Go."""
+    """An older way: the quota library inside a product written in Go."""
     boxes, arrows = {}, {}
     boxes["caller"] = box(10, 36, 500, 122, "Product in Go", chips=(
         (20, 74, 220, "quota", "quota library", False),
@@ -185,7 +182,7 @@ def library():
 
 
 def sidecar():
-    """Released today: quota-sidecar in the pod of a product that is not in Go."""
+    """An older way: quota-sidecar in the pod of a product that is not in Go."""
     boxes, arrows = {}, {}
     boxes["caller"] = box(20, 46, 480, 40, "Product, not in Go")
     boxes["sidecar"] = box(20, 138, 480, 124, "quota-sidecar", chips=(
@@ -209,38 +206,38 @@ AUDIT_PATH = "receiver queue writer"
 
 # slug, layout, title, what the picture shows (alt text), lit boxes, the place of each step, lit arrows beyond those
 CASES = [
-    ("overview", normal(), "The normal way (planned)",
-     "Planned: a product asks its own quota-service before the work, which counts in the store through a driver. After the work the product reports the use to audit-receiver, in front of audit's queue and audit-writer.",
+    ("overview", normal(), "The normal way",
+     "A product asks its own quota-service before the work, which counts in the store through a driver. After the work the product reports the use to audit-receiver, which is planned, in front of audit's queue and audit-writer.",
      "caller service cdriver ldriver store " + AUDIT_PATH, "ask caller report", "ccall cstore lcall lstore toqueue towriter"),
-    ("limited-and-billed", normal(), "Limited and billed (planned)",
-     "Planned: a product asks quota-service, which reads the limit and counts in the store. The product does the work, then reports it to audit-receiver, which puts it on the queue for audit-writer.",
+    ("limited-and-billed", normal(), "Limited and billed",
+     "A product asks quota-service, which reads the limit and counts in the store. The product does the work, then reports it to audit-receiver, which is planned and puts it on the queue for audit-writer.",
      "caller service cdriver ldriver store " + AUDIT_PATH, "ask service lstore cstore caller report toqueue writer",
      "ccall lcall towriter"),
-    ("one-more", normal(), "May this customer do one more? (planned)",
-     "Planned: a product asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.",
+    ("one-more", normal(), "May this customer do one more?",
+     "A product asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.",
      "caller service cdriver ldriver store", "ask service lstore cstore caller", "ccall lcall"),
-    ("limit-reached", normal(), "The limit is reached (planned)",
-     "Planned: the store refuses the add at the ceiling, quota-service answers exhausted, and the product refuses the customer.",
+    ("limit-reached", normal(), "The limit is reached",
+     "The store refuses the add at the ceiling, quota-service answers exhausted, and the product refuses the customer.",
      "caller service cdriver ldriver store", "ask store ask caller", "ccall cstore lcall lstore"),
-    ("how-much-left", normal(tool=True, ask="Usage"), "How much is left? (planned)",
-     "Planned: a page or admin tool asks the product, which asks quota-service for the limits and the counters.",
+    ("how-much-left", normal(tool=True, ask="Usage"), "How much is left?",
+     "A page or admin tool asks the product, which asks quota-service for the limits and the counters.",
      "tool caller service cdriver ldriver store", "toolask ask lstore cstore toolask", "ccall lcall"),
-    ("change-limit", normal(caller="The program that writes limits", ask="SetLimit"), "Change a customer's limit (planned)",
-     "Planned: a program with the right limits sends the new limit to quota-service, which stores it in its own table. The program reports the change to audit.",
+    ("change-limit", normal(caller="The program that writes limits", ask="SetLimit"), "Change a customer's limit",
+     "A program with the right limits sends the new limit to quota-service, which stores it in its own table. The program reports the change to audit, through audit-receiver, which is planned.",
      "caller service ldriver store " + AUDIT_PATH, "ask service lstore report store", "lcall toqueue towriter"),
-    ("store-down", normal(), "The store does not answer (planned)",
-     "Planned: the store does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to the product.",
+    ("store-down", normal(), "The store does not answer",
+     "The store does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to the product.",
      "caller service cdriver store", "ask store ask caller", "ccall cstore"),
-    ("service-down", normal(), "quota-service does not answer (planned)",
-     "Planned: the product gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.",
+    ("service-down", normal(), "quota-service does not answer",
+     "The product gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.",
      "caller service " + AUDIT_PATH, "ask ask caller report", "toqueue towriter"),
-    ("exchange-store", normal(), "Exchange the store or its driver (planned)",
-     "Planned: the store driver beside quota-service, or the store, is exchanged. The product and its calls stay as they are.",
+    ("exchange-store", normal(), "Exchange the store or its driver",
+     "The store driver beside quota-service, or the store, is exchanged. The product and its calls stay as they are.",
      "caller service cdriver ldriver store", "ldriver ccall store ask", "lcall cstore lstore"),
-    ("today-library", library(), "Released today: the library in a Go product",
+    ("today-library", library(), "An older way: the library in a Go product",
      "A Go product calls the quota library inside it, which counts in the store and reads limits from the product's database. The emitter library sends the usage report to the queue for audit-writer.",
      "caller counters db queue writer", "caller lstore cstore report writer", "towriter"),
-    ("today-sidecar", sidecar(), "Released today: quota-sidecar",
+    ("today-sidecar", sidecar(), "An older way: quota-sidecar",
      "A product that is not in Go asks quota-sidecar over a local socket in its pod. The sidecar counts in the store, which holds the limits too, and sends usage reports to the queue for audit-writer.",
      "caller sidecar store queue writer", "socket lstore cstore report writer", "towriter"),
 ]
