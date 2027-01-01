@@ -2,7 +2,7 @@
 
 The Helm chart of `quota-service`: `quota.v1alpha1.QuotaService` over the network, **one installation for each product**,
 beside that product ([record 0011](../../docs/decisions/0011-quota-service.md)). Each release publishes it as
-`oci://ghcr.io/truvity/charts/quota-service`, under quota's own version.
+`oci://ghcr.io/truvity/quota/charts/quota-service`, under quota's own version.
 
 ## What it makes
 
@@ -117,7 +117,7 @@ answer `unavailable`. `limits.writeMarker` writes the marker, through `quota-ser
 **The first install.** Turn `limits.writeMarker` on once.
 
 ```sh
-helm install quota oci://ghcr.io/truvity/charts/quota-service --version X.Y.Z -n shop -f values.yaml --set limits.writeMarker=true
+helm install quota oci://ghcr.io/truvity/quota/charts/quota-service --version X.Y.Z -n shop -f values.yaml --set limits.writeMarker=true
 ```
 
 With a tool that applies on its own (Argo CD), turn it on for one sync and off again.

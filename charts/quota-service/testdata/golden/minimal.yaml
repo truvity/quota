@@ -229,7 +229,7 @@ spec:
               readOnly: true
       containers:
         - name: quota-service
-          image: "ghcr.io/truvity/quota/quota-service:0.0.0"
+          image: "ghcr.io/truvity/quota/images/quota-service:0.0.0"
           imagePullPolicy: IfNotPresent
           args:
             - serve
