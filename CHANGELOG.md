@@ -8,6 +8,10 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 - **`quota.OperationIDFor`** makes one operation id out of the caller's id and the content of the work: the same id with the same content gives the same value, and with other content another value. The result is a UUIDv7 with the time of the caller's id.
 
+### Changed
+
+- **The guide says that a client's own id must be bound to the content of the work** before it goes to `Admit` ([the guide](docs/integrating.md#one-id-counts-for-one-piece-of-work)). quota counts one id once and cannot see that a second request with it asks for other work. A product that passes a client's id to `Admit` as it is should change that.
+
 ## v0.6.0 - 2027-01-01
 
 The Go API gains an option, `WithObserver`, and its types `Event` and `Call` with the constants of `Call`; nothing else in it changes. The contract `quota.v1alpha1` is unchanged. The module moves to atoom v0.44.0 (from v0.27.1) and to `github.com/truvity/audit/emitter` v0.30.1 (from v0.30.0). A program that uses only the library now has OpenTelemetry's modules in its module graph, and no package of them in its build.

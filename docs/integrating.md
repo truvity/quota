@@ -191,7 +191,7 @@ Moving the block behind a socket later is a change at `InProcess()` and nowhere 
 
 ## 4. Make the operation id at the start
 
-The operation id is made once, at the start of the operation, and reused on every retry. Its time picks the period. Take the client's own id when it sends a well-formed one, so that a client retry counts once. Otherwise make one. Source: [`internal/business/urls/handler.go`, lines 157-179](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/urls/handler.go#L157-L179).
+The operation id is made once, at the start of the operation, and reused on every retry. Its time picks the period. Take the client's own id when it sends a well-formed one, so that a client retry counts once. Otherwise make one. A client's id does not go to quota as it is: see [one id counts for one piece of work](#one-id-counts-for-one-piece-of-work) below. Source: [`internal/business/urls/handler.go`, lines 157-179](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/urls/handler.go#L157-L179).
 
 ```go
 // operationID is the id this Create is counted under. A client's own, when the
@@ -256,6 +256,23 @@ func ValidOperationID(id string) bool {
 	return err == nil && u.Version() == 7 && u.Variant() == uuid.RFC4122 && u.String() == id
 }
 ```
+
+### One id counts for one piece of work
+
+quota cannot see what an operation does. Asked twice with one id, it counts once, also when the second request asks for other work. So a caller who chooses the id and sends it again with other content would get that work uncounted, for as long as quota takes the id for a repeat (at most an hour, unless you set it otherwise). Give quota an id made of the client's id **and** the content:
+
+```go
+// The same id with the same content is a retry and counts once. With other content it is another operation and counts again.
+id, err := quota.OperationIDFor(operationID, msg.GetKey(), msg.GetLongUrl())
+```
+
+- **The parts** are what makes two requests the same piece of work, in a fixed order, as the client sent them. Leave out what a retry may change.
+- **One path for all ids.** An id that the service made itself can go through the same function.
+- **Check the client's id first,** as above. The function refuses an id of another form, and the time in the id stays, so the period does too.
+- **Do not refuse a replay instead** because its result is not there: an honest retry of a request that failed after it was counted looks the same.
+- **Not in Go?** The form is fixed and written at [`OperationIDFor`](../opid.go), with test values in [`opid_test.go`](../opid_test.go). Make the id yourself and put it into `AdmitRequest.id`.
+
+Test it: the same id and content twice counts once, the same id with other content counts twice, and a request that failed after it was counted counts once when it is sent again.
 
 ## 5. Ask Admit before the first write
 
@@ -398,7 +415,7 @@ export function quotaFailure(error: unknown): Failure | undefined {
 
 ## 7. Carry the operation id into the usage event
 
-If the product also emits usage through [audit](https://github.com/truvity/audit), the usage message has an id of its own, made when the message is built. For a short action done inside the request, the operation id can be that id. For an action finished later through an outbox, make the message id at that later step, and put the operation id (or a reservation id) in the event as `data.request_id` ([audit record 0035](https://github.com/truvity/audit/blob/master/docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). Never use the operation id as the message id of an effect that comes later.
+If the product also emits usage through [audit](https://github.com/truvity/audit), the usage message has an id of its own, made when the message is built. For a short action done inside the request, the operation id can be that id; use the one that is bound to the content (step 4), or two pieces of work share one message id. For an action finished later through an outbox, make the message id at that later step, and put the operation id (or a reservation id) in the event as `data.request_id` ([audit record 0035](https://github.com/truvity/audit/blob/master/docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). Never use the operation id as the message id of an effect that comes later.
 
 quota records nothing in audit, and its counters never read the usage log. Bill from the usage log, not from a counter.
 
@@ -433,7 +450,7 @@ client, stop := b.InProcess()
 defer stop()
 ```
 
-Then test the outcomes of step 6: a burst at the ceiling admits exactly the ceiling, a repeat of one operation id counts once, and a store that is down gives your fail mode.
+Then test the outcomes of step 6: a burst at the ceiling admits exactly the ceiling, a repeat of one operation id with the same content counts once, and with other content again, and a store that is down gives your fail mode.
 
 ## Counters on PostgreSQL
 
