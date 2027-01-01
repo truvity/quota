@@ -197,6 +197,38 @@ func TestBothServices(t *testing.T) {
 	}
 }
 
+// TestTransportName: a component or a scope that holds "@", a space or a control character is refused, and the value is not repeated. The
+// starting line names the transport's emitter with the emit service, and not without it.
+func TestTransportName(t *testing.T) {
+	table := writeTable(t, tableJSON)
+	for _, name := range []string{"--audit-component", "--audit-scope"} {
+		for _, bad := range []string{"urls@devel", "urls devel", "urls\tdevel", "urls\x01devel"} {
+			args := append(emitArgs(table), name, bad) // the last value of a flag stands
+			for _, command := range [][]string{{"check"}, {"serve", "--socket", sock(t)}} {
+				var out, errb bytes.Buffer
+				code := Run(context.Background(), "", append(append(command, "--services", "emit"), args...), &out, &errb, &Deps{})
+				got := errb.String()
+				if code != 2 || !strings.Contains(got, name) || !strings.Contains(got, `give the two parts separately, without "@"`) {
+					t.Errorf("%s %s %q: exit %d: %s", command[0], name, bad, code, got)
+				}
+				if strings.Contains(got, bad) || strings.Contains(got, "urls") {
+					t.Errorf("%s repeats the value: %s", command[0], got)
+				}
+			}
+		}
+	}
+
+	with := start(t, sock(t), &Deps{Transport: &conformance.Sink{}},
+		append(append([]string{"--services", "emit"}, emitArgs(table)...), "--audit-component", "Demo.API")...)
+	if got := with(); !strings.Contains(got, "services=emit transport_emitter=Demo.API@test\n") {
+		t.Errorf("the starting line with emit: %s", got)
+	}
+	without := start(t, sock(t), &Deps{Counter: quota.NewMemory()}, "--services", "quota", "--plan", writePlan(t, planJSON))
+	if got := without(); !strings.Contains(got, "services=quota\n") || strings.Contains(got, "transport_emitter") {
+		t.Errorf("the starting line without emit: %s", got)
+	}
+}
+
 // TestEmitFlags: what check and serve refuse for the emit service.
 func TestEmitFlags(t *testing.T) {
 	good := writeTable(t, tableJSON)

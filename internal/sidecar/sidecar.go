@@ -13,8 +13,12 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
+
+	otelapi "go.opentelemetry.io/otel"
 
 	"atoom.id/common/call"
+	"atoom.id/otel"
 	"atoom.id/socket"
 	"atoom.id/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
 
@@ -98,10 +102,15 @@ type flagsOf struct {
 	auditSocket   string
 	needSocket    bool
 	needStoreFlag bool
+	// metrics and telemetry are atoom's flags --metrics and --otel-allow-plain-http; check takes them and does nothing with them.
+	metrics   socket.Metrics
+	telemetry otel.Options
 }
 
 func (f *flagsOf) register(fs *flag.FlagSet) {
 	f.guard.Register(fs)
+	f.metrics.Register(fs)
+	f.telemetry.Register(fs)
 	if f.needSocket {
 		fs.StringVar(&f.socket, "socket", "", "the UNIX socket to serve on (required)")
 	}
@@ -159,6 +168,12 @@ func (f *flagsOf) emitConfig() (EmitConfig, error) {
 			return EmitConfig{}, usagef("%s is required with the emit service", r.flag)
 		}
 	}
+	// The two make the name <component>@<scope>; the values are not repeated. What else a name may be is audit's rule.
+	for _, r := range []struct{ flag, v string }{{"--audit-component", f.auditComp}, {"--audit-scope", f.auditScope}} {
+		if strings.ContainsFunc(r.v, func(c rune) bool { return c == '@' || unicode.IsSpace(c) || unicode.IsControl(c) }) {
+			return EmitConfig{}, usagef(`%s holds "@", a space or a control character: give the two parts separately, without "@"`, r.flag)
+		}
+	}
 	table, err := emitterblock.LoadTable(f.auditTable)
 	if err != nil {
 		return EmitConfig{}, fmt.Errorf("--audit-table %s: %w", f.auditTable, err)
@@ -182,28 +197,50 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 	d := Deps{}
 	if deps != nil {
 		d = *deps
-	} else if slicesContain(cfg.Services, "quota") {
-		if f.storeSocket == "" {
-			return fail(stderr, "quota-sidecar serve", usagef("--store-socket is required with the quota service"))
+	} else if slicesContain(cfg.Services, "quota") && f.storeSocket == "" {
+		return fail(stderr, "quota-sidecar serve", usagef("--store-socket is required with the quota service"))
+	}
+
+	// Telemetry (atoom.id/otel): nothing is sent and no port is opened without an OTEL_ address or --metrics. stderr keeps its lines.
+	options := f.telemetry
+	options.Service, options.Version, options.Ports = serviceName, versionString(version), ports(cfg.Services)
+	options.Stderr = newLogger(stderr).Handler()
+	before := slog.Default()
+	return otel.Run(ctx, options, &f.metrics, stderr, func(ctx context.Context) int {
+		log := newLogger(stderr)
+		// Where logs are sent, otel.Run has made the logger that sends the default one; it writes the same line to stderr.
+		if sending := slog.Default(); sending != before {
+			log = sending
 		}
-		counter, err := openStore(ctx, f.storeSocket)
+		// The store's client is made here, so that its first calls are counted.
+		if deps == nil && slicesContain(cfg.Services, "quota") {
+			counter, err := openStore(ctx, f.storeSocket)
+			if err != nil {
+				return fail(stderr, "quota-sidecar serve", err)
+			}
+			d.Counter = counter
+		}
+		d.report = newReporter(log, time.Now)
+		var err error
+		if d.report.count, err = newCounters(otelapi.GetMeterProvider(), cfg.Plans); err != nil {
+			return fail(stderr, "quota-sidecar serve", err)
+		}
+		mux, err := mount(cfg, d)
 		if err != nil {
 			return fail(stderr, "quota-sidecar serve", err)
 		}
-		d.Counter = counter
-	}
-	log := newLogger(stderr)
-	d.report = newReporter(log, time.Now)
-	mux, err := mount(cfg, d)
-	if err != nil {
-		return fail(stderr, "quota-sidecar serve", err)
-	}
-	log.Info("quota-sidecar starting", "version", versionString(version), "services", strings.Join(cfg.Services, ","))
-	if err := socket.Serve(ctx, sock, "/", mux); err != nil {
-		return fail(stderr, "quota-sidecar serve", err)
-	}
-	log.Info("quota-sidecar stopped")
-	return 0
+		started := []any{"version", versionString(version), "services", strings.Join(cfg.Services, ",")}
+		if slicesContain(cfg.Services, "emit") {
+			// The name that the transport driver beside the sidecar must be given; the sidecar cannot see the driver's setting.
+			started = append(started, "transport_emitter", cfg.Emit.Component+"@"+cfg.Emit.Scope)
+		}
+		log.Info("quota-sidecar starting", started...)
+		if err := socket.Serve(ctx, sock, "/", mux); err != nil {
+			return fail(stderr, "quota-sidecar serve", err)
+		}
+		log.Info("quota-sidecar stopped")
+		return 0
+	})
 }
 
 // resolve checks the arguments left over and the flags, and makes the configuration of the services and of the socket.

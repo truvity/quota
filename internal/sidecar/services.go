@@ -11,7 +11,6 @@ import (
 	"connectrpc.com/connect"
 
 	"atoom.id/common/call"
-	"atoom.id/common/codec"
 	"atoom.id/socket"
 	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 
@@ -192,8 +191,9 @@ func buildEmit(c Config, d Deps) (Service, error) {
 	if err != nil {
 		return Service{}, err
 	}
-	// The codec is atoom's, so that the answer to a JSON request that cannot be read holds no value of the request.
-	hopts := codec.HandlerOptions()
+	// The block adds atoom's codec and observer itself (codec.HandlerOptions): the answer to a JSON request that cannot be read holds no
+	// value of the request. Adding them here too would count each call twice.
+	var hopts []connect.HandlerOption
 	if d.report != nil {
 		hopts = append(hopts, connect.WithInterceptors(d.report.emitErrors()))
 	}

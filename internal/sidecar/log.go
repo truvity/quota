@@ -23,6 +23,8 @@ const logEvery = time.Minute
 type reporter struct {
 	log *slog.Logger
 	now func() time.Time
+	// count counts every event, whether a line is due or not; nil counts nothing.
+	count *counters
 
 	mu    sync.Mutex
 	lines map[string]*line // one for each thing that is told; the names are those of the Plans, so there are few
@@ -56,6 +58,7 @@ func (r *reporter) due(key string) (count int, ok bool) {
 
 // quotaEvent is the observer of the quota service (quota.WithObserver).
 func (r *reporter) quotaEvent(ctx context.Context, e quota.Event) {
+	r.count.event(ctx, e)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	attrs := []slog.Attr{slog.String("call", string(e.Call)), slog.String("product", e.Product), slog.String("meter", e.Meter)}
@@ -105,10 +108,11 @@ func (r *reporter) emitFailed(ctx context.Context, procedure string, err error) 
 	case connect.CodeInvalidArgument, connect.CodeFailedPrecondition, connect.CodePermissionDenied, connect.CodeCanceled:
 		return
 	}
+	reason, _ := refusal.Reason(err)
+	r.count.emitFailure(ctx, code.String(), reason)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if n, ok := r.due("emit"); ok {
-		reason, _ := refusal.Reason(err)
 		r.log.LogAttrs(ctx, slog.LevelWarn, "an audit message was not handed on",
 			slog.String("procedure", procedure), slog.String("code", code.String()), slog.String("reason", reason), slog.Int("count", n))
 	}
