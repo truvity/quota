@@ -1,0 +1,165 @@
+# quota-service
+
+The Helm chart of `quota-service`: `quota.v1alpha1.QuotaService` over the network, **one installation for each product**,
+beside that product ([record 0011](../../docs/decisions/0011-quota-service.md)). Each release publishes it as
+`oci://ghcr.io/truvity/charts/quota-service`, under quota's own version.
+
+## What it makes
+
+- A Deployment, 2 copies, that never drops below that number while it rolls. Each pod has three containers: two store drivers
+  (native sidecars, one for the counters and one for the limits, each with a socket and a database role of its own) and the
+  service.
+- A ClusterIP Service, a ServiceAccount with no mounted token, a PodDisruptionBudget, a spread over nodes, a ConfigMap of the
+  Plan (or a reference to yours), an optional cert-manager Certificate and an optional NetworkPolicy.
+- A hook Job that makes the tables of the two schemas under an owner role, and on request writes the marker of the product.
+
+It needs Kubernetes 1.30 or later.
+
+## Before you install
+
+**The database.** One PostgreSQL database, with three roles and two schemas. The drivers' roles read and write rows only; the
+owner role makes the tables. The store drivers' command line has no grants, so run this once yourself (names are the example's;
+give the roles a password or a client certificate as your installation does):
+
+```sql
+CREATE ROLE quota_owner LOGIN;
+CREATE ROLE quota_counters LOGIN;
+CREATE ROLE quota_limits LOGIN;
+-- The driver's create-schema needs this even when the schema exists.
+GRANT CREATE ON DATABASE shop_quota TO quota_owner;
+
+CREATE SCHEMA quota_counters AUTHORIZATION quota_owner;
+CREATE SCHEMA quota_limits AUTHORIZATION quota_owner;
+GRANT USAGE ON SCHEMA quota_counters TO quota_counters;
+GRANT USAGE ON SCHEMA quota_limits TO quota_limits;
+ALTER DEFAULT PRIVILEGES FOR ROLE quota_owner IN SCHEMA quota_counters
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO quota_counters;
+ALTER DEFAULT PRIVILEGES FOR ROLE quota_owner IN SCHEMA quota_limits
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO quota_limits;
+```
+
+A product that moves from the library or the sidecar keeps its counters: set `database.counters.schema` to the schema that
+holds them and grant the counters' role on the tables that are there ([record 0011, "Moving a product"](../../docs/decisions/0011-quota-service.md#moving-a-product)).
+The limits' table is backed up; the counters' may be lost at a price the product knows.
+
+**Secrets and certificates,** in the release's namespace. The chart holds no secret value; it names yours.
+
+| What | Shape |
+|---|---|
+| `database.<part>.secretName` (`counters`, `limits`, `owner`) | key `password`; with `auth: certificate`, keys `tls.crt` and `tls.key` |
+| `database.tls.ca` | a ConfigMap or Secret with the CA of the database server |
+| `tls.secretName` | `kubernetes.io/tls`: the certificate of the Service's names |
+
+**The store driver's image.** The chart names none: set `storeDriver.repository`, and `storeDriver.tag` or `digest`, to
+atoom's PostgreSQL driver of the version that quota's `go.mod` requires.
+
+## A complete example
+
+A made-up product `example-shop`. Its API server may spend; its billing program may also set limits, under a ServiceAccount of
+its own.
+
+```yaml
+# values.yaml
+project: example-shop                    # the token audience is quota-service.example-shop
+
+plans:
+  inline:
+    example-shop.json:
+      kind: QuotaPlan
+      product: example-shop
+      lines:
+        - {meter: exports, period: month, ceiling: 100, scope: customer, fail: closed}
+        - {meter: previews, period: day, ceiling: 1000, scope: customer, fail: open}
+
+callers:
+  - {namespace: shop, serviceAccount: shop-api, rights: [spend], podSelector: {matchLabels: {app: shop-api}}}
+  - {namespace: shop, serviceAccount: shop-billing, rights: [limits]}
+
+tokens:
+  issuer: https://kubernetes.default.svc.cluster.local   # your cluster's issuer, exactly
+  jwksURL: https://kubernetes.default.svc.cluster.local/openid/v1/jwks
+  serviceAccountToken: true              # the API server asks for a token; no other right is needed
+
+tls:
+  certificate:
+    create: true
+    issuerRef: {name: internal-ca, kind: ClusterIssuer}
+
+storeDriver:
+  repository: registry.example.com/atoom-store-postgres
+  tag: "0.45.0"
+
+database:
+  host: shop-db-rw.shop.svc
+  name: shop_quota
+  tls:
+    ca: {configMapName: shop-db-ca}
+  counters: {role: quota_counters, secretName: quota-db-counters}
+  limits: {role: quota_limits, secretName: quota-db-limits}
+  owner: {role: quota_owner, secretName: quota-db-owner}
+
+networkPolicy:
+  enabled: true
+  databaseEgress:
+    - podSelector: {matchLabels: {app: shop-db}}
+  keysEgress:
+    to:
+      - ipBlock: {cidr: 192.0.2.10/32}   # your API server
+    port: 6443
+```
+
+## The first install
+
+The limits' table needs the marker of the product, once. Without it, reading a limit counts as a store that does not answer.
+
+```sh
+helm install quota oci://ghcr.io/truvity/charts/quota-service --version X.Y.Z -n shop -f values.yaml --set limits.writeMarker=true
+helm upgrade quota oci://ghcr.io/truvity/charts/quota-service --version X.Y.Z -n shop -f values.yaml
+```
+
+**Leave `limits.writeMarker` off after that.** `init-limits` fails when the marker is there already, which fails the release, and
+a marker written into a table that was lost would hide the loss. With a tool that applies on its own (Argo CD), turn it on for
+one sync and off again. It never overwrites the marker of another product.
+
+The schema Job runs before every install and upgrade and is safe to run again.
+
+## Calling it
+
+A caller presents a projected ServiceAccount token on every call, with the audience `quota-service.<project>` and a life of at
+most 10 minutes:
+
+```yaml
+volumes:
+  - name: quota-token
+    projected:
+      sources:
+        - serviceAccountToken: {path: token, audience: quota-service.example-shop, expirationSeconds: 600}
+```
+
+The address is `https://<release>-quota-service.<namespace>.svc:8443`.
+
+## Connections
+
+With `networkPolicy.enabled` the pods may do this and nothing else.
+
+| Direction | Peer | Port | Why |
+|---|---|---|---|
+| in | the namespaces of `callers` (their pods, with a `podSelector`) | `service.port` | the calls |
+| in | the kubelet | `health.port` | probes; node traffic is let through by Kubernetes, `healthIngress` if your CNI differs |
+| in | `metricsIngress` | `metrics.port` | scraping, with `metrics.enabled` |
+| out | `databaseEgress` | `database.port` | the two drivers, and the schema Job |
+| out | `dnsEgress` | 53 | names |
+| out | `keysEgress` | `keysEgress.port` | the keys that verify the callers' tokens |
+| out | `telemetryEgress` | its port | OTLP, if `extraEnv` names a collector |
+
+A NetworkPolicy cannot select a ServiceAccount. Who may call is decided by the service; the policy only narrows who can reach it.
+
+## Running it
+
+- **A new Plan** in `plans.inline` rolls the pods. With `plans.existingConfigMap` restart the Deployment yourself.
+- **A new caller** is a new value in `callers` and rolls the pods.
+- **A clean stop:** when a pod is deleted the cluster takes it out of the Service while `preStop` sleeps
+  `shutdown.preStopSeconds`; then the service closes its port, finishes its calls in 5 seconds and ends, and the drivers stop
+  after it.
+- **Memory limits** are cautious first values and are to be measured in a cluster.
+- `copy-limits` is not run by the chart.

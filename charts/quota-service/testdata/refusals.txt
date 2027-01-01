@@ -1,0 +1,48 @@
+# Values the chart must refuse, each on top of values/minimal.yaml, a tab, and the words the refusal must hold.
+--set project=	set `project`
+--set replicaCount=1	fewer than 2 copies is refused
+--set replicaCount=0	fewer than 2 copies is refused
+--set callers=null	`callers` is empty
+--set-json callers=[]	`callers` is empty
+--set callers[0].serviceAccount=*	a wildcard is not a caller
+--set callers[0].namespace=*	a wildcard is not a caller
+--set callers[0].serviceAccount=shop-*	a wildcard is not a caller
+--set callers[0].serviceAccount=default	the `default` ServiceAccount is not a caller
+--set callers[0].namespace=Shop	not a Kubernetes namespace name
+--set callers[0].serviceAccount=	not a ServiceAccount name
+--set-json callers[0].rights=[]	has no rights
+--set callers[0].rights={admin}	only `spend` and `limits`
+--set-json callers=[{"namespace":"a","serviceAccount":"b","rights":["spend"]},{"namespace":"a","serviceAccount":"b","rights":["limits"]}]	listed twice
+--set plans.inline=null	exactly one way
+--set plans.existingConfigMap=x	exactly one way
+--set plans.inline=null --set plans.existingConfigMap=x	needs `plans.files`
+--set tokens.issuer=	set `tokens.issuer`
+--set tokens.maxLifetime=11m	at most 10m
+--set tokens.maxLifetime=1h	at most 10m
+--set tokens.maxLifetime=ten	Go duration
+--set tls.secretName=	set `tls.secretName`
+--set tls.certificate.create=true	issuerRef.name
+--set storeDriver.repository=	set `storeDriver.repository`
+--set storeDriver.tag=	`storeDriver.tag` or `storeDriver.digest`
+--set database.host=	`database.host` and `database.name`
+--set database.counters.secretName=	`database.counters.secretName`
+--set database.limits.role=	`database.limits.role`
+--set database.owner.role=	`database.owner.role`
+--set database.limits.schema=quota_counters	table of their own
+--set database.limits.role=quota_counters	one database role
+--set database.owner.role=quota_limits	is a runtime role
+--set database.tls.ca.configMapName=	so that the database server is verified
+--set database.tls.ca.secretName=x	one of them
+--set database.tls.ca.configMapName= --set database.tls.allowUnverified=true --set database.limits.auth=certificate	needs `database.tls.ca`
+--set limits.writeMarker=true --set schemaJob.enabled=false	runs in the schema Job
+--set serviceAccount.name=default	does not run as the `default`
+--set serviceAccount.create=false	set `serviceAccount.name`
+--set networkPolicy.enabled=true	`networkPolicy.databaseEgress` is empty
+--set networkPolicy.enabled=true --set-json networkPolicy.databaseEgress=[{"podSelector":{}}]	`networkPolicy.keysEgress.to` is empty
+--set replicas=3	additional properties 'replicas'
+--set image.pullpolicy=Always	additional properties 'pullpolicy'
+--set database.password=x	additional properties 'password'
+--set database.counters.password=x	additional properties 'password'
+--set callers[0].right=spend	additional properties 'right'
+--set database.limits.schema=Quota	does not match pattern
+--set spread.whenUnsatisfiable=Never	value must be one of

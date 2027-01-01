@@ -8,6 +8,8 @@
 #   and `just test-service-postgres`, quota-service with its two driver processes on the same server.
 # - lint: `just lint` (gofmt, golangci-lint, buf lint, actionlint over the workflows) and `just generate-check` (gen/ is what buf makes).
 # - supply chain: `just check-advisories` (govulncheck; it reaches vuln.go.dev).
+# - chart: `just test-chart` (the Helm chart of quota-service: lint, refusals, committed renders, the API's schemas, which
+#   kubeconform fetches).
 #
 # Together these are `just check`. Every action is pinned by its full commit SHA, with the version in a comment.
 name: Check
@@ -103,11 +105,24 @@ jobs:
       - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
       - run: devbox run -- just check-advisories
 
+  chart:
+    name: chart (quota-service)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
+      - run: devbox run -- just test-chart
+
   # The one required check. It passes only when every job above succeeded: a failed, cancelled or skipped job fails it.
   check:
     name: check
     if: ${{ always() }}
-    needs: [build-test, postgres, lint, supply]
+    needs: [build-test, postgres, lint, supply, chart]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

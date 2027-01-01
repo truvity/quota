@@ -1,0 +1,25 @@
+project: example-shop
+plans:
+  inline:
+    example-shop.json:
+      kind: QuotaPlan
+      product: example-shop
+      lines:
+        - {meter: exports, period: month, ceiling: 100, scope: customer, fail: closed}
+callers:
+  - {namespace: shop, serviceAccount: shop-api, rights: [spend]}
+tokens:
+  issuer: https://kubernetes.default.svc.cluster.local
+tls:
+  secretName: quota-service-tls
+storeDriver:
+  repository: registry.example.com/atoom-store-postgres
+  tag: 0.45.0
+database:
+  host: db.shop.svc
+  name: shop_quota
+  tls:
+    ca: {configMapName: db-ca}
+  counters: {role: quota_counters, secretName: db-counters}
+  limits: {role: quota_limits, secretName: db-limits}
+  owner: {role: quota_owner, secretName: db-owner}

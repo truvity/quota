@@ -1,0 +1,213 @@
+# quota-service: one installation for each product, beside that product (docs/decisions/0011). README.md has a complete
+# example. No value here holds a secret: secrets are Secrets that the installation makes, named here.
+
+# The product's project, for the audience of the callers' tokens: quota-service.<project>. Required.
+project: ""
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 2
+# Fewer than 2 copies is refused: a lost copy then stops paid work, or lets it run without a limit.
+allowSingleCopy: false
+
+image:
+  repository: ghcr.io/truvity/quota/quota-service
+  # Empty is the chart's appVersion, which is the release version.
+  tag: ""
+  # sha256:..., of the multi-architecture index. Wins over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# The driver program of the store (atoom's PostgreSQL driver of the item port, /usr/bin/atoom-store-postgres), run twice in each
+# pod: once for the counters and once for the limits. The chart names no image: set `repository`, and `tag` or `digest`.
+storeDriver:
+  repository: ""
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+  # A startup probe that runs the driver's `check` against the database, so that the service starts after its drivers can serve.
+  startupProbe: true
+
+imagePullSecrets: []
+
+# The Plan documents of the one product (docs/decisions/0003): exactly one of the two.
+plans:
+  # File name to document. The chart makes a ConfigMap, and a change of it rolls the pods.
+  inline: {}
+  # A ConfigMap of the installation, and the names of the files in it. A change of it does not roll the pods by itself.
+  existingConfigMap: ""
+  files: []
+
+# Who may call (required, at least one): a ServiceAccount and its rights. spend: Admit, Usage, GetLimit. limits: SetLimit,
+# DeleteLimit, GetLimit, Usage. No wildcard and no `default` ServiceAccount.
+#   - namespace: shop
+#     serviceAccount: shop-api
+#     rights: [spend]
+#     # Only for the NetworkPolicy: the pods of this caller in its namespace. Without it, the whole namespace may connect.
+#     podSelector: {}
+callers: []
+
+# The projected ServiceAccount tokens that callers present. The audience is quota-service.<project>.
+tokens:
+  # The issuer (iss) of the cluster's ServiceAccount tokens, as an exact string. Required.
+  issuer: ""
+  # The https URL of the key set; empty is the issuer's discovery document.
+  jwksURL: ""
+  # The CA of the key set's server; empty is the system's roots, or the cluster's CA with serviceAccountToken.
+  ca:
+    configMapName: ""
+    secretName: ""
+    key: ca.crt
+  # Send the pod's own ServiceAccount token with the fetch of the keys, for an API server that asks for one. A projected token
+  # is mounted into the service container only.
+  serviceAccountToken: false
+  # The longest life of a token accepted, at most 10m.
+  maxLifetime: 10m
+
+# The listener's certificate: a Secret of type kubernetes.io/tls, by name.
+tls:
+  # Required, unless certificate.create is on (then empty is <fullname>-tls).
+  secretName: ""
+  certificate:
+    # Make a cert-manager Certificate for the Secret above.
+    create: false
+    issuerRef:
+      name: ""
+      kind: ClusterIssuer
+      group: cert-manager.io
+    # Empty is the Service's names in the cluster.
+    dnsNames: []
+    duration: ""
+
+service:
+  port: 8443
+  annotations: {}
+
+health:
+  port: 8081
+
+metrics:
+  enabled: false
+  port: 9090
+
+# Each value is a Go duration; empty leaves the program's default.
+timeouts:
+  defaultDeadline: ""
+  store: ""
+  storeWrite: ""
+
+# Extra environment of the service container, such as the OTEL_ variables. No secret values: use valueFrom.
+extraEnv: []
+
+database:
+  host: ""
+  port: 5432
+  name: ""
+  tls:
+    # The CA of the database server. With it the connection is verify-full. Required unless allowUnverified.
+    ca:
+      configMapName: ""
+      secretName: ""
+      key: ca.crt
+    # The name the server's certificate must hold; empty is the host.
+    serverName: ""
+    # Connect without verifying the server. Only for a trial.
+    allowUnverified: false
+  # Each part has a role of its own. auth: password reads the key `password` of the Secret; auth: certificate reads tls.crt and
+  # tls.key of it. The counters' and the limits' roles have SELECT, INSERT, UPDATE and DELETE only; the owner makes the tables.
+  counters:
+    schema: quota_counters
+    role: ""
+    secretName: ""
+    auth: password
+  limits:
+    schema: quota_limits
+    role: ""
+    secretName: ""
+    auth: password
+  owner:
+    role: ""
+    secretName: ""
+    auth: password
+
+# The hook Job that makes the two schemas' tables under the owner role (pre-install and pre-upgrade; Argo CD runs it before a sync).
+# It is safe to run again: tables that are there and right are left as they are.
+schemaJob:
+  enabled: true
+  annotations: {}
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
+
+limits:
+  # Write the marker of the product into the limits' table, in the schema Job, with `quota-service init-limits`. For the FIRST
+  # install only, and then off again: init-limits fails when the marker is there already, and a marker written again into a table
+  # that was lost would hide the loss (docs/decisions/0011, "An empty table must not look healthy").
+  writeMarker: false
+
+shutdown:
+  # The pause between "not ready" and the closed port, in which the cluster takes the pod out of the Service.
+  preStopSeconds: 10
+  # Added to preStopSeconds and the program's own 5 seconds, for the pod's terminationGracePeriodSeconds.
+  extraSeconds: 10
+
+# Limits in memory for each container. Measured on one computer only: about 36 to 38 MB for the service and for each driver.
+# These limits are cautious first values and are to be measured in a cluster. No CPU limit: a throttled copy misses the store
+# time of a question.
+resources:
+  service:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 192Mi}
+  driver:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 192Mi}
+  job:
+    requests: {cpu: 10m, memory: 64Mi}
+    limits: {memory: 192Mi}
+
+serviceAccount:
+  create: true
+  # Empty is the chart's full name. Never `default`.
+  name: ""
+  annotations: {}
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+# Spread the copies over nodes. DoNotSchedule keeps them apart strictly and needs as many nodes as copies.
+spread:
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
+
+# Off by default. When on, database, and keys peers are required: the chart guesses no address.
+networkPolicy:
+  enabled: false
+  # Peers (NetworkPolicyPeer) of the database server, on database.port.
+  databaseEgress: []
+  # Peers and ports of the server of the token keys (the API server, or the issuer).
+  keysEgress:
+    to: []
+    port: 443
+  dnsEgress:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+  # More peers that may connect to the health port, if the CNI does not let the kubelet's probes through by itself.
+  healthIngress: []
+  # Peers that may scrape metrics, with metrics.enabled.
+  metricsIngress: []
+  # Peers that receive telemetry, and its port.
+  telemetryEgress:
+    to: []
+    port: 4318
