@@ -136,7 +136,9 @@ The digest to check is that of the multi-architecture index, the one a deploymen
 docker buildx imagetools inspect ghcr.io/truvity/quota/quota-sidecar:X.Y.Z
 ```
 
-A check that passes proves that the release workflow of this repository published this digest or this file. For the image, the signing step is the shared workflow that the command names. It does not prove that the code is free of faults.
+The image of `quota-service` (`ghcr.io/truvity/quota/quota-service`) and its [chart](charts/quota-service/README.md) (`ghcr.io/truvity/charts/quota-service`), from the first release that has them, are checked as the sidecar's image is, by their digests.
+
+A check that passes proves that the release workflow of this repository published this digest or this file. For an image or the chart, the signing step is the shared workflow that the command names. It does not prove that the code is free of faults.
 
 ## Read next
 

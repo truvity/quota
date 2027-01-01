@@ -2,12 +2,14 @@
 # A library repository: the release is the git tag (Go module versioning)
 # plus a GitHub Release with the changelog.
 #
-# The jobs: `release` publishes the sidecar's image and the archives;
-# `sign-image` signs the image by digest and attests it; `attest-archives`
-# attests the archives of the release; `verify-image` and the last step of
-# `attest-archives` run the commands of the README, "Checking a release".
-# Two signers: the shared sign-images.yaml signs the image, so a check names
-# it as the signer workflow; the archives are attested by this file.
+# The jobs: `release` publishes the images of the sidecar and the service, the
+# archives and the chart of the service; `sign-image` signs the images by digest
+# and attests them; `chart-digest` reads the digest of the published chart and
+# `sign-chart` does the same for it; `attest-archives` attests the archives of
+# the release; `verify-image` and the last step of `attest-archives` run the
+# commands of the README, "Checking a release".
+# Two signers: the shared sign-images.yaml signs the images and the chart, so a
+# check names it as the signer workflow; the archives are attested by this file.
 # The files are already public when the signing jobs run. A job that failed
 # can be run again with "Re-run failed jobs".
 name: Release
@@ -32,8 +34,10 @@ jobs:
       packages: write
     uses: truvity/ci-workflows/.github/workflows/release-public.yaml@f0cdced3f974d769e32919ca5e2852315fae4f1b # v7.1.0
     with:
-      # The image of the sidecar goes to <image-repo>/quota-sidecar; the package is public (decision 0008).
+      # The images go to <image-repo>/quota-sidecar and <image-repo>/quota-service; the packages are public (decision 0008).
       image-repo: ghcr.io/truvity/quota
+      # Published to oci://ghcr.io/truvity/charts/quota-service, with the release's version as version and appVersion.
+      charts: '["quota-service"]'
 
   sign-image:
     needs: release
@@ -45,6 +49,45 @@ jobs:
     uses: truvity/ci-workflows/.github/workflows/sign-images.yaml@f0cdced3f974d769e32919ca5e2852315fae4f1b # v7.1.0
     with:
       images: ${{ needs.release.outputs.images }}
+
+  # The shared release workflow reports the images it published, not the charts: read the chart's digest from the registry.
+  chart-digest:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: read
+    outputs:
+      charts: ${{ steps.digest.outputs.charts }}
+    steps:
+      - name: Read the digest of the published chart
+        id: digest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          out="$(helm pull oci://ghcr.io/truvity/charts/quota-service --version "${TAG#v}" 2>&1)"
+          echo "$out"
+          digest="$(sed -n 's/^Digest: *//p' <<<"$out")"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::no digest of the chart"
+            exit 1
+          fi
+          echo "charts=[{\"repo\":\"ghcr.io/truvity/charts/quota-service\",\"digest\":\"$digest\"}]" >>"$GITHUB_OUTPUT"
+
+  sign-chart:
+    needs: chart-digest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: truvity/ci-workflows/.github/workflows/sign-images.yaml@f0cdced3f974d769e32919ca5e2852315fae4f1b # v7.1.0
+    with:
+      images: ${{ needs.chart-digest.outputs.charts }}
 
   attest-archives:
     needs: release
@@ -99,7 +142,7 @@ jobs:
           done
 
   verify-image:
-    needs: [release, sign-image]
+    needs: [release, sign-image, chart-digest, sign-chart]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -107,13 +150,14 @@ jobs:
       attestations: read
     steps:
       # No registry login: the package is public, and a reader of the README has none either.
-      - name: Check the image as the README says
+      - name: Check the images and the chart as the README says
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGES: ${{ needs.release.outputs.images }}
+          CHARTS: ${{ needs.chart-digest.outputs.charts }}
         run: |
           set -euo pipefail
-          refs="$(jq -r '.[] | "\(.repo)@\(.digest)"' <<<"$IMAGES")"
+          refs="$(jq -r '.[] | "\(.repo)@\(.digest)"' <<<"$IMAGES"; jq -r '.[] | "\(.repo)@\(.digest)"' <<<"$CHARTS")"
           if [ -z "$refs" ]; then
             echo "::error::the release published no image to check"
             exit 1
