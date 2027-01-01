@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
+
 	"atoom.id/socket"
 
 	"github.com/truvity/quota"
@@ -32,8 +34,7 @@ const (
 	// defaultDeadline is the deadline of a call that carries none. It is below the 5 seconds atoom's listener gives the running calls
 	// when it stops.
 	defaultDeadline = time.Second
-	// defaultStoreTimeout is the limit of one call to the store. A store that answers nothing is decided after one of them, inside a
-	// first try of 200 ms; one that answers the read of the limit just in time and then hangs takes two.
+	// defaultStoreTimeout is the limit of all store calls of one question, below a client's first try of 200 ms.
 	defaultStoreTimeout = 150 * time.Millisecond
 )
 
@@ -143,7 +144,7 @@ func (s *settings) register(fs *flag.FlagSet) {
 	fs.StringVar(&s.storeSocket, "store-socket", "", "the socket of an atoom item-port driver that holds the counters and the limits (required)")
 	fs.StringVar(&s.healthListen, "health-listen", "", "the TCP address of the health port: GET /livez and /readyz (required)")
 	fs.DurationVar(&s.deadline, "default-deadline", defaultDeadline, "the deadline of a call that carries none")
-	fs.DurationVar(&s.storeTimeout, "store-timeout", defaultStoreTimeout, "the limit of one call to the store")
+	fs.DurationVar(&s.storeTimeout, "store-timeout", defaultStoreTimeout, "the limit of all store calls of one question")
 }
 
 // audience is the value of --token-audience.
@@ -167,8 +168,8 @@ func (s *settings) check(withStore bool) error {
 		return usagef("--store-socket is required")
 	case s.deadline <= 0 || s.storeTimeout <= 0:
 		return usagef("--default-deadline and --store-timeout must be above 0")
-	case s.storeTimeout >= s.deadline/2:
-		return usagef("--store-timeout must be below half of --default-deadline: a call makes two calls to the store")
+	case s.storeTimeout >= s.deadline:
+		return usagef("--store-timeout must be below --default-deadline")
 	}
 	return nil
 }
@@ -189,6 +190,9 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 	}
 	plans, err := s.plans.Read()
 	if err != nil {
+		return err
+	}
+	if err := oneProduct(plans); err != nil {
 		return err
 	}
 
@@ -243,7 +247,7 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 		d.Listening(bound.Addr(), healthLn.Addr())
 	}
 
-	path, h := block.Handler()
+	path, h := block.Handler(connect.WithInterceptors(budget(s.storeTimeout)))
 	if err := bound.Serve(ctx, path, h); err != nil {
 		return err
 	}
@@ -251,7 +255,17 @@ func serve(ctx context.Context, version string, args []string, stderr io.Writer,
 	return nil
 }
 
-// newBlock makes the quota block over the store, with the limit of each store call. The rules are AllowAll: who may call is decided by the
+// oneProduct refuses Plans of more than one product: one service serves one product, so that a fault reaches one (record 0011).
+func oneProduct(plans []*quota.Plan) error {
+	for _, p := range plans {
+		if p.Product != plans[0].Product {
+			return usagef("--plan: Plans of two products: a quota-service serves exactly one")
+		}
+	}
+	return nil
+}
+
+// newBlock makes the quota block over the store, with the budget of the store calls. The rules are AllowAll: who may call is decided by the
 // listener's guard, by procedure, and the Plans say which products are served.
 func newBlock(d Deps, plans []*quota.Plan, storeTimeout time.Duration) (*quotablock.Block, error) {
 	if d.Counter == nil {
