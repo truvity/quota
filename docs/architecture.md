@@ -35,7 +35,7 @@ quota knows only atoom's [store port](https://github.com/truvity/atoom/blob/mast
 
 ### Limited and billed
 
-The full path of one paid action. **State: Released.** We know of no installation that runs `audit-writer` yet.
+The full path of one paid action. **State: Released.**
 
 ![A Go product asks quota, which counts in the store, then sends a usage record through a queue to audit-writer, which has audit-seal seal it and writes the usage log.](architecture/limited-and-billed.svg)
 
@@ -55,7 +55,7 @@ The cases below show a product written in Go, except the first. A product that i
 
 ### May this customer do one more?
 
-The question before every paid action, from a product that is not in Go. **State: Released.** No product that is not in Go uses it yet.
+The question before every paid action, from a product that is not in Go. **State: Released.**
 
 ![A product that is not in Go asks quota-sidecar over a local socket in its pod. The sidecar counts in the counter store through a driver.](architecture/one-more.svg)
 
@@ -75,8 +75,6 @@ quota built into the product, as in [url-shortener](https://github.com/truvity/u
 1. **Product:** asks the quota library inside it. There is no network step to another service.
 2. **quota library:** reads the customer's own limit from the product's database. Without one, the default in the Plan counts.
 3. **quota library:** adds one to the counter and compares, in one write.
-
-In url-shortener admission is off by default. The ceiling was proven on a development site, and admission was then switched off again.
 
 ### The limit is reached
 

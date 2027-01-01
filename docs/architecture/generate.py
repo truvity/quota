@@ -48,8 +48,8 @@ BOTH = dict(
     size=(880, 372),
     boxes=dict(
         go=box(10, 24, 240, 150, "Product in Go", *GO_ROWS),
-        cnt=box(10, 238, 240, 96, "Counters", "used this period", ("atom", "driver: any store")),
-        queue=box(306, 24, 112, 310, "Queue", "NATS", "", "keeps each", "message until", "the writer", "says done"),
+        cnt=box(10, 238, 240, 96, "Counters", "used this period,", "in the product's store"),
+        queue=box(306, 24, 112, 310, "Queue", "NATS", "", "keeps each", "message", "until the", "writer says", "done"),
         writer=box(488, 24, 166, 130, "audit-writer", "checks,", "drops repeats", fill="audit"),
         seal=box(488, 238, 166, 96, "audit-seal", "seals and", "signs", fill="audit"),
         bucket=box(714, 24, 156, 150, "Log (bucket)", "usage log", "audit log", "signed points"),
@@ -71,9 +71,9 @@ GO = dict(
     boxes=dict(
         bill=box(10, 24, 250, 80, "Admin tool or page", "billing, support"),
         go=box(10, 180, 250, 154, "Product in Go", *GO_ROWS),
-        cnt=box(390, 180, 220, 96, "Counters", "used this period", ("atom", "driver: any store")),
+        cnt=box(390, 180, 220, 96, "Counters", "used this period,", "in the product's store"),
         db=box(390, 24, 220, 100, "Product's database", "each customer's", "own limit"),
-        queue=box(660, 24, 210, 100, "audit's queue", "who changed what", fill="audit"),
+        queue=box(660, 24, 210, 100, "audit", "who changed what", fill="audit"),
     ),
     arrows=dict(
         ask=arrow("M135 104V176", "ask, change", (150, 146)),
