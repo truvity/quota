@@ -22,6 +22,7 @@ type observed struct {
 	sent     bool // the request was handed to the transport
 	answered bool // a response came
 	broken   bool // the response broke while it was read
+	whole    bool // the body of a 200 answer was read to its end
 	status   int
 	isJSON   bool
 	body     bytes.Buffer // the start of a JSON body with another status than 200
@@ -61,9 +62,30 @@ func (w watched) RoundTrip(r *http.Request) (*http.Response, error) {
 	o.answered, o.status = true, res.StatusCode
 	media, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	o.isJSON = media == "application/json"
-	res.Body = &watchedBody{ReadCloser: res.Body, o: o}
+	if res.StatusCode == http.StatusOK {
+		res.Body = &watchedBody{ReadCloser: res.Body, o: o}
+		return res, nil
+	}
+	// An error's body is read here: connect-go does not read one that is not JSON, nor one of a try whose time is over, and whether
+	// the body arrived whole is part of what the answer means.
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxErrorBody))
+	_ = res.Body.Close()
+	o.broken = err != nil
+	if o.isJSON {
+		o.body.Write(b)
+	}
+	var rest io.Reader = bytes.NewReader(b)
+	if err != nil {
+		rest = io.MultiReader(rest, failed{err})
+	}
+	res.Body = io.NopCloser(rest)
 	return res, nil
 }
+
+// failed is the rest of a body that broke.
+type failed struct{ err error }
+
+func (f failed) Read([]byte) (int, error) { return 0, f.err }
 
 type watchedBody struct {
 	io.ReadCloser
@@ -73,10 +95,10 @@ type watchedBody struct {
 
 func (b *watchedBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
-	if n > 0 && b.o.status != http.StatusOK && b.o.isJSON {
-		b.o.body.Write(p[:min(n, maxErrorBody-b.o.body.Len())])
-	}
-	if err != nil && !errors.Is(err, io.EOF) && !b.closed {
+	switch {
+	case errors.Is(err, io.EOF):
+		b.o.whole = true
+	case err != nil && !b.closed:
 		b.o.broken = true
 	}
 	return n, err

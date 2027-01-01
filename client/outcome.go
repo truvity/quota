@@ -45,7 +45,7 @@ func classify(tryCtx context.Context, err error, o *observed) (kind, connect.Cod
 	case !o.sent && tryCtx.Err() == nil:
 		// The request could not be made, such as a string that is not UTF-8: a wait does not mend it.
 		return fault, connect.CodeOf(err), reason
-	case !o.answered || o.status == http.StatusOK && o.broken:
+	case !o.answered || o.status == http.StatusOK && (o.broken || !o.whole && tryCtx.Err() != nil):
 		// Nothing in time, or a connection that failed or broke, whatever the library calls it.
 		return noAnswer, nothing, reason
 	}
@@ -63,8 +63,18 @@ func classify(tryCtx context.Context, err error, o *observed) (kind, connect.Cod
 		}
 		return fault, code, reason
 	}
-	// Not an answer of the contract, whatever the status, 502, 503 and 504 too: TLS ends in the service itself, so no gateway
-	// answers for it. A library may report such a status as unavailable; the body decides, and a body that broke says nothing.
+	// In this contract 503 is only unavailable and 504 only deadline_exceeded, and TLS ends in the service, so a head of one whose
+	// body did not arrive whole, by the try's limit or by a broken connection, is the service's own "no answer" cut off.
+	if o.broken {
+		switch o.status {
+		case http.StatusServiceUnavailable:
+			return noAnswer, connect.CodeUnavailable, ""
+		case http.StatusGatewayTimeout:
+			return noAnswer, connect.CodeDeadlineExceeded, ""
+		}
+	}
+	// Not an answer of the contract, whatever the status, a whole 502, 503 or 504 too: no gateway answers for the service. A
+	// library may report such a status as unavailable; the body decides.
 	return fault, connect.CodeOf(err), reason
 }
 
