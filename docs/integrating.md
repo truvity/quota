@@ -2,7 +2,7 @@
 
 This is a worked path for a Go service that wants a ceiling on something a customer does, in a calendar period. It follows the reference integration in [url-shortener](https://github.com/truvity/url-shortener), pinned to the commit [`83af16e58`](https://github.com/truvity/url-shortener/tree/83af16e58f964faf0e720af70ab3d78bcf815015), so every excerpt below is real code that you can open.
 
-The terms (operation id, Plan, plan, block, sidecar) are defined in the [README](../README.md#terms). A service not written in Go needs the sidecar, which is not built ([0005](decisions/0005-polyglot-sidecar.md)).
+The terms (operation id, Plan, plan, block, sidecar) are defined in the [README](../README.md#terms). A service not written in Go uses the sidecar ([0008](decisions/0008-the-sidecars-deployment-shape.md)), which this page does not cover.
 
 The steps, in order:
 
