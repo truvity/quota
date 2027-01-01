@@ -140,8 +140,36 @@ func TestOverDrivers(t *testing.T) {
 	if s, out := command(t, "init-limits", "--limits-store-socket", limitsSocket); s != 0 {
 		t.Fatalf("init-limits: %d %s", s, out)
 	}
-	if s, out := command(t, copyArgs...); s != 0 || !strings.Contains(out, "listed 2, copied 1, without a limit in the source 1, different 0, failed 0") {
+	if s, out := command(t, copyArgs...); s != 0 || !strings.Contains(out, "listed 2, copied 1, there already 0, without a limit in the source 1, different 0, failed 0") {
 		t.Fatalf("copy-limits: %d %s", s, out)
+	}
+
+	if s, out := command(t, copyArgs...); s != 0 || !strings.Contains(out, "copied 0, there already 1") {
+		t.Fatalf("a second copy-limits: %d %s", s, out)
+	}
+	if s, out := command(t, "init-limits", "--limits-store-socket", limitsSocket); s != 1 || !strings.Contains(out, "there already") {
+		t.Fatalf("a second init-limits: %d %s", s, out)
+	}
+	if _, out := command(t, "init-limits", "-h"); !strings.Contains(out, "only for a new, empty table") && !strings.Contains(out, "Only for a new, empty table") {
+		t.Fatalf("the help of init-limits: %s", out)
+	}
+
+	// A limit of the target that differs stays, unless --overwrite says otherwise.
+	blockedCeiling := func() int64 {
+		l, _, err := quota.ItemLimits(limitsMem).GetLimit(context.Background(), blocked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.Ceiling
+	}
+	if err := quota.ItemLimits(limitsMem).PutLimit(context.Background(), blocked, quota.Limit{Ceiling: 5, UpdatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if s, out := command(t, copyArgs...); s != 1 || !strings.Contains(out, "not overwritten") || !strings.Contains(out, "different 1") || blockedCeiling() != 5 {
+		t.Fatalf("a different limit: %d %s", s, out)
+	}
+	if s, out := command(t, append(copyArgs, "--overwrite")...); s != 0 || blockedCeiling() != 0 {
+		t.Fatalf("--overwrite: %d %s", s, out)
 	}
 
 	// A limit that only the target has is a difference, and stays.
@@ -188,6 +216,39 @@ func TestOverDrivers(t *testing.T) {
 			t.Fatal(err, log.String())
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestOneTableUnderTwoSockets(t *testing.T) {
+	e := newEnv(t)
+	shared := quota.NewMemory()
+	withMarker(shared)
+	one, two := serveDriver(t, shared), serveDriver(t, shared)
+	if s, out := command(t, append(e.args(), "--store-socket", one, "--limits-store-socket", two)...); s != 2 || !strings.Contains(out, "one table") {
+		t.Fatalf("serve: %d %s", s, out)
+	}
+	good := []string{"check", "--token-audience", audience, "--plan", e.planFile, "--caller", "sa:app/spender=spend"}
+	if s, out := command(t, append(good, "--store-socket", one)...); s != 2 || !strings.Contains(out, "one table") {
+		t.Fatalf("check: %d %s", s, out)
+	}
+	if s, out := command(t, append(good, "--store-socket", serveDriver(t, quota.NewMemory()))...); s != 0 || out != "" {
+		t.Fatalf("check of a counter store without the marker: %d %s", s, out)
+	}
+	if s, out := command(t, append(good, "--store-socket", one+"-nobody")...); s != 0 || !strings.Contains(out, "was not checked") {
+		t.Fatalf("check with no counter store: %d %s", s, out)
+	}
+}
+
+// A counter store that does not answer at the start keeps nothing from starting, and is said.
+func TestCounterStoreSilentAtTheStart(t *testing.T) {
+	e := newEnv(t)
+	counters := newFaulty(0)
+	counters.hangItems.Store(true)
+	in := e.ready(t, over(counters))
+	in.stop()
+	<-in.done
+	if !strings.Contains(in.log.String(), "was not checked") {
+		t.Fatal(in.log.String())
 	}
 }
 
