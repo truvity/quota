@@ -130,6 +130,7 @@ func startProcess(t testing.TB, name, bin string, args ...string) *process {
 	t.Helper()
 	p := &process{cmd: exec.Command(bin, args...), log: &buffer{}, done: make(chan struct{})} //nolint:gosec // our own build
 	p.cmd.Env, p.cmd.Stdout, p.cmd.Stderr = environment(), p.log, p.log
+	tied(p.cmd)
 	if err := p.cmd.Start(); err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
