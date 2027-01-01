@@ -13,7 +13,7 @@ const (
 	ReasonScope   = "scope"    // the scope is not the line's, or not customer or organization
 	ReasonScopeID = "scope_id" // the scope id is empty, too long, or has a space, a slash or a non-ASCII byte
 	ReasonAmount  = "amount"   // an amount below 1 or above MaxCeiling
-	ReasonID      = "id"       // an operation id that is not a canonical lower-case UUIDv7
+	ReasonID      = "id"       // an operation id that is not a canonical lower-case UUIDv7, or nothing to make one from (OperationIDFor)
 	ReasonIDTime  = "id_time"  // an operation id whose time is too far ahead of the clock (IDSkew) or behind it (IDMaxAge)
 	ReasonCeiling = "ceiling"  // a ceiling below 0 or above MaxCeiling
 	ReasonKey     = "key"      // the counter's or the limit's store key would be longer than the store port takes

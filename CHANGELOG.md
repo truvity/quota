@@ -2,6 +2,12 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## Unreleased
+
+### Added
+
+- **`quota.OperationIDFor`** makes one operation id out of the caller's id and the content of the work: the same id with the same content gives the same value, and with other content another value. The result is a UUIDv7 with the time of the caller's id.
+
 ## v0.6.0 - 2027-01-01
 
 The Go API gains an option, `WithObserver`, and its types `Event` and `Call` with the constants of `Call`; nothing else in it changes. The contract `quota.v1alpha1` is unchanged. The module moves to atoom v0.44.0 (from v0.27.1) and to `github.com/truvity/audit/emitter` v0.30.1 (from v0.30.0). A program that uses only the library now has OpenTelemetry's modules in its module graph, and no package of them in its build.
