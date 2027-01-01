@@ -451,10 +451,33 @@
       "steps": [{ "server": [{ "raw": { "status": 403, "contentType": "application/json", "body": "{", "then": "hang" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1, "maxMs": 1400 } }]
     },
     {
-      "name": "a 503 head and then the connection breaks",
-      "description": "Not a sent unavailable: the body that would say so did not arrive, and a bare 503 is a fault.",
+      "name": "a 503 head and then the connection breaks is no answer",
+      "description": "503 is only unavailable in this contract. A body that did not arrive whole is no answer; a whole body that is not of the contract is a fault.",
       "rule": "letPass",
-      "steps": [{ "server": [{ "raw": { "status": 503, "contentType": "application/json", "body": "{", "then": "close" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } }]
+      "steps": [{
+        "server": [{ "raw": { "status": 503, "contentType": "application/json", "body": "{", "then": "close" } }, { "raw": { "status": 503, "contentType": "application/json", "body": "{", "then": "close" } }],
+        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable" }
+      }]
+    },
+    {
+      "name": "a 504 head and then nothing is no answer",
+      "description": "504 is only deadline_exceeded in this contract, and here the client's own limit cuts the body off.",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "raw": { "status": 504, "contentType": "application/json", "body": "{", "then": "hang" } }, { "raw": { "status": 504, "contentType": "application/json", "body": "{", "then": "hang" } }],
+        "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "deadline_exceeded", "maxMs": 2500 }
+      }]
+    },
+    {
+      "name": "refused, then a 503 head that breaks: the refusal stands",
+      "rule": "letPass",
+      "steps": [
+        { "server": [{ "error": { "status": 403, "code": "permission_denied", "reason": "caller" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } },
+        {
+          "server": [{ "raw": { "status": 503, "contentType": "application/json", "body": "{", "then": "hang" } }, { "hang": true }],
+          "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2, "code": "permission_denied", "connections": ["kept", "new"] }
+        }
+      ]
     },
     {
       "name": "no answer is decided within the total time",
