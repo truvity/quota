@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 372" width="880" height="372" role="img" aria-labelledby="t d">
+<title id="t">May this customer do one more?</title>
+<desc id="d">A product that is not in Go asks quota-sidecar over a local socket in its pod. The sidecar counts in the counter store through a driver.</desc>
+<style>
+text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+.h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
+.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}.pod{fill:none;stroke:#46524c;stroke-width:1.5;stroke-dasharray:3 4}
+.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
+.dash{stroke-dasharray:7 5}.dim{opacity:.3}
+.e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
+.hot .e{stroke:#d81b55;stroke-width:4}.hot .head{fill:#d81b55}
+.bd circle{fill:#d81b55;stroke:#fff;stroke-width:2}.bd text{fill:#fff;font-weight:800;font-size:15px;text-anchor:middle}
+@media (prefers-color-scheme:dark){
+text{fill:#eef7f2}.on{fill:#04140d}
+.bg{fill:#04140d}.box{fill:#04140d;stroke:#cfe3d8}.pod{stroke:#a9bdb3}
+.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
+.e{stroke:#cfe3d8}.head{fill:#cfe3d8}
+.hot .e{stroke:#ff7d9f}.hot .head{fill:#ff7d9f}
+}
+</style>
+<rect class="bg" width="880" height="372"/>
+<rect class="pod" x="10" y="24" width="540" height="330"/><text x="26" y="54" class="l">Pod of a product that is not in Go</text>
+<g class="hot"><path class="e" d="M218 130H324"/><path class="head" d="M324 130L313 124L313 136Z"/><path class="head" d="M218 130L229 136L229 124Z"/><text x="229" y="120" class="l">local socket</text></g>
+<g class="hot"><path class="e" d="M430 204V246"/><path class="head" d="M430 246L424 235L436 235Z"/><path class="head" d="M430 204L436 215L424 215Z"/></g>
+<g class="hot"><path class="e" d="M532 292H760V208"/><path class="head" d="M760 208L766 219L754 219Z"/><path class="head" d="M532 292L543 298L543 286Z"/><text x="700" y="284" class="l">count</text></g>
+<g class="lit"><rect class="box" x="28" y="80" width="190" height="100"/><text x="40" y="107" class="h">Product</text><text x="40" y="129" class="">Kotlin, Java, ...</text><text x="40" y="149" class="">plain calls</text></g>
+<g class="lit"><rect class="box" x="328" y="80" width="204" height="124"/><text x="340" y="107" class="h">quota-sidecar</text><rect class="quota" x="338" y="116" width="184" height="26"/><text x="345" y="134" class="l on">quota library</text><rect class="audit" x="338" y="147" width="184" height="26"/><text x="345" y="165" class="l on">emitter library</text></g>
+<g class="lit"><rect class="box" x="328" y="250" width="204" height="86"/><text x="340" y="277" class="h">Drivers</text><rect class="atom" x="338" y="286" width="184" height="26"/><text x="345" y="304" class="l on">any store, NATS</text></g>
+<g class="lit"><rect class="box" x="650" y="80" width="220" height="124"/><text x="662" y="107" class="h">Counter store</text><text x="662" y="129" class="">used this period,</text><text x="662" y="149" class="">each customer&#x27;s</text><text x="662" y="169" class="">own limit</text></g>
+<g class="bd" transform="translate(270 150)"><circle r="13"/><text y="5">1</text></g>
+<g class="bd" transform="translate(456 228)"><circle r="13"/><text y="5">2</text></g>
+<g class="bd" transform="translate(610 292)"><circle r="13"/><text y="5">3</text></g>
+<g class="bd" transform="translate(204 80)"><circle r="13"/><text y="5">4</text></g>
+</svg>

@@ -4,7 +4,7 @@ A check before an action, with a ceiling: **admit it or refuse it, once, atomica
 
 quota is a **block** in atoom's sense ([record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md)): a ConnectRPC contract, [`quota.v1alpha1.QuotaService`](proto/quota/v1alpha1/quota.proto), with a kit that tests it, over a Go implementation that calls only the store port. A Go host calls the block in-process through its generated client (`(*quotablock.Block).InProcess()`, below); a consumer in another language calls the same Go block as a process, behind a Go sidecar ([0007](docs/decisions/0007-quota-is-a-block.md), [the contract page](docs/quota-block.md)). quota stays its own project on atoom's store ([0009](docs/decisions/0009-quota-stays-its-own-project.md)).
 
-New to quota? Start with [Integrating quota into a Go service](docs/integrating.md), a worked path from the Plan to the tests.
+New to quota? Start with [Integrating quota into a Go service](docs/integrating.md), a worked path from the Plan to the tests. [The architecture in pictures](docs/architecture.md) shows each use case.
 
 ## Terms
 
@@ -119,6 +119,7 @@ q, _ := quota.New(counter, limits, []*quota.Plan{plan}) // limits is the product
 ## Read next
 
 - [Integrating quota into a Go service](docs/integrating.md): a worked path, from the Plan to the tests.
+- [The architecture in pictures](docs/architecture.md): one picture for each use case, with audit's part.
 - [The plan](docs/plan.md): the steps in order.
 - [The quota block](docs/quota-block.md): the contract, the rules hook, the refusals and the kit.
 - [Decision records](docs/decisions/README.md): why it is built this way.
