@@ -1,6 +1,6 @@
 # 0003. The Plan document
 
-Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed, and quota does not verify one; it is trusted by its delivery path (see the bullet "A Plan is not signed"). The decision bullets below are as amended. Partly superseded by [0006](0006-a-customers-limit-is-stored-beside-its-counters.md): the ceiling of a line is the default ceiling, and a customer's own limit is stored beside its counters.
+Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed, and quota does not verify one; it is trusted by its delivery path (see the bullet "A Plan is not signed"). The decision bullets below are as amended. Partly superseded by [0006](0006-a-customers-limit-is-stored-beside-its-counters.md): the ceiling of a line is the default ceiling, and a customer's own limit is stored beside its counters. Partly superseded by [0010](0010-names-and-ids-are-the-ones-that-audit-takes.md): the form of `meter` and `product`.
 
 ## Context
 
