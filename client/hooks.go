@@ -1,0 +1,37 @@
+package client
+
+import (
+	"context"
+	"time"
+
+	"connectrpc.com/connect"
+)
+
+// Hooks tell the product what happened, for its log and counters. A hook may be nil. It runs on the goroutine of the call and should
+// not block. Nothing it is given holds a token, a customer id or an operation id.
+type Hooks struct {
+	// Decided is called for every decision of Admit. It is not called when Admit returns an error.
+	Decided func(context.Context, Event)
+	// Called is called for every other call, when it ends.
+	Called func(context.Context, CallEvent)
+}
+
+// Event is one decision.
+type Event struct {
+	Meter        string
+	Work         bool
+	Reason       Reason
+	Alert        bool
+	Code         connect.Code // 0 when the service answered
+	ServerReason string
+	Tries        int
+	Elapsed      time.Duration
+}
+
+// CallEvent is one plain call.
+type CallEvent struct {
+	Call         string       // "SetLimit", "GetLimit", "DeleteLimit" or "Usage"
+	Code         connect.Code // 0 when it succeeded
+	ServerReason string
+	Elapsed      time.Duration
+}
