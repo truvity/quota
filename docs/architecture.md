@@ -60,7 +60,7 @@ The question before every paid action, in any language. **State: Planned.**
 ![Planned: a product asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.](architecture/one-more.svg)
 
 1. **Product:** asks, before the work, with an id for this piece of work. The whole question has 0.5 seconds.
-2. **quota-service:** checks the caller. A caller that is not listed is refused before its message is read. A product that is not in the service's Plans is refused.
+2. **quota-service:** checks the caller. A caller that is not listed is refused before its message is read. A request for another product than the service's own is refused.
 3. **quota-service:** reads the customer's limit, or takes the default in the Plan.
 4. **Store:** adds one if the limit allows it, in one write. Two copies of the service cannot admit more than one could.
 5. **Product:** does the work if the answer is `ADMITTED`.
@@ -111,9 +111,9 @@ The Plan says what happens. **State: Planned.**
 ![Planned: the store does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to the product.](architecture/store-down.svg)
 
 1. **Product:** asks.
-2. **Store:** does not answer. The service gives each call to the store a time limit of its own, shorter than the client's.
+2. **Store:** does not answer. The service gives its store calls a time limit of their own, shorter than the client's.
 3. **Meter fails closed:** the outcome is `UNAVAILABLE` and the product refuses the work.
-4. **Meter fails open:** the outcome is `ADMITTED` with `flagged`. The product works, logs, counts and alerts. Nothing is counted.
+4. **Meter fails open:** the outcome is `ADMITTED` with `flagged`. The product works, logs, counts the case and alerts. The use is probably not counted in quota.
 
 Both copies stay ready while the store is down, so that the Plan can decide. A table of limits without its marker counts the same as a store that does not answer: an empty table must not give every customer the Plan's default ([record 0011](decisions/0011-quota-service.md#limits-move-to-the-service)).
 

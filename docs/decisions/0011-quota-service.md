@@ -47,7 +47,7 @@ None of this needs a build, a release or a restart of the product:
 
 - **A stolen `spend` token can use up a customer's month:** one `Admit` with a large amount is enough, and a counter cannot be lowered. So the longest accepted life of a token is set to 10 minutes, and not left at atoom's default.
 - **A caller with both rights is listed with both, by name.** A program that serves customers should have `spend` only: a fault in it must not raise its own customers' limits. The program that changes limits runs under a service account of its own.
-- **The request still names the product,** because the contract does. A product that is not in the service's Plans is refused, never corrected.
+- **The request still names the product,** because the contract does. The service starts with the Plan of one product only. A request for another product is refused, never corrected.
 - **The service trusts the product for the customer.** A caller with `spend` can ask for any customer of its product, as today.
 
 ### Limits move to the service
@@ -71,7 +71,7 @@ The client is generated from the proto. The rules below are the same in every la
 | What came back | What the product does |
 |---|---|
 | `ADMITTED` | It works |
-| `ADMITTED` with `flagged` | It works, logs, counts and alerts. The store did not answer and the Plan let it pass: nothing was counted |
+| `ADMITTED` with `flagged` | It works, logs, counts and alerts. The store did not answer in time and the Plan let it pass. The use is probably not counted, but a slow store may still have counted it |
 | `EXHAUSTED` | It refuses: the customer's ceiling is reached |
 | `UNAVAILABLE` as the outcome: the service answered, its store did not | It refuses. The Plan has decided |
 | The error `unavailable`, `deadline_exceeded` or `unknown`, or nothing in time | **No answer:** refuse or let pass, as written down |
@@ -81,7 +81,7 @@ The client is generated from the proto. The rules below are the same in every la
 
 - **Only "no answer" may let work pass.** A wrong path, a wrong token or a caller that is not listed stays wrong for ever, and would switch the limit off in silence.
 - **Some faults of the installation still look like no answer,** such as a wrong address, a wrong CA or token keys that cannot be fetched. So "no answer" that goes on for more than five minutes is an alert, also where the product lets work pass. An error that carries the reason `keys` (the service has no token keys) is an alert at once. The code alone decides whether work may pass, and never the reason.
-- **A lost answer may have been counted.** A repeat with the same id gets the first answer back and is counted once, as long as the id is not older than an hour and is still among the last ones that the store remembers ([0004](0004-counter-keys-and-store.md)). Later than that it is counted again or refused. If nobody repeats, one use is counted that was never done. All of this errs against the customer by a small amount, never past the ceiling, and is gone with the period.
+- **A lost answer may have been counted,** and so may an `UNAVAILABLE` from a slow store. A repeat with the same id gets the first answer back and is counted once, as long as the id is not older than an hour and is still among the last ones that the store remembers ([0004](0004-counter-keys-and-store.md)). Later than that it is counted again or refused. If nobody repeats, one use is counted that was never done. All of this errs against the customer by a small amount, never past the ceiling, and is gone with the period.
 - **Work that is let pass is not counted here.** audit still records the use, so the bill is right. The ceiling can be passed by that amount.
 
 ### Two copies
@@ -92,7 +92,7 @@ The client is generated from the proto. The rules below are the same in every la
 - **A clean stop:** the copy says it is not ready, finishes the calls it has, then ends.
   - **A copy that starts while the store is down does not become ready,** because its driver does not start. The running copies go on.
   - **The pause between "not ready" and the closed port** is the installation's, by a `preStop` sleep: atoom's listener closes at once when it is told to stop, and then gives running calls 5 seconds.
-- **A slow store is a store that does not answer.** Each call to the store gets a limit of its own, shorter than the client's. Without it the client gives up first, and the Plan's fail mode never decides. This is new: today a call that runs out of time is an error and not a decision.
+- **A slow store is a store that does not answer.** All store calls of one question share one limit, 0.15 seconds as a first guess, shorter than the client's first try. Without it the client gives up first, and the Plan's fail mode never decides. The limit is the service's own and does not follow the caller's: a caller could otherwise force "let pass" with a very short time. This is new: today a call that runs out of time is an error and not a decision.
 - **A call without a time limit gets one from the service,** so that calls do not pile up.
 - **Token keys** are kept for a day when they cannot be fetched. After that both copies are not ready. The installation alerts long before.
 
