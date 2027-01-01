@@ -15,7 +15,6 @@
 //	defer stop()
 //	res, err := client.Admit(ctx, connect.NewRequest(&quotav1alpha1.AdmitRequest{...}))
 //
-// New Go hosts call the block through InProcess. Package quota stays public until the block moves into atoom (docs/decisions/0007), and
-// calling it directly is not the block and asks no rules; after the move it is not public. A host with several callers binds each to its
-// products in its rules with BindProducts.
+// New Go hosts call the block through InProcess. Package quota is public and stays so (docs/decisions/0009), but calling it directly is
+// not the block and asks no rules. A host with several callers binds each to its products in its rules with BindProducts.
 package quotablock

@@ -1,6 +1,6 @@
 # 0007. quota is a block
 
-Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed, so there is no signature work ([0003](0003-the-plan-document.md)). The five open questions were decided by the owner on 2026-12-10 (the decisions below marked so).
+Status: accepted, 2026-12-10. Amended 2026-12-10 (owner decision): a Plan is not signed, so there is no signature work ([0003](0003-the-plan-document.md)). The five open questions were decided by the owner on 2026-12-10 (the decisions below marked so). Partly superseded by [0009](0009-quota-stays-its-own-project.md): quota does not move into atoom, and package `quota` stays public.
 
 ## Context
 
