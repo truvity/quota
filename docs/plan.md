@@ -34,9 +34,8 @@ In order. Each step is one pull request or a few. A step that needs an atoom or 
 
 In this order.
 
-1. **0.7.0:** names and ids are the ones that audit takes ([0010](decisions/0010-names-and-ids-are-the-ones-that-audit-takes.md)).
-2. **The counter contract on rqlite.** The adapter reaches every engine through atoom's store port, and rqlite has a driver there. Built: the test (`rqlitecontract/`) and `just test-rqlite`, which pass by hand against the driver of atoom v0.45.0 over rqlite v10.6.6. Not built: the CI job. CI runs the contract against PostgreSQL today, and has no download of that driver to take at that version.
-3. **A usage event of a product that is not in Go** goes to a receiver that audit builds and that runs outside the product's pods (decided 2027-01-01). It takes the place of the single helper program that was planned here for 0.8.0. The emit service of the sidecar stays until its last user has moved, and the quota service of the sidecar is not touched by this.
+1. **The counter contract on rqlite.** The adapter reaches every engine through atoom's store port, and rqlite has a driver there. Built: the test (`rqlitecontract/`) and `just test-rqlite`, which pass by hand against the driver of atoom v0.45.0 over rqlite v10.6.6. CI does not run it yet; it runs the contract against PostgreSQL.
+2. **A usage event of a product that is not in Go** goes to a receiver that audit builds and that runs outside the product's pods (decided 2027-01-01). It takes the place of the single helper program that was planned here for 0.8.0. The emit service of the sidecar stays until its last user has moved, and the quota service of the sidecar is not touched by this.
 
 ## Open
 

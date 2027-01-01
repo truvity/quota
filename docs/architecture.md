@@ -29,7 +29,7 @@ quota and audit do not call each other. A product installs what it needs: one of
 quota knows only atoom's [store port](https://github.com/truvity/atoom/blob/master/store/docs/store-port.md). The engine behind the port can be PostgreSQL, DynamoDB or rqlite, and an in-memory store serves tests. In the pictures this is "any store".
 
 - Today CI runs quota's counter contract against PostgreSQL.
-- rqlite has a driver in atoom. Running the contract against it is next in [the plan](plan.md).
+- The contract also passes on rqlite, through the driver of atoom v0.45.0. That test is run by hand (`just test-rqlite`), not in CI yet.
 
 ## Quota and audit together
 
