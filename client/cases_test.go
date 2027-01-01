@@ -75,6 +75,8 @@ func caseTokens(t *testing.T, kind string) client.TokenSource {
 	switch kind {
 	case "":
 		return &counting{}
+	case "fixed":
+		return brokenToken{value: "secret-token-fixed"}
 	case "unusable":
 		return brokenToken{value: "two words"}
 	case "slow":

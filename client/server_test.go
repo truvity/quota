@@ -28,8 +28,9 @@ import (
 
 // behaviour is what the server does with one request (testdata/README.md).
 type behaviour struct {
-	Answer json.RawMessage `json:"answer"`
-	Error  *struct {
+	DelayMs int             `json:"delayMs"`
+	Answer  json.RawMessage `json:"answer"`
+	Error   *struct {
 		Status int    `json:"status"`
 		Code   string `json:"code"`
 		Reason string `json:"reason"`
@@ -123,6 +124,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		b, s.script = s.script[0], s.script[1:]
 	}
 	s.mu.Unlock()
+	time.Sleep(time.Duration(b.DelayMs) * time.Millisecond)
 
 	switch {
 	case !scripted:

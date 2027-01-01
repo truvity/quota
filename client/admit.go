@@ -196,6 +196,7 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 		d.Tries++
 		if err == nil {
 			cancel()
+			c.refusedAgain("") // the token is taken
 			d.Answer, d.Code, d.ServerReason = res, 0, ""
 			d.Work, d.Reason, d.Alert = answered(res)
 			d.Alert = d.Alert || keys
@@ -206,12 +207,28 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			return d, cerr
 		}
 		what, code, reason := classify(tryCtx, err, met)
-		// No verdict of its own: the service wrote no reason and no other code. On a connection that was refused and never
-		// accepted, that may be a call that was not examined.
+		// The service gives a reason with every unavailable of its own: without one, on a connection that was never accepted,
+		// the call was not examined.
+		if what == bare {
+			what = notExamined
+			if met.peers.accepted(met) {
+				what = noAnswer
+			}
+		}
+		// No verdict of its own: the service wrote no reason and no other code.
 		silent := what == noAnswer && reason == ""
 		var refusal connect.Code
-		if silent && met.peers != nil {
-			refusal = met.peers.held(total, met, tryCtx.Err() == nil && (met.answered || met.known))
+		switch {
+		case met.peers == nil:
+		case what == notExamined:
+			var noKeys bool
+			refusal, noKeys = met.peers.held(total, met, tryCtx.Err() == nil)
+			// The listener could not check the calls of this connection: that is no answer, as it is for the calls it did check.
+			if noKeys {
+				what, code, reason = noAnswer, connect.CodeUnavailable, reasonKeys
+			}
+		case silent:
+			refusal, _ = met.peers.held(total, met, false)
 		}
 		deadline, has := caller.Deadline()
 		limit2, _ := tryCtx.Deadline()
@@ -224,37 +241,31 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			return d, cerr
 		}
 
-		switch what {
-		case notExamined:
+		// A call that was not examined, and one without a verdict on a connection that was refused or after such a call: one
+		// repeat on a new connection decides, and without a verdict there either it is a fault.
+		if what == notExamined || silent && (decides || refusal != 0) {
 			if !decides && d.Tries < 2 && total.Err() == nil {
-				decides = true
+				decides, held = true, refusal
+				// For a refused token this repeat is also the one with the token read again.
+				fresh = refusal == connect.CodeUnauthenticated
 				move(c.replace(cn))
 				continue
 			}
 			c.drop(cn)
-			return done(ReasonFault, true)
-		case noAnswer:
-			if silent && (decides || refusal != 0) {
-				if !decides && d.Tries < 2 && total.Err() == nil {
-					decides, held = true, refusal
-					// For a refused token this repeat is also the one with the token read again.
-					fresh = refusal == connect.CodeUnauthenticated
-					move(c.replace(cn))
-					continue
-				}
-				// Still no verdict: the refusal's stands.
-				c.drop(cn)
-				if held == 0 {
-					held = refusal
-				}
-				if held != 0 {
-					d.Code = held
-				}
-				if held == connect.CodeUnauthenticated {
-					_, _ = c.token(total, true)
-				}
-				return done(ReasonFault, true)
+			if held == 0 {
+				held = refusal
 			}
+			if held != 0 {
+				d.Code = held // the refusal's verdict stands
+			}
+			if held == connect.CodeUnauthenticated {
+				_, _ = c.token(total, true)
+			}
+			return done(ReasonFault, true)
+		}
+
+		switch what {
+		case noAnswer:
 			keys = keys || reason == reasonKeys
 			if mayRepeat() {
 				ready, cerr := wait(caller, total, c.pause())
@@ -278,12 +289,19 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			// Not under MaxRepeats: a change of the token refuses many at once, and each of them has to get through. On the kept
 			// connection, unless no call on it was ever accepted: such a connection ends after 16 refusals.
 			if d.Tries < 2 && total.Err() == nil {
+				// A token that stays wrong is not tried twice by every question.
+				if !c.mayRepeatRefused(total) {
+					return done(ReasonFault, true)
+				}
 				if !met.peers.accepted(met) {
 					move(c.replace(cn))
 				}
 				continue
 			}
 			// No repeat is left. The token is still read again, for the next question.
+			if d.Tries >= 2 {
+				c.refusedAgain(token)
+			}
 			_, _ = c.token(total, true)
 			return done(ReasonFault, true)
 		default:
@@ -293,6 +311,42 @@ func (c *Client) ask(caller, total context.Context, req *quotav1alpha1.AdmitRequ
 			return done(ReasonFault, true)
 		}
 	}
+}
+
+// probeEvery is how often a question repeats with a token that a repeat was refused with.
+const probeEvery = time.Second
+
+// refusedAgain records the token that a repeat was refused with; "" forgets it.
+func (c *Client) refusedAgain(token string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stale, c.probed = token, time.Now()
+}
+
+// mayRepeatRefused reports whether a question whose token was refused tries again. Once a repeat was refused too, one question each
+// second does, and every other one ends after its first try, so that a token that stays wrong does not double the load and cost a
+// handshake each time. A source that gives another token ends this at once.
+func (c *Client) mayRepeatRefused(ctx context.Context) bool {
+	c.mu.Lock()
+	stale := c.stale
+	c.mu.Unlock()
+	if stale == "" {
+		return true
+	}
+	now, err := c.token(ctx, true)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err == nil && now != c.stale {
+		c.stale = ""
+	}
+	if c.stale == "" {
+		return true
+	}
+	if time.Since(c.probed) < probeEvery {
+		return false
+	}
+	c.probed = time.Now()
+	return true
 }
 
 // answered reads the service's answer. An outcome that the client does not know is a fault.

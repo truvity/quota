@@ -128,6 +128,36 @@ func TestServerDeadlineBeforeTheCallers(t *testing.T) {
 	}
 }
 
+// switched is a token source whose token is set by the test.
+type switched struct{ token atomic.Value }
+
+func (s *switched) Token(context.Context, bool) (string, error) {
+	t, _ := s.token.Load().(string)
+	return t, nil
+}
+
+// TestNewTokenEndsTheWait: a refused repeat holds the next repeats back for a second, and another token ends that at once.
+func TestNewTokenEndsTheWait(t *testing.T) {
+	s := newServer(t)
+	source := &switched{}
+	source.token.Store("secret-token-old")
+	c := newClient(t, s, client.LetPass, func(cfg *client.Config) { cfg.Tokens = source })
+	refused := failing(401, "unauthenticated", "token")
+	ask := func(want int, script ...behaviour) {
+		t.Helper()
+		s.play(script...)
+		d, err := c.Admit(context.Background(), admitRequest(id))
+		if err != nil || d.Tries != want {
+			t.Errorf("%+v, %v: want %d tries", d, err, want)
+		}
+	}
+	ask(2, refused, refused)
+	ask(1, refused)
+	source.token.Store("secret-token-new")
+	ask(2, refused, refused)
+	ask(1, refused)
+}
+
 // stuck is a token source that does not return until it is let go.
 type stuck struct {
 	calls   atomic.Int32

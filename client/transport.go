@@ -145,7 +145,7 @@ func call[Req, Res any](ctx context.Context, cl *connect.Client[Req, Res], token
 	req.Header().Set("Authorization", "Bearer "+token)
 	res, err := cl.CallUnary(context.WithValue(ctx, observedKey{}, o), req)
 	if o.peers != nil {
-		o.peers.end(o, err == nil)
+		o.peers.end(o, err == nil, refusalReason(err))
 	}
 	if err != nil {
 		return nil, o, err

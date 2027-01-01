@@ -75,7 +75,7 @@ func plain[Req, Res any](ctx context.Context, c *Client, name string, of func(*c
 			var what kind
 			what, code, reason = classify(limited, err, met)
 			switch what {
-			case noAnswer, notExamined:
+			case noAnswer, notExamined, bare:
 				c.drop(cn)
 			case unauthenticated:
 				_, _ = c.token(limited, true) // read again for the next call; this one is not repeated

@@ -9,9 +9,10 @@ import (
 )
 
 // A listener of atoom examines only 16 calls of a connection that has no accepted call yet. After the last refused one it answers
-// those that wait "unavailable", without looking at them, and ends the connection. Such an answer says nothing about the service, and
-// reading it as "no answer" would let a refused caller reach the rule of a meter. So the client remembers, for each connection, whether
-// a call on it was ever accepted and how one was refused.
+// those that wait "unavailable", without a reason and without looking at them, and ends the connection. Every unavailable of the
+// service itself carries a reason. Such an answer says nothing about the service, and reading it as "no answer" would let a refused
+// caller reach the rule of a meter. So the client remembers, for each connection, whether a call on it was ever accepted, how one was
+// refused, and whether one was answered that the service has no token keys.
 
 // maxPeers bounds the connections of one transport that are remembered.
 const maxPeers = 64
@@ -24,9 +25,10 @@ type peers struct {
 }
 
 type peer struct {
-	accepted bool
-	refusal  connect.Code // 0, CodeUnauthenticated or CodePermissionDenied, which wins
-	refused  chan struct{}
+	accepted bool                   // a call got an answer of the service
+	refusal  connect.Code           // 0, CodeUnauthenticated or CodePermissionDenied, which wins
+	keys     bool                   // a call was answered with the reason "keys"
+	told     chan struct{}          // closed at the first refusal or "keys"
 	open     map[*observed]struct{} // the calls on it that have not ended
 }
 
@@ -47,7 +49,7 @@ func (p *peers) join(o *observed, nc net.Conn) {
 				}
 			}
 		}
-		at = &peer{refused: make(chan struct{}), open: map[*observed]struct{}{}}
+		at = &peer{told: make(chan struct{}), open: map[*observed]struct{}{}}
 		p.m[nc] = at
 	}
 	at.open[o] = struct{}{}
@@ -73,26 +75,27 @@ func (p *peers) got(o *observed, nc net.Conn) {
 	p.join(o, nc)
 }
 
-// end records what a call that has ended says about its connection. ok is an answer of the service.
-func (p *peers) end(o *observed, ok bool) {
+// end records what a call that has ended says about its connection. ok is an answer of the service, and reason the one of its error.
+func (p *peers) end(o *observed, ok bool, reason string) {
 	code, sent := o.sentCode()
+	refused := sent && (code == connect.CodeUnauthenticated || code == connect.CodePermissionDenied)
+	keys := sent && code == connect.CodeUnavailable && reason == reasonKeys
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	at := o.peer
-	switch {
-	case ok:
+	if ok {
 		at.accepted = true
-	case sent && (code == connect.CodeUnauthenticated || code == connect.CodePermissionDenied):
-		if at.refusal == 0 {
-			close(at.refused)
-		}
-		if at.refusal != connect.CodePermissionDenied {
-			at.refusal = code
-		}
-		if !o.known {
-			// The calls of all connections are under one entry: an accepted one says nothing about the connection refused now.
-			at.accepted = false
-		}
+	}
+	if (refused || keys) && at.refusal == 0 && !at.keys {
+		close(at.told)
+	}
+	if refused && at.refusal != connect.CodePermissionDenied {
+		at.refusal = code
+	}
+	at.keys = at.keys || keys
+	if (refused || keys) && !o.known {
+		// The calls of all connections are under one entry: an accepted one says nothing about the connection refused now.
+		at.accepted = false
 	}
 	o.over = true
 	delete(at.open, o)
@@ -106,12 +109,13 @@ func (p *peers) accepted(o *observed) bool {
 	return o.peer.accepted
 }
 
-// held is the refusal of the connection of o, when no call on it was ever accepted, and 0 otherwise.
+// held is what is known of the connection of o when no call on it was ever accepted: how a call was refused, and whether the service
+// had no token keys. Both are empty otherwise.
 //
-// An answer for a call that was not examined can arrive before the refusals that ended the connection. A transport reports the
-// connection before it writes a request, so every refused call that the server can have counted is open or ended by now. With wait,
-// held therefore waits for the open calls, until one is a refusal, all have ended, or ctx ends.
-func (p *peers) held(ctx context.Context, o *observed, wait bool) connect.Code {
+// An answer for a call that was not examined can arrive before the answers that ended the connection. A transport reports the
+// connection before it writes a request, so every call that the server can have counted is open or ended by now. With wait, held
+// therefore waits for the open calls, until one of them tells, all have ended, or ctx ends.
+func (p *peers) held(ctx context.Context, o *observed, wait bool) (refusal connect.Code, keys bool) {
 	p.mu.Lock()
 	at := o.peer
 	var others []chan struct{}
@@ -120,14 +124,13 @@ func (p *peers) held(ctx context.Context, o *observed, wait bool) connect.Code {
 			others = append(others, other.ended)
 		}
 	}
-	refused := at.refused
 	p.mu.Unlock()
 
 wait:
 	for _, ended := range others {
 		select {
 		case <-ended:
-		case <-refused:
+		case <-at.told:
 			break wait
 		case <-ctx.Done():
 			break wait
@@ -137,9 +140,9 @@ wait:
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if at.accepted {
-		return 0
+		return 0, false
 	}
-	return at.refusal
+	return at.refusal, at.keys
 }
 
 // conns are the connections that the transport has reported.

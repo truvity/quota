@@ -7,7 +7,7 @@
 - `times`: the client's time values for every case, in milliseconds: `totalMs`, `firstTryMs`, `pauseMs`, `pauseJitterMs`, `alertAfterMs`. They are longer than the record's first guesses, so that a loaded machine does not fail a case.
 - `cases`: each has a `name`, optionally a `description`, the `rule` of the meter for no answer (`refuse` or `letPass`), optionally its own `alertAfterMs`, `maxRepeats` (the repeats after no answer that may be in flight; the client's default when absent) and `token`, and `steps`.
 
-`token` is the token source of the case: absent for one that answers at once and gives a new token when asked to read again; `unusable` for one whose token cannot go into a header; `slow` for one that does not answer within any time of the case.
+`token` is the token source of the case: absent for one that answers at once and gives a new token when asked to read again; `fixed` for one that gives the same token every time; `unusable` for one whose token cannot go into a header; `slow` for one that does not answer within any time of the case.
 
 One case is one client. Its steps are asked one after the other, each question (`Admit`) with an id of its own.
 
@@ -24,7 +24,7 @@ A step:
 | `server` | what the server does with each request it gets, in order |
 | `expect` | what the client must do |
 
-What the server does with one request (exactly one of these):
+What the server does with one request (exactly one of these, and optionally `delayMs`, a wait before it):
 
 | Field | The server |
 |---|---|
@@ -54,7 +54,16 @@ What is expected:
 
 A client decides by what arrived, not by what its library calls a failure: a connection that is dropped, reset or truncated is "no answer" (connect-go calls a reset `canceled`), and a code that a library makes out of an HTTP status is not a code that the server sent. No answer that is not of the contract is "no answer": a bare 502, 503 or 504 is a fault, though a ConnectRPC library may report it as `unavailable`, so the client must look at the body. The one exception is a 503 or 504 whose body did not arrive whole, because the connection broke or the client's own time for the try ended: in this contract the two statuses are only `unavailable` and `deadline_exceeded`, so it is "no answer". Any other status than 200 with a cut-off body is a fault.
 
-atoom's listener does not look at every call of a connection that it has not accepted. A later version says so with the reason `not_examined`; such a call is repeated once on a new connection, outside the limit of repeats, and without a verdict there it is a fault. An older version answers `unavailable` without a reason, so a client remembers for each connection whether a call on it was ever accepted and how one was refused. It has to wait for the calls that are still open on that connection before it decides, because the answer for a call that was not examined can arrive before the refusals.
+## Rules that the cases rest on
+
+- **An accepted connection** is one on which a call got a 200 answer. A client remembers this for each connection, not for each client or transport.
+- **Not examined.** atoom's listener does not look at every call of a connection that it has not accepted. It answers those `unavailable` without a reason (a later version may say `not_examined`), and every `unavailable` of the service itself has a reason. So an `unavailable` without a reason on a connection that was never accepted is a call that was not examined: it is repeated once on a new connection, outside the limit of repeats, and without a verdict there it is a fault. On an accepted connection it is "no answer".
+- **A refused connection.** No answer at all on a connection that was refused and never accepted is treated the same, and the refusal's code is the decision's.
+- **Keys.** A call that was not examined on a connection whose calls were answered with the reason `keys` is "no answer", with the alert of `keys`. The client waits for the calls still open on the connection before it decides, because the answer without a reason can arrive first.
+- **The token.** After `unauthenticated` the token is read again and the question repeated once, on the same connection if it was ever accepted and else on a new one. Once such a repeat was refused too, only one question a second repeats; the others end after one try. A source that gives another token ends that at once.
+- **The caller's deadline.** A try that the deadline limited and that fails when the deadline is past or less than 2 ms away counts as ended by the deadline. A case cannot show this portably; test it in your language.
+- **The pause** between the tries has a random part: by default 50 ms plus or minus 20 ms.
+- **A long spell** of no answer is an alert only after `alertAfterMs` and three questions or more without one between them that was answered.
 
 The server compresses an error's body with gzip when the request accepts that.
 

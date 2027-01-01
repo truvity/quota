@@ -41,7 +41,7 @@
       "name": "unavailable twice, refuse",
       "rule": "refuse",
       "steps": [{
-        "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+        "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
         "expect": { "work": false, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable", "connections": ["new", "new"] }
       }]
     },
@@ -49,7 +49,7 @@
       "name": "unavailable twice, let pass",
       "rule": "letPass",
       "steps": [{
-        "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+        "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
         "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "code": "unavailable" }
       }]
     },
@@ -193,7 +193,7 @@
       "name": "the repeat is answered after unavailable",
       "rule": "refuse",
       "steps": [{
-        "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "answer": { "outcome": "OUTCOME_ADMITTED" } }],
+        "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "answer": { "outcome": "OUTCOME_ADMITTED" } }],
         "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 2, "connections": ["new", "new"] }
       }]
     },
@@ -220,7 +220,7 @@
         { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1, "connections": ["new"] } },
         { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1, "connections": ["kept"] } },
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "answer": { "outcome": "OUTCOME_ADMITTED" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "answer": { "outcome": "OUTCOME_ADMITTED" } }],
           "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 2, "connections": ["kept", "new"] }
         },
         { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1, "connections": ["kept"] } }
@@ -231,7 +231,7 @@
       "rule": "letPass",
       "steps": [
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         },
         { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1, "connections": ["new"] } }
@@ -296,7 +296,7 @@
       "name": "unauthenticated, then no answer: still refused",
       "rule": "letPass",
       "steps": [{
-        "server": [{ "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }, { "error": { "status": 503, "code": "unavailable" } }],
+        "server": [{ "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
         "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2 }
       }]
     },
@@ -304,7 +304,7 @@
       "name": "no answer, then unauthenticated: refused, with no third try",
       "rule": "letPass",
       "steps": [{
-        "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }],
+        "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }],
         "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2 }
       }]
     },
@@ -312,7 +312,7 @@
       "name": "no answer, then a fault",
       "rule": "letPass",
       "steps": [{
-        "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 403, "code": "permission_denied", "reason": "rule" } }],
+        "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 403, "code": "permission_denied", "reason": "rule" } }],
         "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2 }
       }]
     },
@@ -381,16 +381,16 @@
       "alertAfterMs": 200,
       "steps": [
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         },
         {
           "waitMs": 300,
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         },
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": true, "tries": 2 }
         }
       ]
@@ -400,15 +400,15 @@
       "rule": "letPass",
       "steps": [
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         },
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         },
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         }
       ]
@@ -419,21 +419,21 @@
       "alertAfterMs": 200,
       "steps": [
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         },
         {
           "waitMs": 300,
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         },
         { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1 } },
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         },
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2 }
         }
       ]
@@ -577,9 +577,57 @@
         { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1 } },
         { "server": [{ "error": { "status": 403, "code": "permission_denied", "reason": "rule" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } },
         {
-          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+          "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable", "reason": "store" } }],
           "expect": { "work": true, "reason": "no_answer", "alert": false, "tries": 2, "connections": ["kept", "new"] }
         }
+      ]
+    },
+    {
+      "name": "unavailable without a reason before anything was accepted is not examined",
+      "description": "Also when no refusal was seen: the service gives a reason with every unavailable of its own.",
+      "rule": "letPass",
+      "steps": [{
+        "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "error": { "status": 503, "code": "unavailable" } }],
+        "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2, "code": "unavailable", "connections": ["new", "new"] }
+      }]
+    },
+    {
+      "name": "not examined on a connection that was answered with keys is no answer",
+      "description": "The two questions share a connection that nothing was accepted on. The answer with the reason keys arrives after the one without a reason, and the client waits for it.",
+      "rule": "letPass",
+      "steps": [
+        { "server": [{ "error": { "status": 400, "code": "invalid_argument", "reason": "meter" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1 } },
+        {
+          "atOnce": 2,
+          "server": [
+            { "delayMs": 150, "error": { "status": 503, "code": "unavailable", "reason": "keys" } },
+            { "error": { "status": 503, "code": "unavailable" } },
+            { "error": { "status": 503, "code": "unavailable", "reason": "keys" } },
+            { "error": { "status": 503, "code": "unavailable", "reason": "keys" } }
+          ],
+          "expect": { "work": true, "reason": "no_answer", "alert": true, "tries": 4 }
+        }
+      ]
+    },
+    {
+      "name": "the token repeat on an accepted connection stays on it",
+      "rule": "refuse",
+      "steps": [
+        { "server": [{ "answer": { "outcome": "OUTCOME_ADMITTED" } }], "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 1 } },
+        {
+          "server": [{ "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }, { "answer": { "outcome": "OUTCOME_ADMITTED" } }],
+          "expect": { "work": true, "reason": "admitted", "alert": false, "tries": 2, "freshToken": true, "connections": ["kept", "kept"] }
+        }
+      ]
+    },
+    {
+      "name": "a token that stays wrong is repeated once a second",
+      "rule": "letPass",
+      "token": "fixed",
+      "steps": [
+        { "server": [{ "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }, { "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2 } },
+        { "server": [{ "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 1, "code": "unauthenticated" } },
+        { "waitMs": 1100, "server": [{ "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }, { "error": { "status": 401, "code": "unauthenticated", "reason": "token" } }], "expect": { "work": false, "reason": "fault", "alert": true, "tries": 2 } }
       ]
     },
     {
@@ -615,7 +663,7 @@
     {
       "name": "the caller's cancel during the repeat",
       "rule": "letPass",
-      "steps": [{ "cancelAfterMs": 400, "server": [{ "error": { "status": 503, "code": "unavailable" } }, { "hang": true }], "expect": { "cancelled": true, "work": false, "tries": 2 } }]
+      "steps": [{ "cancelAfterMs": 400, "server": [{ "error": { "status": 503, "code": "unavailable", "reason": "store" } }, { "hang": true }], "expect": { "cancelled": true, "work": false, "tries": 2 } }]
     }
   ]
 }

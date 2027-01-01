@@ -120,6 +120,8 @@ type Client struct {
 	noAnswerSince time.Time     // the start of the unbroken run of questions without an answer
 	noAnswers     int           // the questions in that run; 0 while there is an answer
 	reads         [2]*tokenRead // the calls of the token source that run: the plain one and the one for a refused token
+	stale         string        // the token that a repeat was refused with, or ""
+	probed        time.Time     // when a question last repeated with it
 }
 
 // New checks the configuration. It does not connect.
