@@ -19,7 +19,7 @@ Status: accepted, 2027-01-01. Nothing of it is released yet. It partly supersede
 - **It is the normal way for every product, in Go too.** The product holds a thin client ([below](#what-the-product-does)).
 - **It is a new program, `cmd/quota-service`,** over the same block ([0007](0007-quota-is-a-block.md)). The rules of admission are not written twice. `quota-sidecar` keeps its promise to open no network port for its services ([0008](0008-the-sidecars-deployment-shape.md)).
 - **The library and the sidecar stay supported.** The sidecar goes when its last user has moved. The library stays for a program that has no place for a service that runs all the time, such as a function or a single host.
-- **It and audit's receiver never call each other.** The product asks quota before the work and reports the use to audit after it.
+- **It and audit's receiver ([audit's record 0052](https://github.com/truvity/audit/blob/master/docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)) never call each other.** The product asks quota before the work and reports the use to audit after it.
 - **It holds no balance.** Paid credits, if they come, live in the product's own database, in one step with the work.
 - **Kubernetes only for now.** The sign-in needs a token that Kubernetes issues. On one machine or in a function, use the library.
 
