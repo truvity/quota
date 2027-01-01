@@ -1,9 +1,10 @@
 # Automatic releases. A person declares a version by writing its heading in
-# CHANGELOG.md (`## v0.1.0`, newer than the newest tag, in a `chore(changelog)`
-# pull request); when that merges, the shared workflow cuts exactly that tag on
-# master's tip, with no hand-pushed tag. With `## Unreleased` on top, it cuts
-# the next patch: weekly, or at once for a push whose merged pull request is a
-# `fix:` or carries the `security` label.
+# CHANGELOG.md (`## v0.1.0`, the very next version after the newest tag) in a
+# pull request of its own that changes only that file, titled
+# `chore: release vX.Y.Z`; when that merges, the shared workflow cuts exactly
+# that tag on master's tip at once, with no hand-pushed tag. Without such a
+# heading it cuts the next patch: weekly, or at once for a push whose merged
+# pull request is a `fix:` or carries the `security` label.
 #
 # DOUBLY GUARDED, off by default: the issuer must be configured for the
 # organisation AND vars.AUTO_RELEASE must be "true". The v* tag ruleset must
