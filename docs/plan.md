@@ -35,8 +35,8 @@ In order. Each step is one pull request or a few. A step that needs an atoom or 
 In this order.
 
 1. **0.6.0:** the sidecar's log lines, its telemetry, and a current atoom.
-2. **0.7.0:** one helper program beside a product that is not written in Go, with the queue inside and the sender's name set once.
-3. **0.8.0:** names and ids are the ones that audit takes, next to audit's release.
+2. **0.7.0:** names and ids are the ones that audit takes, next to audit's release.
+3. **0.8.0:** one helper program beside a product that is not written in Go, with the queue inside and the sender's name set once.
 4. **Later:** the time of use in the emit call.
 
 ## Open

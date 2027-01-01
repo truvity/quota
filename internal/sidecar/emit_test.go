@@ -169,7 +169,7 @@ func TestEmitKit(t *testing.T) {
 	}
 	start(t, path, &Deps{Emitter: e, EmitRules: conformance.Rules()}, append([]string{"--services", "emit"}, emitArgs(writeTable(t, tableJSON))...)...)
 	var out bytes.Buffer
-	res, err := conformance.Run(context.Background(), conformance.Target{Client: emitClient(path), Sink: sink}, &out)
+	res, err := conformance.Run(context.Background(), conformance.Target{Client: emitClient(path), Sink: sink, HTTP: socket.Client(path), URL: "http://sidecar"}, &out)
 	t.Log("\n" + out.String())
 	if err != nil {
 		t.Fatal(err)

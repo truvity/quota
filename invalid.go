@@ -11,7 +11,7 @@ const (
 	ReasonProduct = "product"  // no Plan for the product
 	ReasonMeter   = "meter"    // the product's Plan has no line for the meter
 	ReasonScope   = "scope"    // the scope is not the line's, or not customer or organization
-	ReasonScopeID = "scope_id" // the scope id is empty, too long, or has a space, a slash or a non-ASCII byte
+	ReasonScopeID = "scope_id" // the scope id is empty, too long, has a character that an id may not have, or is an address or a pseudonym
 	ReasonAmount  = "amount"   // an amount below 1 or above MaxCeiling
 	ReasonID      = "id"       // an operation id that is not a canonical lower-case UUIDv7, or nothing to make one from (OperationIDFor)
 	ReasonIDTime  = "id_time"  // an operation id whose time is too far ahead of the clock (IDSkew) or behind it (IDMaxAge)

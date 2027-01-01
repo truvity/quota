@@ -19,23 +19,8 @@ const DefaultMargin = 7 * 24 * time.Hour
 // the last N requests on it may count twice, which is accepted (docs/decisions/0004). WithIDMaxAge changes it, up to the margin.
 const DefaultIDMaxAge = time.Hour
 
-const (
-	maxKeyBytes = 512 // the longest key of atoom's store port
-	maxIDBytes  = 128 // of a scope id
-)
-
-// validPart is true for an identifier that may be a part of a store key: opaque, printable ASCII, no space and no slash.
-func validPart(s string) bool {
-	if s == "" || len(s) > maxIDBytes {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if c := s[i]; c <= ' ' || c >= 0x7f || c == '/' {
-			return false
-		}
-	}
-	return true
-}
+// maxKeyBytes is the longest key of atoom's store port.
+const maxKeyBytes = 512
 
 // AdmitRequest is one attempt of one operation.
 type AdmitRequest struct {

@@ -58,8 +58,8 @@ func (q *Quota) Usage(ctx context.Context, r UsageRequest) ([]MeterUsage, error)
 	if r.Scope != ScopeCustomer && r.Scope != ScopeOrganization {
 		return nil, invalid(ReasonScope, "scope", "scope %q must be customer or organization", string(r.Scope))
 	}
-	if !validPart(r.ScopeID) {
-		return nil, invalid(ReasonScopeID, "scope_id", "scope id is empty, too long or has a space, a slash or a non-ASCII byte")
+	if !validScopeID(r.ScopeID) {
+		return nil, invalid(ReasonScopeID, "scope_id", "%s", scopeIDRule)
 	}
 	at := r.At
 	if at.IsZero() {

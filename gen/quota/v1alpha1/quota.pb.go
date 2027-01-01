@@ -9,7 +9,7 @@
 //   invalid_argument     product     the product has no Plan
 //   invalid_argument     meter       the product's Plan has no line for the meter
 //   invalid_argument     scope       the scope is unset, is not customer or organization, or is not the scope of the meter's line
-//   invalid_argument     scope_id    empty, longer than 128 octets, or with a space, a slash or a non-ASCII octet
+//   invalid_argument     scope_id    empty, longer than 128, with a character other than A-Z a-z 0-9 . _ : + = @ ~ * -, or an e-mail address or a pseudonym
 //   invalid_argument     amount      below 1 or above 2^53-1
 //   invalid_argument     id          not a canonical lower-case UUIDv7
 //   invalid_argument     id_time     the time of the id is too far ahead of the clock (2 minutes) or too far behind it (1 hour by default)
@@ -207,7 +207,7 @@ type AdmitRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Product       string                 `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`                        // the product whose Plan holds the meter
 	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // the scope of the meter's line; a request with another scope is refused (reason scope), so one meter is never counted by customer and by organization
-	ScopeId       string                 `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`         // the customer id or the organization id: opaque, never personal data; 1 to 128 printable ASCII octets, no space and no slash
+	ScopeId       string                 `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`         // the customer id or the organization id: opaque, never personal data; 1 to 128 of A-Z a-z 0-9 . _ : + = @ ~ * -, and neither an e-mail address nor a pseudonym
 	Meter         string                 `protobuf:"bytes,4,opt,name=meter,proto3" json:"meter,omitempty"`                            // a meter of the product's Plan
 	Amount        int64                  `protobuf:"varint,5,opt,name=amount,proto3" json:"amount,omitempty"`                         // the units of this attempt, 1 to 2^53-1
 	Id            string                 `protobuf:"bytes,6,opt,name=id,proto3" json:"id,omitempty"`                                  // the operation id and the idempotency key: a canonical lower-case UUIDv7 that the caller makes once and keeps for every retry; its time picks the period

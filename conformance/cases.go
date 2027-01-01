@@ -354,6 +354,8 @@ func admitRefusals(ctx context.Context, k *Kit) error {
 		{"scope id with a slash", func(m *pb.AdmitRequest) { m.ScopeId = "a/b" }, quota.ReasonScopeID, "scope_id"},
 		{"scope id with a space", func(m *pb.AdmitRequest) { m.ScopeId = "a b" }, quota.ReasonScopeID, "scope_id"},
 		{"scope id of 129 octets", func(m *pb.AdmitRequest) { m.ScopeId = strings.Repeat("x", 129) }, quota.ReasonScopeID, "scope_id"},
+		{"scope id with another sign", func(m *pb.AdmitRequest) { m.ScopeId = "a#b" }, quota.ReasonScopeID, "scope_id"},
+		{"scope id that is an address", func(m *pb.AdmitRequest) { m.ScopeId = "name@example.com" }, quota.ReasonScopeID, "scope_id"},
 		{"scope id not ASCII", func(m *pb.AdmitRequest) { m.ScopeId = "café" }, quota.ReasonScopeID, "scope_id"},
 		{"amount 0", func(m *pb.AdmitRequest) { m.Amount = 0 }, quota.ReasonAmount, "amount"},
 		{"amount below 0", func(m *pb.AdmitRequest) { m.Amount = -1 }, quota.ReasonAmount, "amount"},

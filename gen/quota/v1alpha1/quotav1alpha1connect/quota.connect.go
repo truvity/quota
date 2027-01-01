@@ -9,7 +9,7 @@
 //   invalid_argument     product     the product has no Plan
 //   invalid_argument     meter       the product's Plan has no line for the meter
 //   invalid_argument     scope       the scope is unset, is not customer or organization, or is not the scope of the meter's line
-//   invalid_argument     scope_id    empty, longer than 128 octets, or with a space, a slash or a non-ASCII octet
+//   invalid_argument     scope_id    empty, longer than 128, with a character other than A-Z a-z 0-9 . _ : + = @ ~ * -, or an e-mail address or a pseudonym
 //   invalid_argument     amount      below 1 or above 2^53-1
 //   invalid_argument     id          not a canonical lower-case UUIDv7
 //   invalid_argument     id_time     the time of the id is too far ahead of the clock (2 minutes) or too far behind it (1 hour by default)
