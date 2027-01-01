@@ -295,7 +295,7 @@ func TestMaxRepeats(t *testing.T) {
 					if len(firsts) == questions {
 						close(arrived)
 					}
-					return failing(503, "unavailable", "")
+					return failing(503, "unavailable", "store")
 				}
 				return behaviour{Hang: true} // a repeat holds its place until the question's time is over
 			}
@@ -443,7 +443,7 @@ func TestConcurrent(t *testing.T) {
 	for i := range 200 {
 		switch i % 10 {
 		case 3:
-			script = append(script, failing(503, "unavailable", ""))
+			script = append(script, failing(503, "unavailable", "store"))
 		case 7:
 			script = append(script, failing(401, "unauthenticated", "token"))
 		default:

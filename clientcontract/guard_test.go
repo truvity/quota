@@ -31,11 +31,14 @@ import (
 
 // guard is atoom's own network listener in front of nothing: it refuses every call, by the authenticator or by the rule. It examines
 // 16 calls of a connection that has no accepted call, and answers the others "unavailable" without looking at them.
-type guard struct{ unauthenticated bool }
+type guard struct{ unauthenticated, keys bool }
 
 // Authenticate implements [socket.Authenticator]. It takes a random moment, so that the answers arrive in many orders.
 func (g guard) Authenticate(context.Context, http.Header, *tls.ConnectionState) (socket.Workload, error) {
 	time.Sleep(mrand.N(3 * time.Millisecond)) //nolint:gosec // spreading the order, not a secret
+	if g.keys {
+		return socket.Workload{}, errors.New(socket.DetailKeys)
+	}
 	if g.unauthenticated {
 		return socket.Workload{}, errors.New("expired")
 	}
@@ -159,5 +162,113 @@ func TestRefusedCallerNeverReachesTheRule(t *testing.T) {
 				t.Logf("repeats %d: %d questions ended without a reason from the server", repeats, unexamined.Load())
 			})
 		}
+	}
+}
+
+// asker is a client of the listener, and one question of it about the meter that lets work pass. dials counts its connections.
+func asker(t *testing.T, url string, roots *x509.CertPool, times client.Times, dials *atomic.Int32) func(context.Context, int) (client.Decision, error) {
+	t.Helper()
+	c, err := client.New(client.Config{
+		BaseURL: url,
+		NewTransport: func() http.RoundTripper {
+			return &http.Transport{
+				TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}, ForceAttemptHTTP2: true,
+				DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+					dials.Add(1)
+					return (&net.Dialer{}).DialContext(ctx, network, address)
+				},
+			}
+		},
+		Tokens:   staticToken{},
+		Times:    times,
+		NoAnswer: map[string]client.Rule{"links-created": client.LetPass},
+		Hooks:    client.Hooks{Decided: func(context.Context, client.Event) {}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(ctx context.Context, i int) (client.Decision, error) {
+		return c.Admit(ctx, &thin.AdmitRequest{
+			Product: "example", Scope: thin.Scope_SCOPE_CUSTOMER, ScopeId: "customer-sample-1", Meter: "links-created", Amount: 1,
+			Id: newID(i),
+		})
+	}
+}
+
+// TestRefusedCallerWithCallersThatGiveUp: a third of the callers give up before a verdict arrives. The others still never pass.
+func TestRefusedCallerWithCallersThatGiveUp(t *testing.T) {
+	url, roots := listen(t, guard{})
+	var dials, passed atomic.Int32
+	for range 20 {
+		ask := asker(t, url, roots, client.Times{Total: 3 * time.Second, FirstTry: 1500 * time.Millisecond}, &dials)
+		var wg sync.WaitGroup
+		for i := range 60 {
+			wg.Go(func() {
+				ctx := context.Background()
+				if i < 20 {
+					var stop context.CancelFunc
+					ctx, stop = context.WithTimeout(ctx, 6*time.Millisecond)
+					defer stop()
+				}
+				if d, _ := ask(ctx, i); d.Work {
+					passed.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+	}
+	if passed.Load() != 0 {
+		t.Errorf("%d questions let work pass", passed.Load())
+	}
+}
+
+// TestWrongTokenDoesNotDialForEachQuestion: questions one after the other with a token that stays wrong.
+func TestWrongTokenDoesNotDialForEachQuestion(t *testing.T) {
+	url, roots := listen(t, guard{unauthenticated: true})
+	var dials atomic.Int32
+	ask := asker(t, url, roots, client.Times{Total: 3 * time.Second, FirstTry: 1500 * time.Millisecond}, &dials)
+	const questions = 64
+	start, tries := time.Now(), 0
+	for i := range questions {
+		d, err := ask(context.Background(), i)
+		if err != nil || d.Work || d.Reason != client.ReasonFault {
+			t.Fatalf("question %d: %+v, %v", i, d, err)
+		}
+		tries += d.Tries
+	}
+	// One connection for each 16 refusals, and one more for each repeat, of which there is one at once and one a second.
+	seconds := int(time.Since(start)/time.Second) + 1
+	if n := int(dials.Load()); n > questions/16+1+2*seconds {
+		t.Errorf("%d connections for %d questions in %ds", n, questions, seconds)
+	}
+	if tries > questions+seconds {
+		t.Errorf("%d requests for %d questions in %ds", tries, questions, seconds)
+	}
+	t.Logf("%d connections, %d requests", dials.Load(), tries)
+}
+
+// TestNoTokenKeysIsNoAnswer: the listener has no token keys. It says so for the calls it looks at and nothing for the others, and
+// both are "no answer", with its alert.
+func TestNoTokenKeysIsNoAnswer(t *testing.T) {
+	url, roots := listen(t, guard{keys: true})
+	var dials, wrong atomic.Int32
+	var last atomic.Value
+	const rounds, atOnce = 25, 40
+	for range rounds {
+		ask := asker(t, url, roots, client.Times{Total: 3 * time.Second, FirstTry: 1500 * time.Millisecond}, &dials)
+		var wg sync.WaitGroup
+		for i := range atOnce {
+			wg.Go(func() {
+				d, err := ask(context.Background(), i)
+				if err != nil || !d.Work || d.Reason != client.ReasonNoAnswer || !d.Alert {
+					wrong.Add(1)
+					last.Store(d)
+				}
+			})
+		}
+		wg.Wait()
+	}
+	if wrong.Load() != 0 {
+		t.Errorf("%d of %d questions were not no answer with an alert (%+v)", wrong.Load(), rounds*atOnce, last.Load())
 	}
 }

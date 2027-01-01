@@ -15,8 +15,8 @@ const (
 	reasonID     = "id"      // invalid_argument: not a canonical UUIDv7
 	reasonIDTime = "id_time" // invalid_argument: the time of the id is out of range
 
-	// unavailable: the listener did not look at this call, because it was ending the connection. A later atoom sends it; an older one
-	// sends no reason (peers.go).
+	// unavailable: the listener did not look at this call, because it was ending the connection. A later atoom may send it; the one
+	// of today sends no reason (peers.go).
 	reasonNotExamined = "not_examined"
 )
 
@@ -30,6 +30,7 @@ const (
 	noAnswer        kind = iota + 1 // nothing in time, a broken connection, or the server's unavailable or deadline_exceeded
 	unauthenticated                 // the token was refused
 	notExamined                     // the listener did not look at the call
+	bare                            // unavailable without a reason: not examined, unless the connection was accepted
 	fault                           // everything else
 )
 
@@ -52,8 +53,11 @@ func classify(tryCtx context.Context, err error, o *observed) (kind, connect.Cod
 	if code, ok := o.sentCode(); ok {
 		switch code {
 		case connect.CodeUnavailable:
-			if reason == reasonNotExamined {
+			switch reason {
+			case reasonNotExamined:
 				return notExamined, code, reason
+			case "":
+				return bare, code, reason
 			}
 			return noAnswer, code, reason
 		case connect.CodeDeadlineExceeded:
