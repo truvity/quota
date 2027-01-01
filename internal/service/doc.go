@@ -33,6 +33,9 @@
 //	keys      the keys of the callers' tokens cannot be had (unavailable)
 //	deadline  the call's time passed (deadline_exceeded)
 //
+// A store call that panics is answered internal, on every call and every meter: no fail mode decides it, and it is not counted as a
+// store that gave no answer.
+//
 // The one answer without a reason is atom's listener's "not examined" (unavailable), which says that the call was not looked at and
 // can be repeated on a new connection.
 //
@@ -42,7 +45,7 @@
 //
 // The log is on stderr, each kind of line at most once a minute: the store gives no answer, answers again, an admission flagged, a
 // refusal at the ceiling, a refused caller, the marker missing. Telemetry is atoom.id/otel: the counters quota.decisions,
-// quota.store.failures and quota.refusals (reason), and atoom's counters of the ports.
+// quota.store.failures, quota.store.panics and quota.refusals (reason), and atoom's counters of the ports.
 //
 // On SIGINT or SIGTERM /readyz answers 503, the listener stops, and the running calls finish in atoom's grace of 5 seconds. The pause
 // between the two, in which a cluster takes the pod out of its Service, is the installation's (a preStop sleep). The exit status is 0 on

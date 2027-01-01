@@ -143,8 +143,11 @@ func TestStoreCallsAreBounded(t *testing.T) {
 	}
 }
 
-// panics is quota.Memory whose adds and writes of items panic.
-type panics struct{ *quota.Memory }
+// panics is quota.Memory whose adds and writes of items panic, and its reads of items when reads says so.
+type panics struct {
+	*quota.Memory
+	reads *atomic.Bool
+}
 
 func (panics) Add(context.Context, string, int64, int64, time.Time, string) (quota.AddResult, error) {
 	panic("the key of c-secret")
@@ -152,23 +155,54 @@ func (panics) Add(context.Context, string, int64, int64, time.Time, string) (quo
 
 func (panics) PutItem(context.Context, string, []byte) error { panic("the key of c-secret") }
 
-func TestAPanicInAStoreCallEndsTheCallOnly(t *testing.T) {
+func (p panics) GetItem(ctx context.Context, key string) ([]byte, bool, error) {
+	if p.reads.Load() {
+		panic("the key of c-secret")
+	}
+	return p.Memory.GetItem(ctx, key)
+}
+
+// A panic is no silent store: no fail mode decides it, so a request that always panics is never let pass.
+func TestAPanicInAStoreCallIsInternal(t *testing.T) {
 	e := newEnv(t)
 	limits := quota.NewMemory()
 	withMarker(limits)
-	in := e.ready(t, service.Deps{Counter: panics{quota.NewMemory()}, LimitItems: panics{limits}})
+	reads := &atomic.Bool{}
+	in := e.ready(t, service.Deps{Counter: panics{quota.NewMemory(), &atomic.Bool{}}, LimitItems: panics{limits, reads}})
 	c := e.client(t, in, e.good(t, "both"))
-	res, err := c.Admit(context.Background(), admitRequest(product, meterClosed, "c1", newID()))
-	if err != nil || res.Msg.GetOutcome() != pb.Outcome_OUTCOME_UNAVAILABLE {
-		t.Fatal(res, err)
+	admit := func(meter string) {
+		t.Helper()
+		res, err := c.Admit(context.Background(), admitRequest(product, meter, "c1", newID()))
+		if err == nil {
+			t.Fatalf("%s: answered %v, flagged %v", meter, res.Msg.GetOutcome(), res.Msg.GetFlagged())
+		}
+		wantRefused(t, err, connect.CodeInternal, "internal")
 	}
-	wantRefused(t, setLimit(context.Background(), c, 1), connect.CodeUnavailable, "store")
+	calls := 0
+	for _, meter := range []string{meterOpen, meterClosed} { // the add panics
+		admit(meter)
+		calls++
+	}
+	wantRefused(t, setLimit(context.Background(), c, 1), connect.CodeInternal, "internal")
+	calls++
+	reads.Store(true) // the read of the limit panics
+	admit(meterOpen)
+	calls++
+	for _, call := range fiveCalls[2:] {
+		wantRefused(t, call.do(context.Background(), c, product), connect.CodeInternal, "internal")
+		calls++
+	}
 	if s := in.probe(t, "/livez"); s != http.StatusOK {
 		t.Fatal(s)
 	}
 	log := logged(in)
-	if strings.Count(log, "a store call panicked") != 2 || strings.Contains(log, "c-secret") {
+	if strings.Count(log, "a store call panicked") != calls || strings.Contains(log, "c-secret") {
 		t.Fatal(log)
+	}
+	for _, line := range []string{"admitted without the store's answer", "the store gives no answer", "refused a call as malformed"} {
+		if strings.Contains(log, line) {
+			t.Errorf("the service logged %q", line)
+		}
 	}
 }
 

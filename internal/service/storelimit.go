@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -213,8 +214,10 @@ var (
 	_ quota.Limits  = bounded{}
 )
 
-// errStorePanic is what a store call that panicked returns.
-var errStorePanic = errors.New("quota-service: a store call panicked")
+// errStorePanic is what a store call that panicked returns. It is an ErrInvalid on purpose: a bug, not a store that does not answer,
+// so that no line's fail mode decides it (a request that always panics would always be let pass on an open meter) and the caller is
+// answered internal.
+var errStorePanic = fmt.Errorf("%w: quota-service: a store call panicked", quota.ErrInvalid)
 
 // budgetOf is the budget of ctx, or one of limit from now.
 func budgetOf(ctx context.Context, limit time.Duration) budget {
