@@ -45,9 +45,12 @@ if !d.Work {
 - **The id is the caller's:** one for one piece of work, the same on every repeat ([the guide](../docs/integrating.md#one-id-counts-for-one-piece-of-work)). Say `client.IDFromCustomer()` when it came from the customer.
 - **A meter needs a rule for no answer.** There is no default.
 - **`NewTransport` must return a new pool of connections.** The repeat goes out on it, and it is kept from then on. A factory that hands out one transport is refused by `New`.
-- **`SetLimit`, `GetLimit`, `DeleteLimit` and `Usage`** are plain calls under the caller's context, with no repeat. Their error is a `*connect.Error` with the service's code and the reason word only.
+- **A caller's own deadline or cancel is the caller's:** `Admit` returns its error, and the work must not start.
+- **At most 8 repeats are in flight** (`MaxRepeats`). Above that the first try alone decides.
+- **`OperationIDFor`** makes the id from the customer's id and the content of the work, with the results of `quota.OperationIDFor`.
+- **`SetLimit`, `GetLimit`, `DeleteLimit` and `Usage`** are plain calls under the caller's context, with no repeat, and with a limit of 2 seconds when the context has no deadline. Their error is a `*connect.Error` with the code and the reason word only.
 - **Log and count through `Hooks`.** No error and no hook holds a token, a customer id or an operation id.
-- **"No answer" for longer than five minutes** is measured across the questions of one `Client`. Use one for the process.
+- **"No answer" for longer than five minutes, over three questions or more,** is measured across the questions of one `Client`. Use one for the process.
 
 ## The messages
 

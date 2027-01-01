@@ -10,8 +10,9 @@ import (
 	quotav1alpha1 "github.com/truvity/quota/client/gen/quotaclient/v1alpha1"
 )
 
-// The plain calls: one request with the sign-in, under the caller's context, and no repeat. A caller that gets no answer to a write
-// does not know whether it was done; record 0011 says how the writer of limits repeats.
+// The plain calls: one request with the sign-in, under the caller's context, and no repeat. A context without a deadline gets the
+// Plain time, 2 seconds by default. A caller that gets no answer to a write does not know whether it was done; record 0011 says how
+// the writer of limits repeats.
 //
 // The error is the caller's context error, or a *connect.Error with the service's code and a message that holds the call and the
 // reason word only.
@@ -49,24 +50,36 @@ func plain[Req, Res any](ctx context.Context, c *Client, name string, of func(*c
 	cn := c.current()
 	defer c.release(cn)
 
+	limited := ctx
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		limited, cancel = context.WithTimeout(ctx, c.times.Plain)
+		defer cancel()
+	}
+
 	var (
 		res    *Res
 		code   connect.Code
 		reason string
 		err    error
 	)
-	token, terr := c.token(ctx, false)
-	if terr != nil {
+	token, terr := c.token(limited, false)
+	if !encodes(req) {
+		code, err = connect.CodeInternal, errNotEncoded
+	} else if terr != nil {
 		// As for a refused token: the call cannot be made.
 		code, err = connect.CodeUnauthenticated, terr
-	} else if res, err = call(ctx, of(cn), token, req); err != nil {
-		var what kind
-		what, code, reason = classify(ctx, err)
-		switch what {
-		case noAnswer:
-			c.drop(cn)
-		case unauthenticated:
-			_, _ = c.token(ctx, true) // read again for the next call; this one is not repeated
+	} else {
+		var met *observed
+		if res, met, err = call(limited, of(cn), token, req); err != nil {
+			var what kind
+			what, code, reason = classify(limited, err, met)
+			switch what {
+			case noAnswer:
+				c.drop(cn)
+			case unauthenticated:
+				_, _ = c.token(limited, true) // read again for the next call; this one is not repeated
+			}
 		}
 	}
 	if c.hooks.Called != nil {
