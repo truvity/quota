@@ -122,6 +122,9 @@ func TestOneCopyKilledInTheMiddle(t *testing.T) {
 		}
 	}
 	t.Logf("%d calls of 80 were repeated after the kill", lost)
+	if lost == 0 {
+		t.Fatal("the kill lost no call: the test showed nothing about repeats")
+	}
 	if used := s.b.used(t, meterClosed, "c1"); admitted != 1 || used != 100 {
 		t.Fatalf("admitted %d, used %d; want 1 and 100", admitted, used)
 	}
