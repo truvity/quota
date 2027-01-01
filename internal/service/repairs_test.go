@@ -82,8 +82,13 @@ func TestInitLimitsAndItsWayBack(t *testing.T) {
 	if err := os.WriteFile(other, []byte(`{"kind":"QuotaPlan","product":"other","lines":[{"meter":"tokens","period":"month","ceiling":1,"scope":"customer","fail":"closed"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The one table is reached as the limits' to write, and as the counters' to remove: the mistake that --remove is the way back from.
 	run := func(plan string, extra ...string) (int, string) {
-		return command(t, append([]string{"init-limits", "--limits-store-socket", path, "--plan", plan}, extra...)...)
+		socket := "--limits-store-socket"
+		if len(extra) > 0 && extra[0] == "--remove" {
+			socket = "--store-socket"
+		}
+		return command(t, append([]string{"init-limits", socket, path, "--plan", plan}, extra...)...)
 	}
 	marker := func() string {
 		v, _, _ := mem.GetItem(context.Background(), service.MarkerKey)
@@ -98,6 +103,16 @@ func TestInitLimitsAndItsWayBack(t *testing.T) {
 	for _, extra := range [][]string{nil, {"--remove"}} {
 		if s, out := run(other, extra...); s != 1 || marker() != service.MarkerValue(product) {
 			t.Fatalf("another product's %v: %d %s", extra, s, out)
+		}
+	}
+	for _, args := range [][]string{
+		{"--remove", "--limits-store-socket", path},
+		{"--remove", "--store-socket", path, "--limits-store-socket", path},
+		{"--store-socket", path},
+	} {
+		s, out := command(t, append([]string{"init-limits", "--plan", e.planFile}, args...)...)
+		if s != 2 || marker() != service.MarkerValue(product) {
+			t.Fatalf("%v: %d %s", args, s, out)
 		}
 	}
 	if s, out := run(e.planFile, "--remove"); s != 0 || marker() != "" {
@@ -191,14 +206,14 @@ func TestTheHealthPortIsHeldSmall(t *testing.T) {
 		t.Fatalf("a large header: %d", res.StatusCode)
 	}
 
-	// Connections that say nothing take every place, and lose it after the header's time.
+	// Connections that say nothing do not keep a probe from its answer.
 	var idle []net.Conn
 	defer func() {
 		for _, c := range idle {
 			_ = c.Close()
 		}
 	}()
-	for range 40 {
+	for range 900 {
 		c, err := net.Dial("tcp", in.health)
 		if err != nil {
 			t.Fatal(err)
@@ -206,12 +221,8 @@ func TestTheHealthPortIsHeldSmall(t *testing.T) {
 		idle = append(idle, c)
 	}
 	began := time.Now()
-	status := 0
-	for status != http.StatusOK && time.Since(began) < 10*time.Second {
-		status = in.probe(t, "/livez")
-	}
-	if took := time.Since(began); status != http.StatusOK || took < time.Second {
-		t.Fatalf("status %d after %s: the probe should wait for a place and then get one", status, took)
+	if status := in.probe(t, "/livez"); status != http.StatusOK || time.Since(began) > time.Second {
+		t.Fatalf("status %d after %s", status, time.Since(began))
 	}
 }
 
@@ -257,25 +268,30 @@ func TestLargestMessage(t *testing.T) {
 	}
 }
 
-// A caller that leaves Usage or Admit says nothing about the store.
-func TestACallerWhoLeftIsNoFailureOfTheStore(t *testing.T) {
-	e := newEnv(t)
-	limits := newFaulty(0)
-	withMarker(limits.Memory)
-	in := e.ready(t, service.Deps{Counter: quota.NewMemory(), LimitItems: limits}, "--store-timeout", "500ms")
-	limits.hangItems.Store(true)
-	c := e.client(t, in, e.good(t, "spender"))
-	for _, call := range []calls{fiveCalls[0], fiveCalls[4]} {
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-		err := call.do(ctx, c, product)
-		cancel()
-		if connect.CodeOf(err) != connect.CodeDeadlineExceeded {
-			t.Fatalf("%s: %v", call.name, err)
-		}
-	}
-	time.Sleep(700 * time.Millisecond)
-	if log := logged(in); strings.Contains(log, "the store gives no answer") {
-		t.Fatal(log)
+// A caller that leaves Usage or Admit says nothing about a store that answers inside the budget, and a store that does not is counted
+// and logged when the budget ends, the caller gone or not.
+func TestACallerWhoLeftAndTheStore(t *testing.T) {
+	for name, silent := range map[string]bool{"the store answers late for the caller": false, "the store is silent": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			limits := newFaulty(200 * time.Millisecond)
+			withMarker(limits.Memory)
+			in := e.ready(t, service.Deps{Counter: quota.NewMemory(), LimitItems: limits}, "--store-timeout", "800ms")
+			limits.hangItems.Store(silent)
+			c := e.client(t, in, e.good(t, "spender"))
+			for _, call := range []calls{fiveCalls[0], fiveCalls[4]} {
+				ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+				err := call.do(ctx, c, product)
+				cancel()
+				if connect.CodeOf(err) != connect.CodeDeadlineExceeded {
+					t.Fatalf("%s: %v", call.name, err)
+				}
+			}
+			time.Sleep(1200 * time.Millisecond)
+			if log := logged(in); strings.Contains(log, "the store gives no answer") != silent {
+				t.Fatal(log)
+			}
+		})
 	}
 }
 

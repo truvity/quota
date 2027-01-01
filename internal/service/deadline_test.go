@@ -45,9 +45,19 @@ func TestACallersShortDeadlineFlagsNothing(t *testing.T) {
 		}
 	}
 
+	// The deadlines run from 1 ms to twice what a call takes here, which the load of the machine decides, so that some calls
+	// make it and some do not.
+	began := time.Now()
+	for range 10 {
+		if _, err := c.Admit(context.Background(), admitRequest(product, meterOpen, "c1", newID())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	span := max(10*time.Millisecond, 2*time.Since(began)/10)
+
 	var answered, late int
 	for round := range 200 {
-		short, done := context.WithTimeout(context.Background(), time.Duration(1+round%10)*time.Millisecond)
+		short, done := context.WithTimeout(context.Background(), time.Millisecond+span*time.Duration(round%10)/9)
 		res, err := c.Admit(short, admitRequest(product, meterOpen, "c1", newID()))
 		done()
 		switch {
@@ -71,6 +81,6 @@ func TestACallersShortDeadlineFlagsNothing(t *testing.T) {
 		}
 	}
 	if late == 0 || answered == 0 {
-		t.Logf("answered %d, late %d: the deadlines did not straddle the store's time", answered, late)
+		t.Errorf("answered %d, late %d: the deadlines did not straddle the store's time", answered, late)
 	}
 }
