@@ -18,7 +18,7 @@ A product now asks quota over the network: `quota-service`, one for each product
 
 - Kubernetes 1.30 or later.
 - A PostgreSQL database with three roles and two schemas, made as the chart's page says.
-- atom's PostgreSQL store driver, as an image of your own choice, in the version that quota's `go.mod` requires. The chart names none.
+- atoom's PostgreSQL store driver, as an image of your own choice, in the version that quota's `go.mod` requires. The chart names none.
 - A TLS certificate for the Service's names, and its CA for the callers.
 - The issuer and the keys of the cluster's ServiceAccount tokens, and the list of callers with their rights.
 - The product's Plan.
