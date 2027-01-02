@@ -138,8 +138,9 @@ type settings struct {
 	storeTimeout time.Duration
 	writeTimeout time.Duration
 	// metrics and telemetry are atoom's flags --metrics and --otel-allow-plain-http.
-	metrics   socket.Metrics
-	telemetry otel.Options
+	metrics        socket.Metrics
+	metricsAddress string // the value of --metrics, which atoom's type does not give back
+	telemetry      otel.Options
 }
 
 func (s *settings) register(fs *flag.FlagSet) {
@@ -167,7 +168,12 @@ func (s *settings) register(fs *flag.FlagSet) {
 	fs.DurationVar(&s.deadline, "default-deadline", defaultDeadline, "the deadline of a call that carries none")
 	fs.DurationVar(&s.storeTimeout, "store-timeout", defaultStoreTimeout, "the limit of all store calls of one question")
 	fs.DurationVar(&s.writeTimeout, "store-write-timeout", defaultWriteTimeout, "the limit of all store calls of SetLimit and DeleteLimit")
-	s.metrics.Register(fs)
+	metrics := flag.NewFlagSet("metrics", flag.ContinueOnError)
+	s.metrics.Register(metrics)
+	fs.Func("metrics", metrics.Lookup("metrics").Usage, func(v string) error {
+		s.metricsAddress = v
+		return metrics.Set("metrics", v)
+	})
 	s.telemetry.Register(fs)
 }
 
@@ -198,6 +204,9 @@ func (s *settings) load(fs *flag.FlagSet) ([]*quota.Plan, error) {
 		return nil, usagef("--store-timeout must be below --default-deadline")
 	case s.storeSocket != "" && s.limitsSocket != "" && samePath(s.storeSocket, s.limitsSocket):
 		return nil, usagef("--limits-store-socket is the socket of --store-socket: the limits have a table and a driver of their own")
+	}
+	if err := s.checkAddresses(); err != nil {
+		return nil, err
 	}
 	plans, err := s.plans.Read()
 	if err != nil {
@@ -262,7 +271,8 @@ func oneTable(ctx context.Context, counter quota.Counter) error {
 }
 
 // check holds the flags, the Plan and the OTEL_ settings to the rules that serve holds them to, for CI: it opens no port, reads no
-// certificate and fetches no key. With --store-socket it also looks for the limits' marker there, and passes when nothing answers.
+// certificate and fetches no key. With --listen the flags are taken to be serve's whole command line, and what serve requires is
+// required. With --store-socket it also looks for the limits' marker there, and passes when nothing answers.
 func check(ctx context.Context, args []string, stderr io.Writer) error {
 	fs := flag.NewFlagSet("quota-service check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -273,6 +283,12 @@ func check(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	plans, err := s.load(fs)
 	if err != nil {
+		return err
+	}
+	if err := s.checkWholeCommandLine(); err != nil {
+		return err
+	}
+	if err := s.checkIssuer(); err != nil {
 		return err
 	}
 	empty := quota.NewMemory()
