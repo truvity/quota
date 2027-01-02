@@ -15,56 +15,36 @@ import TwoSides from '../components/TwoSides.astro';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const tests = `${site.project.repository}/blob/v${site.version}/postgrescontract/service/`;
 
-const example = `import (
-	"context"
-	"fmt"
-	"log"
-
-	"github.com/truvity/quota/client"
-	quotav1alpha1 "github.com/truvity/quota/client/gen/quotaclient/v1alpha1"
-)
-
-// What to do when quota does not answer, for each thing you count. Given to client.New as NoAnswer.
-var noAnswer = map[string]client.Rule{"exports": client.Refuse}
-
-func export(ctx context.Context, quota *client.Client, customerID, operationID string, makeExport func() error) error {
-	d, err := quota.Admit(ctx, &quotav1alpha1.AdmitRequest{
-		Product: "example-shop",
-		Scope:   quotav1alpha1.Scope_SCOPE_CUSTOMER, // whose count this is
-		ScopeId: customerID,
-		Meter:   "exports", // the meter: what you count
-		Amount:  1,
-		Id:      operationID, // made once, kept for every retry
-	})
-	if err != nil {
-		return err // your request ended, or noAnswer has no rule for the meter: do not work
-	}
-	if !d.Work { // no. d.Reason is "exhausted" when the limit is reached
-		return fmt.Errorf("export refused: %s", d.Reason)
-	}
-	if d.Reason != client.ReasonAdmitted { // let through: the service or the database did not answer
-		log.Printf("export without a sure count: %s", d.Reason)
-	}
-	return makeExport() // yes
-}`;
+const example = `d, err := quota.Admit(ctx, &v1alpha1.AdmitRequest{
+	Product: "example-shop",
+	Scope:   v1alpha1.Scope_SCOPE_CUSTOMER,
+	ScopeId: customerID,
+	Meter:   "exports", // what you count
+	Amount:  1,
+	Id:      operationID, // the same on a retry
+})
+if err != nil {
+	return err // do not work
+}
+if !d.Work {
+	return fmt.Errorf("refused: %s", d.Reason)
+}
+return makeExport()`;
 ---
 <FrontPage>
   <FrontHero
+    note="Any new version may change the API: read the changelog before an update."
     shapes={[
       { text: 'quota-service, made for Kubernetes and PostgreSQL', kind: 'released' },
       { text: 'The Go client', kind: 'released' },
     ]}
   >
-    <p>quota refuses work that would take a customer over the limit. A retry with the same id is counted once, for up to an hour and 128 later requests of that customer.</p>
-    <p>More can be used when <a href={base + 'how-it-works/when-something-fails/'}>an outage lets work pass</a>, when counters are lost or restored, or when <a href={base + 'guides/set-a-limit/#a-limit-below-what-is-used'}>a limit is lowered</a>.</p>
-    <p>It runs beside your product; your program asks it with a small Go library. (Not the ResourceQuota of Kubernetes: this limits <b>your</b> customers.)</p>
+    <p>quota refuses work that would take a customer over the limit, with <a href="#what-is-tested">a few exceptions</a>. It runs beside your product, and your program asks it with a small Go library. (Not the ResourceQuota of Kubernetes: this limits <b>your</b> customers.)</p>
     <Fragment slot="state">
-      <p>Any new version may change the API: read the <a href={base + 'changelog/'}>changelog</a> before an update. Tested on one machine. It has not yet run in a Kubernetes cluster.</p>
-      <p>Known limit: when one customer has many questions at once, they wait for each other in the database. After 150 ms, work is refused or let pass, as you chose.</p>
+      <p>Tested on one machine. It has not yet run in a Kubernetes cluster.</p>
     </Fragment>
+    <TwoSides slot="drawing" id="how-it-works" />
   </FrontHero>
-
-  <TwoSides id="how-it-works" />
 
   <Proofs
     id="what-is-tested"
@@ -75,6 +55,7 @@ func export(ctx context.Context, quota *client.Client, customerID, operationID s
       { claim: 'You choose what happens when quota cannot count.', proof: 'one test makes the database silent, another kills both copies. Each time your choice decides, refuse or let pass. There is no default.' },
     ]}
   >
+    <p>The exceptions: more can be used when <a href={base + 'how-it-works/when-something-fails/'}>an outage lets work pass</a>, when counters are lost or restored, or when <a href={base + 'guides/set-a-limit/#a-limit-below-what-is-used'}>a limit is lowered</a>. When one customer has many questions at once, they wait for each other in the database; after 150 ms, work is refused or let pass, as you chose.</p>
     <p>The tests, with a real PostgreSQL: <a href={tests + 'service_test.go'}>the service</a> and <a href={tests + 'client_test.go'}>the client</a>.</p>
   </Proofs>
 
@@ -132,11 +113,10 @@ func export(ctx context.Context, quota *client.Client, customerID, operationID s
 </FrontPage>
 
 <style is:global>
-  /* This page's code is Go, with long lines: the example stands in one column, and a tab is four wide. */
-  .fam-front .fam-example { grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-4); }
+  /* This page's code is Go: a tab is four wide. */
   .fam-front .fam-code { tab-size: 4; }
-  .fam-front .returns table { border-collapse: collapse; width: 100%; max-width: var(--ui-width-text); }
+  .fam-front .returns table { border-collapse: collapse; width: 100%; }
   .fam-front .returns :is(th, td) { border-bottom: 1px solid var(--ui-color-border); padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-2) 0; text-align: left; vertical-align: top; }
-  .fam-front .fam-split ol { margin: 0; padding-left: 1.2em; }
-  .fam-front .fam-split li + li { margin-top: var(--ui-space-2); }
+  .fam-front .fam-split figcaption a { color: inherit; }
+  .fam-front .fam-split figcaption p { margin: 0; }
 </style>
