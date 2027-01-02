@@ -46,4 +46,4 @@ The limits are gone. Do not turn `limits.writeMarker` on just to make the errors
 3. Write the marker once: upgrade with `--set limits.writeMarker=true`, then upgrade without it, as in [the install](install.md#4-install-and-write-the-marker).
 4. Set every customer's limit again with `SetLimit`. Until a customer's limit is set, that customer gets the Plan's default.
 
-**Next:** [operate](operate.md).
+**Next:** [check a release](check-a-release.md).

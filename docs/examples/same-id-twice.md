@@ -31,8 +31,8 @@ The second answer is `replayed=true`: the count stayed at 1. The third question 
 
 This holds for up to an hour, and only while the database still remembers the id: with PostgreSQL, the last 128 of one customer's count. One id stands for one piece of work ([how to make it](../guides/connect.md#one-id-for-one-piece-of-work)).
 
-`quota` is the thin client, `newOperationID` makes a new UUIDv7, and `export` and `show` are [shared by the three examples](admitted.md#what-the-three-examples-share). The shop's Plan gives each customer 100 `exports` a month.
+The variable `quota` is the thin client, `newOperationID` makes a new UUIDv7, and `export` and `show` are [shared by the three examples](admitted.md#what-the-three-examples-share). The shop's Plan gives each customer 100 `exports` a month.
 
 The code and the output come from [one test](../../postgrescontract/service/site_examples_test.go), which runs the real service in two copies, its two store drivers and a real PostgreSQL. The test does not run in a Kubernetes cluster.
 
-Next: [connect your product](../guides/connect.md).
+Next: [install quota-service](../guides/install.md).

@@ -34,6 +34,16 @@ Helm also keeps its own record of the release in the namespace, by default in a 
 
 The example below is a made-up product, `example-shop`, in the namespace `shop`, with the Helm release named `quota`.
 
+## Before you start
+
+[Check the release](check-a-release.md) that you are going to install.
+
+The namespace must exist before step 2:
+
+```sh
+kubectl create namespace shop
+```
+
 ## 1. Create the database roles and schemas
 
 The store drivers cannot grant rights, so you run this once, in your database (here `shop_quota`):
@@ -72,19 +82,29 @@ The chart holds no secret value. It names yours, in the release's namespace.
 With passwords, each from a file that holds the password and no line break:
 
 ```sh
-kubectl -n shop create secret generic quota-db-counters --from-file=password=./counters.password
-kubectl -n shop create secret generic quota-db-limits --from-file=password=./limits.password
-kubectl -n shop create secret generic quota-db-owner --from-file=password=./owner.password
-kubectl -n shop create configmap shop-db-ca --from-file=ca.crt=./ca.crt
+kubectl -n shop create secret generic quota-db-counters \
+  --from-file=password=./counters.password
+kubectl -n shop create secret generic quota-db-limits \
+  --from-file=password=./limits.password
+kubectl -n shop create secret generic quota-db-owner \
+  --from-file=password=./owner.password
+kubectl -n shop create configmap shop-db-ca \
+  --from-file=ca.crt=./ca.crt
 ```
 
 ## 3. Write values.yaml
 
-The API server of `example-shop` may spend (ask for one more). Its billing program may also set limits, under a ServiceAccount of its own.
+The shop's backend (`shop-api`) may spend (ask for one more). Its billing program (`shop-billing`) may set limits, under a ServiceAccount of its own.
+
+Find the issuer of your cluster's tokens first. Take `issuer` from this, exactly:
+
+```sh
+kubectl get --raw /.well-known/openid-configuration
+```
 
 ```yaml
 # values.yaml
-project: example-shop                    # the token audience is quota-service.example-shop
+project: example-shop   # audience: quota-service.example-shop
 
 plans:
   inline:
@@ -100,9 +120,10 @@ callers:
   - {namespace: shop, serviceAccount: shop-billing, rights: [limits]}
 
 tokens:
-  issuer: https://kubernetes.default.svc.cluster.local   # your cluster's issuer, exactly
+  issuer: https://kubernetes.default.svc.cluster.local
+  # where the keys are; see below
   jwksURL: https://kubernetes.default.svc.cluster.local/openid/v1/jwks
-  serviceAccountToken: true              # the API server asks for a token; no other right is needed
+  serviceAccountToken: true   # send a token when fetching the keys
 
 tls:
   certificate:
@@ -110,7 +131,8 @@ tls:
     issuerRef: {name: internal-ca, kind: ClusterIssuer}
 
 storeDriver:
-  repository: registry.example.com/atoom-store-postgres   # your copy of atoom's driver
+  # your copy of atoom's driver
+  repository: registry.example.com/atoom-store-postgres
   tag: "0.45.0"
 
 database:
@@ -128,8 +150,17 @@ networkPolicy:
     - podSelector: {matchLabels: {app: shop-db}}
   keysEgress:
     to:
-      - ipBlock: {cidr: 192.0.2.10/32}   # your API server
-    port: 6443
+      - ipBlock: {cidr: 192.0.2.10/32}   # example: your API server
+    port: 6443                           # example: its port
+```
+
+**The keys that verify the tokens.** Without `jwksURL`, the service reads the issuer's discovery document (the command above shows it) and fetches the keys from its `jwks_uri`. Set `jwksURL` when your pods cannot use that address. The values above are for a cluster whose issuer is the API server inside the cluster: its `jwks_uri` is often an address of one node. With a public issuer, as many hosted clusters have, leave out `jwksURL` and `serviceAccountToken`.
+
+**The API server's address.** `192.0.2.10/32` and port `6443` are examples. With `networkPolicy.enabled`, put the address and port of your API server there, or of your issuer's server. Most network plugins need the address behind the `kubernetes` Service, which this shows:
+
+```sh
+kubectl -n default get endpointslices \
+  -l kubernetes.io/service-name=kubernetes
 ```
 
 In the Plan, `ceiling` is the default limit, and `fail` says what a question gets when the store does not answer: `closed` refuses the work, `open` lets it run. Every value of the chart is in [Chart values](../reference/chart-values.md).
@@ -141,7 +172,10 @@ The limits' table must hold a **marker** of your product. It is how the service 
 Turn `limits.writeMarker` on for this first install only:
 
 ```sh
-helm install quota oci://ghcr.io/truvity/quota/charts/quota-service --version 0.9.0 -n shop -f values.yaml --set limits.writeMarker=true
+helm install quota \
+  oci://ghcr.io/truvity/quota/charts/quota-service \
+  --version 0.9.0 -n shop -f values.yaml \
+  --set limits.writeMarker=true
 ```
 
 A Job makes the tables under the owner role and writes the marker before the service starts. With Argo CD, do not use this command: see [With Argo CD](operate.md#with-argo-cd).
@@ -151,7 +185,9 @@ A Job makes the tables under the owner role and writes the marker before the ser
 Upgrade once without the `--set`, so that the setting is off from now on:
 
 ```sh
-helm upgrade quota oci://ghcr.io/truvity/quota/charts/quota-service --version 0.9.0 -n shop -f values.yaml
+helm upgrade quota \
+  oci://ghcr.io/truvity/quota/charts/quota-service \
+  --version 0.9.0 -n shop -f values.yaml
 ```
 
 Never leave it on. After a loss of the limits' table it would write a marker into the empty table and hide the loss.
@@ -162,10 +198,24 @@ Never leave it on. After a loss of the limits' table it would write a marker int
 
 ```sh
 kubectl -n shop rollout status deployment/quota-quota-service
-kubectl -n shop logs deployment/quota-quota-service -c quota-service
+kubectl -n shop logs deployment/quota-quota-service \
+  -c quota-service
 ```
 
 The log has a line `quota-service serves`, with the version, the audience, the callers and the product.
+
+## The CA for your programs
+
+A program that calls must trust the certificate of the service. With cert-manager and an issuer that is a CA, the certificate's Secret holds the CA as `ca.crt`. Put it in a ConfigMap in the namespace of each caller:
+
+```sh
+kubectl -n shop get secret quota-quota-service-tls \
+  -o jsonpath='{.data.ca\.crt}' | base64 -d > quota-ca.crt
+kubectl -n shop create configmap quota-ca \
+  --from-file=ca.crt=quota-ca.crt
+```
+
+If the Secret has no `ca.crt`, or you made the certificate yourself, take the CA from whoever issues it. The ConfigMap is a copy: change it when the CA changes.
 
 ## What is now in the namespace
 
@@ -191,4 +241,6 @@ With `networkPolicy.enabled` the pods may do this and nothing else. Check the ro
 
 A NetworkPolicy cannot select a ServiceAccount. Who may call is decided by the service; the policy only narrows who can reach it.
 
-**Next:** [operate it](operate.md), [back up the limits](back-up.md), and [check what you installed](check-a-release.md). How a program calls it: [the Go client](https://github.com/truvity/quota/blob/v0.9.0/client/README.md).
+See also: [operate it](operate.md), [back up the limits](back-up.md), and [all of the Go client](../reference/go-client.md).
+
+**Next:** [connect a product](connect.md).

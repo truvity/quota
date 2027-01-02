@@ -17,7 +17,7 @@ If you use the [Go client](go-client.md), read its decision first. The rest of t
 | `exhausted` | no | The limit is reached | no |
 | `unavailable` | no | The database gave no verdict, and the Plan says `closed` | no |
 | `no_answer` | your rule | The service did not answer | when it goes on |
-| `fault` | no | Something is wrong that waiting does not mend | yes |
+| `fault` | no | Something is wrong that trying again does not help | yes |
 | `bad_id` | no | The id that your customer sent is not one quota takes | no |
 
 `d.Alert` says the same as the last column; it can also be set when the service reports that it cannot check tokens.
@@ -72,4 +72,4 @@ A connection that the service has refused can also answer `unavailable` without 
 
 A customer or organization id is 1 to 128 characters of `A-Z a-z 0-9 . _ : + = @ ~ * -`. An e-mail address is refused, and so is a pseudonym of [audit](https://github.com/truvity/audit)'s form. Do not use personal data as an id.
 
-**Next:** [the calls and their fields](api.md).
+**Next:** [the Go client](go-client.md).
