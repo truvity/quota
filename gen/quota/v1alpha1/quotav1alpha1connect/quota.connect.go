@@ -1,7 +1,10 @@
 // The contract of the quota block (docs/quota-block.md): admit a paid or limited action before it runs, with one atomic add on a counter
-// that refuses at a ceiling; keep a customer's own ceiling beside its counters; read the standing of a customer's meters. The block is
-// built from the store port (the counters and the limits are items of one table) and nothing else. Its host supplies the Plan (the meters,
-// the periods, the default ceilings, the fail modes) and the rules (who may do what). The decisions are the records in docs/decisions.
+// that refuses at a ceiling; keep a customer's own ceiling; read the standing of a customer's meters. The block is built from two
+// stores: the counters (atoom's store port) and the customers' limits (the interface Limits, which the host supplies). Where a limit
+// lives depends on the way quota runs: quota-service keeps it in a table of its own beside the table of the counters; with the library
+// it is the product's data, in the product's own database; the sidecar keeps it beside the counters. The host also supplies the Plan
+// (the meters, the periods, the default ceilings, the fail modes) and the rules (who may do what). The decisions are the records in
+// docs/decisions.
 //
 // How a call refuses. A refusal of a call is a Connect error with the atoom.common.v1alpha1.Refusal detail: a reason from the closed
 // list below and the path of the request field at fault, never a value.

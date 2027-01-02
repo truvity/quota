@@ -52,16 +52,18 @@ const (
 	OutcomeAdmitted Outcome = "admitted"
 	// OutcomeExhausted means the ceiling would be passed. Nothing was counted and nothing is to be metered.
 	OutcomeExhausted Outcome = "exhausted"
-	// OutcomeUnavailable means the store did not answer and the line fails closed. It is not a statement about the ceiling.
+	// OutcomeUnavailable means the store gave no verdict and the line fails closed. It is not a statement about the ceiling, and the
+	// attempt may have been counted.
 	OutcomeUnavailable Outcome = "unavailable"
 )
 
 // Decision is the answer of Admit.
 type Decision struct {
 	Outcome Outcome
-	// Flagged is true when the action was admitted without the store's answer, because the line fails open and the store was
-	// unavailable. The caller records the flag (a log line, a metric, a field of the usage message). The amount is not added to the
-	// counter, now or later: counters are approximate and for admission only, and what was used is in audit's usage log.
+	// Flagged is true when the action was admitted without the store's verdict, because the line fails open and the store gave
+	// none. The caller records the flag (a log line, a metric, a field of the usage message). The amount may or may not have been
+	// counted: an add that reached the store can be counted although its answer was lost or late. quota does not count it later by
+	// itself: counters are approximate and for admission only, and what was used is in audit's usage log.
 	Flagged bool
 	// Replayed is true when an earlier attempt with the same ID had been admitted, so that this one counted nothing.
 	Replayed bool

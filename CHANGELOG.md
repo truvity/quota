@@ -2,6 +2,16 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## Unreleased
+
+No code changes. The documents and the comments of the contract are corrected.
+
+- **A flagged or unavailable attempt may have been counted.** The documents of the contract said that a flagged one was not counted. It is not counted when the read of the limit failed; when the add was sent, the store can have made it and lost or delayed the answer. This was always so, for the library, the sidecar and the service.
+- **Two words for two failures:** "the store gave no verdict" (the database did not answer the service) and "no answer" (the service did not answer the product).
+- **Where a customer's limit lives** is said for each way quota runs.
+- **Added:** how to [back up and restore the limits' table](charts/quota-service/README.md#back-up-and-restore-the-limits-table), what to know [with Argo CD](charts/quota-service/README.md#with-argo-cd), and [which client goes with which service](docs/integrating.md#which-client-goes-with-which-service).
+- The README's library example compiles: it passes `Limits`, which has been required since v0.2.0.
+
 ## v0.8.0
 
 A product now asks quota over the network: `quota-service`, one for each product, beside it ([0011](docs/decisions/0011-quota-service.md)). This release has the service, its Helm chart and a thin Go client. The contract `quota.v1alpha1` and the Go API are unchanged. The sidecar works as before, and its image has a new address. The library and the sidecar are now older ways, supported until the last user has moved.
