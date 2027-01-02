@@ -124,7 +124,7 @@ def draw_box(b, dim):
         out.append(text(x + 10, y + 48 + 20 * i, row, on))
     if b.get("failed"):
         nx, ny = b["no_answer_at"]
-        out.append(f'<rect class="strong" x="{nx - 6}" y="{ny - 18}" width="100" height="25"/>')
+        out.append(f'<rect class="strong" x="{nx - 6}" y="{ny - 18}" width="112" height="25"/>')
         out.append(text(nx, ny, "no answer", "no"))
     for cx, cy, cw, colour, label, dashed in b["chips"]:
         out.append(f'<rect class="box{" dash" if dashed else ""}" x="{cx}" y="{cy}" width="{cw}" height="28"/>')
@@ -278,9 +278,9 @@ def plain(tall):
             arrows[name + "store"] = arrow(f"M{x} 330V358", both=True, badge=(bx, 344, 0))
     else:
         # Narrow enough that its text stays readable in the text column of a documentation page.
-        size = (708, 220)
+        size = (726, 220)
         at = dict(caller=(6, 40, 160, 100), service=(256, 40, 160, 100), cdriver=(448, 30, 88, 60),
-                  ldriver=(448, 120, 88, 60), store=(564, 20, 140, 180))
+                  ldriver=(448, 120, 88, 60), store=(564, 20, 158, 180))
         arrows["ask"] = arrow("M166 66H252", "ask", (196, 58), badge=(196, 24, 30))
         arrows["answer"] = arrow("M256 114H170", "yes or no", (180, 138), badge=(238, 114, 0))
         for name, y, y0 in (("c", 60, 60), ("l", 150, 120)):
@@ -290,7 +290,7 @@ def plain(tall):
     if tall:
         chips = ((40, sy + 38, 120, "", "counters", False), (200, sy + 38, 120, "", "limits", False))
     else:
-        chips = ((sx + 16, 46, 108, "", "counters", False), (sx + 16, 136, 108, "", "limits", False))
+        chips = ((sx + 16, 46, 126, "", "counters", False), (sx + 16, 136, 126, "", "limits", False))
     boxes["caller"] = box(*at["caller"], "Your program", "with the thin client")
     boxes["service"] = box(*at["service"], "quota-service", "one per product,", "2 or more copies", fill="strong")
     boxes["cdriver"] = box(*at["cdriver"], "Driver", "counters", fill="driver")
