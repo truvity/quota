@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -107,5 +108,22 @@ func TestNotForReaders(t *testing.T) {
 	}
 	if found := notForReaders("TLS 1.3, SHA-256, UTF-8, a limit, released and planned"); len(found) > 0 {
 		t.Errorf("%q", found)
+	}
+}
+
+// Without -tag the links go to the newest release of the changelog, and -out writes the file with its folder.
+func TestTheNewestReleaseIsTheTag(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "made", "changelog.md")
+	if err := run([]string{"-changelog", filepath.Join(root, "CHANGELOG.md"), "-out", out}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(out) //nolint:gosec // the file that the line above wrote
+	if err != nil {
+		t.Fatal(err)
+	}
+	newest := released.FindStringSubmatch(string(b))
+	if newest == nil || !strings.Contains(string(b), repository+"/blob/"+newest[1]+"/") {
+		t.Errorf("the links of the page do not go to its newest release %q", newest)
 	}
 }
