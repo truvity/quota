@@ -101,7 +101,7 @@ func export(ctx context.Context, quota *client.Client, customerID, operationID s
     inTitle="What your program does"
     outTitle="What Admit returns"
     install={{ label: 'Install it', href: base + 'guides/install/' }}
-    more={{ label: 'More examples', href: base + 'examples/admitted/' }}
+    links={[{ label: 'More examples', href: base + 'examples/admitted/' }]}
   >
     <p>The Plan gives each customer 100 <code>exports</code> a month; a call named <code>SetLimit</code> changes one customer’s. Only listed programs may count or set limits, with a Kubernetes token, over an encrypted connection.</p>
     <p>Make the operation id when the work starts, and reuse it on retries: a UUIDv7, an id that begins with its time. <a href={base + 'how-it-works/ids-and-periods/'}>How ids work</a>.</p>
