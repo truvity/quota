@@ -16,7 +16,21 @@ The words of this page: a **meter** is a named thing you count, such as `exports
 - **A ServiceAccount of its own for each program that calls.** `default` is refused. The caller proves who it is with a ServiceAccount token (a short-lived token that Kubernetes gives a pod).
 - **The issuer of your cluster's ServiceAccount tokens**, as an exact string.
 
-**Permissions.** In the database the service uses three roles that you create below; the two roles it runs with can read and write rows only. In the cluster the chart makes a ServiceAccount with no mounted token. The rights in the cluster that the person who installs needs are not written down.
+**Permissions.** In the database the service uses three roles that you create below; the two roles it runs with can read and write rows only. In the cluster, whoever installs needs the right to create, in the release's namespace, what the chart creates and what you create in step 2:
+
+| Kind | When the chart creates it |
+|---|---|
+| Deployment, Service | always |
+| ServiceAccount, for the service | unless `serviceAccount.create` is off |
+| PodDisruptionBudget | unless `podDisruptionBudget.enabled` is off |
+| ConfigMap, of the Plan | with `plans.inline` |
+| Certificate (cert-manager) | with `tls.certificate.create` |
+| NetworkPolicy | with `networkPolicy.enabled` |
+| Job, and a ServiceAccount of its own | unless `schemaJob.enabled` is off |
+| a second ConfigMap and NetworkPolicy, for the Job | the ConfigMap with `limits.writeMarker` and `plans.inline`, the NetworkPolicy with `networkPolicy.enabled` |
+| Secret and ConfigMap | you create them in step 2, not the chart |
+
+Helm also keeps its own record of the release in the namespace, by default in a Secret. The chart creates nothing outside the namespace: no ClusterRole and no other object of the whole cluster. The `ClusterIssuer` of the example is yours and has to be there already.
 
 The example below is a made-up product, `example-shop`, in the namespace `shop`, with the Helm release named `quota`.
 
@@ -43,7 +57,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE quota_owner IN SCHEMA quota_limits
 
 Then give each role a password or a client certificate, as your database is set up.
 
-If your product already counts with the quota library or sidecar, it can keep its counters: see [Moving a product](../decisions/0011-quota-service.md#moving-a-product) before you go on.
+If your product already counts with the quota library or sidecar, it can keep its counters: read the section on moving a product in the page on the older ways before you go on.
 
 ## 2. Create the Secrets
 
