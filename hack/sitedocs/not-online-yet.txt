@@ -1,3 +1,0 @@
-# Addresses that the site's link check lets pass although they do not answer yet. They come with atoom 0.47.0.
-# This list MUST BE EMPTY before the site goes online.
-https://atoom.id/store/postgres#get-it

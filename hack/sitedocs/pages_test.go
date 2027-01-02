@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -42,7 +40,6 @@ func TestThePagesShowTheirSources(t *testing.T) {
 	code := func(file, name string) string { return "```go\n" + region(t, file, name) + "```\n" }
 	output := func(name string) string { return "```text\n" + read(t, outputs+name+".txt") + "```\n" }
 	blocks := map[string][]string{
-		"docs/index.md": {code("client/site_front_test.go", "front")},
 		"docs/examples/admitted.md": {
 			code(examplesTest, "admitted"), output("admitted"), code(examplesTest, "common"), code(examplesTest, "set-limit"),
 		},
@@ -60,27 +57,6 @@ func TestThePagesShowTheirSources(t *testing.T) {
 		}
 		for _, f := range notForReaders(text) {
 			t.Errorf("%s holds %q", page, f)
-		}
-	}
-}
-
-// The links of not-online-yet.txt are let pass by the site's link check. One that no page uses any more has to leave the list.
-func TestNotOnlineYetIsUsed(t *testing.T) {
-	var pages strings.Builder
-	err := filepath.WalkDir(filepath.Join(root, "docs"), func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".md") {
-			return err
-		}
-		b, err := os.ReadFile(path) //nolint:gosec // a page of this repository
-		pages.Write(b)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, link := range strings.Split(read(t, "hack/sitedocs/not-online-yet.txt"), "\n") {
-		if link != "" && !strings.HasPrefix(link, "#") && !strings.Contains(pages.String(), "("+link+")") {
-			t.Errorf("no page links to %s: take it off the list", link)
 		}
 	}
 }

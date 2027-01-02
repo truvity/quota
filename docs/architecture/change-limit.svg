@@ -1,23 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 520" width="520" height="520" role="img" aria-labelledby="t d">
-<title id="t">Change a customer&#x27;s limit</title>
-<desc id="d">A program with the right limits sends the new limit to quota-service, which stores it in its own table. The program reports the change to audit, through audit-receiver, which is planned.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" id="q-change-limit" viewBox="0 0 520 520" width="520" height="520" role="img" aria-labelledby="q-change-limit-t q-change-limit-d">
+<title id="q-change-limit-t">Change a customer&#x27;s limit</title>
+<desc id="q-change-limit-d">A program with the right limits sends the new limit to quota-service, which stores it in its own table. The program reports the change to audit, through audit-receiver, which is planned.</desc>
 <style>
-text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
-.h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
-.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}.pod{fill:none;stroke:#46524c;stroke-width:1.5;stroke-dasharray:2 4}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.dash{stroke-dasharray:7 5}.dim{opacity:.3}
-.e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
-.hot .e{stroke:#d81b55;stroke-width:4}.hot .head{fill:#d81b55}
-.bd circle{fill:#d81b55;stroke:#fff;stroke-width:2}.bd text{fill:#fff;font-weight:800;font-size:15px;text-anchor:middle}
-@media (prefers-color-scheme:dark){
-text{fill:#eef7f2}.on{fill:#04140d}
-.bg{fill:#04140d}.box{fill:#04140d;stroke:#cfe3d8}.pod{stroke:#a9bdb3}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.e{stroke:#cfe3d8}.head{fill:#cfe3d8}
-.hot .e{stroke:#ff7d9f}.hot .head{fill:#ff7d9f}
-}
+#q-change-limit text{fill:var(--dg-ink,var(--ui-color-text,#17141a));font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#q-change-limit .h{font-weight:800;font-size:17px}
+#q-change-limit .l{font-size:14px}
+#q-change-limit .on{fill:var(--dg-on,#17141a)}
+#q-change-limit .bg{fill:var(--dg-paper,var(--ui-color-canvas,#fff))}
+#q-change-limit .box{fill:var(--dg-paper,var(--ui-color-canvas,#fff));stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2}
+#q-change-limit .pod{fill:none;stroke:var(--dg-muted,var(--ui-color-text-muted,#524c59));stroke-width:1.5;stroke-dasharray:2 4}
+#q-change-limit .audit{fill:#00a86b}
+#q-change-limit .quota{fill:var(--dg-quota,var(--ui-color-side,#f2b400))}
+#q-change-limit .atom{fill:#ffd6e0}
+#q-change-limit .dash{stroke-dasharray:7 5}
+#q-change-limit .dim{opacity:.3}
+#q-change-limit .e{fill:none;stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2.5}
+#q-change-limit .head{fill:var(--dg-ink,var(--ui-color-text,#17141a))}
+#q-change-limit .hot .e{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4}
+#q-change-limit .hot .head{fill:var(--dg-hot,var(--ui-color-accent,#7c5300))}
+#q-change-limit .bd circle{fill:var(--dg-quota,var(--ui-color-side,#f2b400));stroke:var(--dg-paper,var(--ui-color-canvas,#fff));stroke-width:2}
+#q-change-limit .bd text{fill:var(--dg-on,#17141a);font-weight:800;font-size:15px;text-anchor:middle}
 </style>
+<style data-standalone="">@media (prefers-color-scheme:dark){#q-change-limit{--dg-ink:#f3f0f6;--dg-paper:#19171c;--dg-muted:#bcb5c4;--dg-quota:#e0a800;--dg-hot:#f2c14e}}</style>
 <rect class="bg" width="520" height="520"/>
 <text x="10" y="20" class="l">Dashed: planned, not released. Solid: released or yours.</text>
 <rect class="pod" x="10" y="196" width="240" height="182"/>

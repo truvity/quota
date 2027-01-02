@@ -15,23 +15,52 @@ import pathlib
 
 OUT = pathlib.Path(__file__).resolve().parent
 
-STYLE = """
-text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
-.h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
-.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}.pod{fill:none;stroke:#46524c;stroke-width:1.5;stroke-dasharray:2 4}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.dash{stroke-dasharray:7 5}.dim{opacity:.3}
-.e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
-.hot .e{stroke:#d81b55;stroke-width:4}.hot .head{fill:#d81b55}
-.bd circle{fill:#d81b55;stroke:#fff;stroke-width:2}.bd text{fill:#fff;font-weight:800;font-size:15px;text-anchor:middle}
-@media (prefers-color-scheme:dark){
-text{fill:#eef7f2}.on{fill:#04140d}
-.bg{fill:#04140d}.box{fill:#04140d;stroke:#cfe3d8}.pod{stroke:#a9bdb3}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.e{stroke:#cfe3d8}.head{fill:#cfe3d8}
-.hot .e{stroke:#ff7d9f}.hot .head{fill:#ff7d9f}
-}
-"""
+# The drawings pass the rules of the documentation site, which puts a drawing into the page itself: every selector begins with
+# the id of the root, and the colours are properties --dg-*. A page falls back to the colours of the site's theme, and GitHub,
+# which shows the file as a picture, to the last value. The dark colours for GitHub stand in <style data-standalone="">, which
+# the site removes. The attribute needs ="" : without it the file is not well-formed XML.
+INK = "var(--dg-ink,var(--ui-color-text,#17141a))"
+PAPER = "var(--dg-paper,var(--ui-color-canvas,#fff))"
+MUTED = "var(--dg-muted,var(--ui-color-text-muted,#524c59))"
+AMBER = "var(--dg-quota,var(--ui-color-side,#f2b400))"
+HOT = "var(--dg-hot,var(--ui-color-accent,#7c5300))"
+ON = "var(--dg-on,#17141a)"
+
+RULES = (
+    ("text", f'fill:{INK};font:15px system-ui,-apple-system,"Segoe UI",sans-serif'),
+    (".h", "font-weight:800;font-size:17px"),
+    (".l", "font-size:14px"),
+    (".on", f"fill:{ON}"),
+    (".bg", f"fill:{PAPER}"),
+    (".box", f"fill:{PAPER};stroke:{INK};stroke-width:2"),
+    (".pod", f"fill:none;stroke:{MUTED};stroke-width:1.5;stroke-dasharray:2 4"),
+    (".audit", "fill:#00a86b"),
+    (".quota", f"fill:{AMBER}"),
+    (".atom", "fill:#ffd6e0"),
+    (".dash", "stroke-dasharray:7 5"),
+    (".dim", "opacity:.3"),
+    (".e", f"fill:none;stroke:{INK};stroke-width:2.5"),
+    (".head", f"fill:{INK}"),
+    (".hot .e", f"stroke:{HOT};stroke-width:4"),
+    (".hot .head", f"fill:{HOT}"),
+    (".bd circle", f"fill:{AMBER};stroke:{PAPER};stroke-width:2"),
+    (".bd text", f"fill:{ON};font-weight:800;font-size:15px;text-anchor:middle"),
+)
+
+DARK = "--dg-ink:#f3f0f6;--dg-paper:#19171c;--dg-muted:#bcb5c4;--dg-quota:#e0a800;--dg-hot:#f2c14e"
+
+
+def svg(name, size, title, desc, body):
+    """The whole file of one drawing. name makes its ids, which are unique among all drawings."""
+    root, (w, h) = f"q-{name}", size
+    rules = "\n".join(f"#{root} {selector}{{{rule}}}" for selector, rule in RULES)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" id="{root}" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" '
+            f'aria-labelledby="{root}-t {root}-d">\n'
+            f'<title id="{root}-t">{esc(title)}</title>\n<desc id="{root}-d">{esc(desc)}</desc>\n'
+            f'<style>\n{rules}\n</style>\n'
+            f'<style data-standalone="">@media (prefers-color-scheme:dark){{#{root}{{{DARK}}}}}</style>\n'
+            f'<rect class="bg" width="{w}" height="{h}"/>\n' + "\n".join(body) + "\n</svg>\n")
+
 
 WIDTH = 520
 
@@ -243,7 +272,7 @@ CASES = [
 ]
 
 
-def picture(layout, title, desc, lit, places, more):
+def picture(slug, layout, title, desc, lit, places, more):
     lit, places = lit.split(), places.split()
     hot = {p for p in places if p in layout["arrows"]} | set(more.split())
     body = [legend(layout["planned"])]
@@ -262,10 +291,7 @@ def picture(layout, title, desc, lit, places, more):
         else:
             x, y, dx = layout["arrows"][place]["badge"]
         body.append(badge(x + k * dx, y, number))
-    w, h = layout["size"]
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-labelledby="t d">\n'
-            f'<title id="t">{esc(title)}</title>\n<desc id="d">{esc(desc)}</desc>\n'
-            f'<style>{STYLE}</style>\n<rect class="bg" width="{w}" height="{h}"/>\n' + "\n".join(body) + "\n</svg>\n")
+    return svg(slug, layout["size"], title, desc, body)
 
 
 def front(tall):
@@ -310,19 +336,17 @@ def front(tall):
     body.append(text(sx + 10, sy + sh - 14 if tall else sy + sh / 2 + 6, title, "h"))
     for number, (x, y) in enumerate(badges, 1):
         body.append(badge(x, y, number))
-    w, h = size
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-labelledby="t d">\n'
-            f'<title id="t">May this customer do one more?</title>\n'
-            f'<desc id="d">Your program asks quota-service, which checks the caller, reads the customer\'s limit and adds one to the count '
-            f'in your database, if the limit allows it. It answers yes or no.</desc>\n'
-            f'<style>{STYLE}</style>\n<rect class="bg" width="{w}" height="{h}"/>\n' + "\n".join(body) + "\n</svg>\n")
+    return svg(
+        "front-upright" if tall else "front", size, "May this customer do one more?",
+        "Your program asks quota-service, which checks the caller, reads the customer's limit and adds one to the count "
+        "in your database, if the limit allows it. It answers yes or no.", body)
 
 
 def main():
-    for name, tall in (("front", False), ("front-tall", True)):
+    for name, tall in (("front", False), ("front-upright", True)):
         (OUT / f"{name}.svg").write_text(front(tall), encoding="utf-8", newline="\n")
     for slug, layout, title, desc, lit, places, more in CASES:
-        (OUT / f"{slug}.svg").write_text(picture(layout, title, desc, lit, places, more), encoding="utf-8", newline="\n")
+        (OUT / f"{slug}.svg").write_text(picture(slug, layout, title, desc, lit, places, more), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

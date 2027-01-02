@@ -1,6 +1,6 @@
 // Command sitedocs makes the pages of the documentation site that are not written by hand. Today that is one: the changelog.
 //
-//	go run ./hack/sitedocs -tag v0.9.0 >changelog.md
+//	go run ./hack/sitedocs -out dist/changelog.md
 //
 // The site's build runs it; nobody edits the page. CHANGELOG.md stays as it is.
 package main
@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -42,6 +43,7 @@ var (
 	relativeLink = regexp.MustCompile(`\]\(([^)#:\s]+)(#[^)\s]*)?\)`)
 	unreleased   = regexp.MustCompile(`(?ms)^## Unreleased\n.*?(^## |\z)`)
 	codeSpan     = regexp.MustCompile("`[^`\n]*`")
+	released     = regexp.MustCompile(`(?m)^## (v\d+\.\d+\.\d+)\b`)
 	ceiling      = regexp.MustCompile(`\b([Cc])eiling(s?)\b`)
 )
 
@@ -90,23 +92,34 @@ func limitNotCeiling(page string) string {
 func run(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("sitedocs", flag.ContinueOnError)
 	source := flags.String("changelog", "CHANGELOG.md", "the changelog")
-	tag := flags.String("tag", "", "the release that links to files go to, such as v0.9.0")
+	tag := flags.String("tag", "", "the release that links to files go to; the newest of the changelog when empty")
+	file := flags.String("out", "", "the file to write; standard output when empty")
 	if err := flags.Parse(args); err != nil {
 		return err
-	}
-	if *tag == "" {
-		return errors.New("-tag is required")
 	}
 	b, err := os.ReadFile(*source)
 	if err != nil {
 		return err
 	}
+	if *tag == "" {
+		newest := released.FindStringSubmatch(string(b))
+		if newest == nil {
+			return errors.New("the changelog has no heading of a release: give -tag")
+		}
+		*tag = newest[1]
+	}
 	page, unused := changelogPage(string(b), *tag)
 	if len(unused) > 0 {
 		return fmt.Errorf("rewrites that match nothing: %q", unused)
 	}
-	_, err = io.WriteString(out, page)
-	return err
+	if *file == "" {
+		_, err = io.WriteString(out, page)
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(*file), 0o750); err != nil {
+		return err
+	}
+	return os.WriteFile(*file, []byte(page), 0o600) //nolint:gosec // the file that the caller of the build names
 }
 
 func main() {
