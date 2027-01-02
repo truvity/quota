@@ -48,13 +48,10 @@ func TestInitAndServe(t *testing.T) {
 	}
 }
 
-// burst sends n calls of one unit each, by turns to the two copies, and returns the ids and the answers. midway runs once, when the
-// first answer is there.
-func (s *stack) burst(meter, customer string, n int, midway func()) ([]string, []answer) {
+// burst sends n calls of one unit each, by turns to the two copies, and returns the ids and the answers.
+func (s *stack) burst(meter, customer string, n int) ([]string, []answer) {
 	ids, answers := make([]string, n), make([]answer, n)
 	var wg sync.WaitGroup
-	var once sync.Once
-	first := make(chan struct{})
 	for i := range n {
 		ids[i] = newID()
 		c := s.a
@@ -65,15 +62,54 @@ func (s *stack) burst(meter, customer string, n int, midway func()) ([]string, [
 		go func() {
 			defer wg.Done()
 			answers[i] = c.admit(meter, customer, ids[i], 1)
-			once.Do(func() { close(first) })
 		}()
-	}
-	if midway != nil {
-		<-first
-		midway()
 	}
 	wg.Wait()
 	return ids, answers
+}
+
+// holdCounters locks the customer's counters in a transaction of the test, so that every add to them waits in the database until
+// release is called.
+func (s *stack) holdCounters(customer string) (tx pgx.Tx, release func()) {
+	s.t.Helper()
+	ctx := context.Background()
+	tx, err := s.owner.Begin(ctx)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	release = func() { _ = tx.Rollback(ctx) } // a second call does nothing
+	tag, err := tx.Exec(ctx, "SELECT key FROM "+pgx.Identifier{s.counters.schema, "items"}.Sanitize()+" WHERE key LIKE $1 FOR UPDATE",
+		quota.Key(product, customer, "%", "%"))
+	if err != nil || tag.RowsAffected() == 0 {
+		release()
+		s.t.Fatalf("no counter of %s was locked: %v", customer, err)
+	}
+	return tx, release
+}
+
+// awaitBlocked returns once a statement of another session waits for a lock that tx holds.
+func (s *stack) awaitBlocked(tx pgx.Tx) {
+	s.t.Helper()
+	ctx := context.Background()
+	var holder int32
+	if err := tx.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		s.t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		var waiting int
+		err := s.owner.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", holder).Scan(&waiting)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		if waiting > 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			s.t.Fatal("no call reached the held counter")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // decided is the answer a caller ends with: a call that got no decision is repeated with the same id, which counts once.
@@ -89,7 +125,7 @@ func (s *stack) decided(c *copyOf, meter, customer, id string, a answer) answer 
 func TestBurstAtNinetyNineAdmitsOne(t *testing.T) {
 	s := newStack(t)
 	s.at99(meterClosed, "c1")
-	ids, answers := s.burst(meterClosed, "c1", 40, nil)
+	ids, answers := s.burst(meterClosed, "c1", 40)
 	admitted := 0
 	for i, a := range answers {
 		switch a = s.decided(s.b, meterClosed, "c1", ids[i], a); {
@@ -104,29 +140,73 @@ func TestBurstAtNinetyNineAdmitsOne(t *testing.T) {
 	}
 }
 
+// A copy is killed while calls of it run. That it hits running calls does not depend on the machine's speed: the counter is held in
+// the database, the first calls go to that copy alone, and it is killed once one of them is known to wait there.
 func TestOneCopyKilledInTheMiddle(t *testing.T) {
-	s := newStack(t)
+	// patient: no call may end on its own while the counter is held.
+	s := newStack(t, patient)
 	s.at99(meterClosed, "c1")
-	ids, answers := s.burst(meterClosed, "c1", 80, s.a.kill)
-	admitted, lost := 0, 0
+	tx, release := s.holdCounters("c1")
+	defer release()
+
+	const calls = 80
+	ids, answers := make([]string, calls), make([]answer, calls)
+	var wg sync.WaitGroup
+	var ended atomic.Int64 // calls of copy a that have ended
+	send := func(i int, c *copyOf) {
+		ids[i] = newID()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			answers[i] = c.admit(meterClosed, "c1", ids[i], 1)
+			if c == s.a {
+				ended.Add(1)
+			}
+		}()
+	}
+	for i := 0; i < calls; i += 2 {
+		send(i, s.a)
+	}
+	s.awaitBlocked(tx) // only copy a has been asked: the call that waits is one of its calls
+	for i := 1; i < calls; i += 2 {
+		send(i, s.b)
+	}
+	early := ended.Load()
+	s.a.kill()
+	release()
+	wg.Wait()
+	if early != 0 {
+		t.Fatalf("%d calls of the copy had ended before the kill: the machine stood still for longer than the service waits", early)
+	}
+
+	admitted, lost, cut, winner := 0, 0, 0, ""
 	for i, a := range answers {
 		// A caller that got no decision repeats the same operation on the copy that is left.
 		if a.err != nil || a.outcome == pb.Outcome_OUTCOME_UNAVAILABLE {
 			lost++
 		}
+		if i%2 == 0 && a.err != nil {
+			cut++
+		}
 		switch a = s.decided(s.b, meterClosed, "c1", ids[i], a); {
 		case a.counted():
 			admitted++
+			winner = ids[i]
 		case a.err != nil || a.outcome != pb.Outcome_OUTCOME_EXHAUSTED:
 			t.Errorf("%s", a)
 		}
 	}
-	t.Logf("%d calls of 80 were repeated after the kill", lost)
-	if lost == 0 {
+	t.Logf("%d calls of 80 were repeated after the kill, %d of them cut off by it", lost, cut)
+	if cut == 0 {
 		t.Fatal("the kill lost no call: the test showed nothing about repeats")
 	}
 	if used := s.b.used(t, meterClosed, "c1"); admitted != 1 || used != 100 {
 		t.Fatalf("admitted %d, used %d; want 1 and 100", admitted, used)
+	}
+	// The id that was admitted, asked once more, is answered as admitted and not counted again.
+	again := s.decided(s.b, meterClosed, "c1", winner, s.b.admit(meterClosed, "c1", winner, 1))
+	if used := s.b.used(t, meterClosed, "c1"); !again.counted() || used != 100 {
+		t.Fatalf("the admitted id, asked again: %s, used %d; want admitted and 100", again, used)
 	}
 }
 
