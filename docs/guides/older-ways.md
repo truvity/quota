@@ -32,7 +32,7 @@ A product with no Kubernetes, such as a single function, has no move yet: runnin
 
 ## Details
 
-- [The plan of the move](../decisions/0011-quota-service.md#moving-a-product)
+- [Who asks whom with the service](../how-it-works/the-idea.md)
 - [The library in a Go service](../integrating.md#with-the-library-an-older-way)
 - [The sidecar: flags, variables and memory](../quota-block.md#hosting-the-block)
 - [Install the service](install.md)
