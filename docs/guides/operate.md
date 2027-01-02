@@ -12,7 +12,7 @@ A PodDisruptionBudget lets one copy at a time be taken away. The copies are spre
 
 ## Update
 
-1. Read the [changelog](https://github.com/truvity/quota/blob/master/CHANGELOG.md) for every version between yours and the new one.
+1. Read the [changelog](../../CHANGELOG.md) for every version between yours and the new one.
 2. Check [the release](check-a-release.md).
 3. Make sure `limits.writeMarker` is off.
 4. Upgrade:
@@ -27,7 +27,7 @@ The Job that makes the tables runs first; it leaves tables that are there as the
 
 **Your programs' client and the service.** Take both from the same release; other pairs are not tested, and nothing is promised across versions. See [which client goes with which service](../integrating.md#which-client-goes-with-which-service).
 
-**The store driver** is a separate image. To change it, set `storeDriver.tag` or `digest` to the version that the release of quota you run requires, and upgrade.
+**The store driver** is a separate image. The version it must have is the `atoom.id/store/postgres` line of [postgrescontract/go.mod](../../postgrescontract/go.mod), at the tag of your release of quota. For quota 0.9.0 it is 0.45.0. To change it, set `storeDriver.tag` or `digest` to that version, and upgrade.
 
 ## Restart
 

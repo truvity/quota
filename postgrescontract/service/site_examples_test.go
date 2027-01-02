@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/truvity/quota/client"
 	quotav1alpha1 "github.com/truvity/quota/client/gen/quotaclient/v1alpha1"
 )
@@ -78,6 +79,31 @@ func exportLimit(customerID string, ceiling int64) *quotav1alpha1.SetLimitReques
 }
 
 // site:end set-limit
+
+// site:begin operation-id
+
+// makeOperationID makes the id of one piece of work, a UUIDv7 in lower case. Make it once, when the work starts, keep it with
+// the work, and send it again with every retry.
+func makeOperationID() (string, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return "", err
+	}
+	return id.String(), nil
+}
+
+// site:end operation-id
+
+// quota takes the ids that the page's function makes, and the client can bind one to the content of the work.
+func TestMakeOperationID(t *testing.T) {
+	id, err := makeOperationID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.OperationIDFor(id, "report-1", "csv"); err != nil {
+		t.Fatalf("the client does not take %q: %v", id, err)
+	}
+}
 
 // shop is the thin client as the made-up shop sets it up.
 func (s *stack) shop(t *testing.T) *client.Client {

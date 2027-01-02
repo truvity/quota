@@ -13,15 +13,39 @@ Neither has a default. After both, the attempt may or may not have been counted.
 
 1. **Declare what you count** in the [Plan](../reference/plan.md): each meter, its period, its default limit and its fail mode.
 2. **[Install the service](install.md)** and list your program as a caller with the right `spend`.
-3. **Give your pod** a ServiceAccount token with the audience `quota-service.<project>` and a life of at most 10 minutes, and the CA of the service's certificate:
+3. **Give your pod two files** in `/var/run/quota`: a ServiceAccount token (`token`) and the CA of the service's certificate (`ca.crt`). The token's audience is `quota-service.<project>` and its life at most 10 minutes. The CA comes from a ConfigMap `quota-ca` that [you make after the install](install.md#the-ca-for-your-programs). The pod's part of your Deployment:
 
 ```yaml
-volumes:
-  - name: quota-token
-    projected:
-      sources:
-        - serviceAccountToken: {path: token, audience: quota-service.example-shop, expirationSeconds: 600}
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: shop-api, namespace: shop}
+spec:
+  selector:
+    matchLabels: {app: shop-api}
+  template:
+    metadata:
+      labels: {app: shop-api}          # the podSelector of the caller
+    spec:
+      serviceAccountName: shop-api     # the caller in values.yaml
+      containers:
+        - name: shop-api
+          image: registry.example.com/shop-api:1.0.0
+          volumeMounts:
+            - {name: quota, mountPath: /var/run/quota, readOnly: true}
+      volumes:
+        - name: quota
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  audience: quota-service.example-shop
+                  expirationSeconds: 600
+              - configMap:
+                  name: quota-ca
+                  items: [{key: ca.crt, path: ca.crt}]
 ```
+
+The ServiceAccount `shop-api` must exist: `kubectl -n shop create serviceaccount shop-api`.
 
 4. **Add the client,** a Go module of its own:
 
@@ -31,16 +55,20 @@ go get github.com/truvity/quota/client@v0.9.0
 
 ## Ask before the work
 
-Make one client for the process. `ca` holds the CA file; the address is that of your installation.
+Make one client for the process. The address is that of the installation on [the install page](install.md): release `quota`, namespace `shop`. Yours follows your release name and namespace.
 
 ```go
+ca, err := os.ReadFile("/var/run/quota/ca.crt")
+if err != nil {
+	return
+}
 roots := x509.NewCertPool()
 if !roots.AppendCertsFromPEM(ca) {
 	return
 }
 
 quota, err := client.New(client.Config{
-	BaseURL: "https://quota-service.example.svc:8443",
+	BaseURL: "https://quota-quota-service.shop.svc:8443",
 	NewTransport: func() http.RoundTripper { // a new pool of connections on every call
 		return &http.Transport{
 			TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
@@ -102,6 +130,20 @@ A lasting mistake, such as a wrong token or a caller that is not listed, refuses
 
 The id is a UUIDv7 that you make once, at the start of the work, and send again with every retry. quota counts one id once. Its time picks the day or month, and it must be at most 2 minutes ahead of the clock and at most 1 hour behind it.
 
+In Go, make it with [`github.com/google/uuid`](https://pkg.go.dev/github.com/google/uuid) (`go get github.com/google/uuid`):
+
+```go
+// makeOperationID makes the id of one piece of work, a UUIDv7 in lower case. Make it once, when the work starts, keep it with
+// the work, and send it again with every retry.
+func makeOperationID() (string, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return "", err
+	}
+	return id.String(), nil
+}
+```
+
 quota cannot see what the work is. A caller who chooses the id and sends it again for other work would get that work uncounted. So bind the id to the content first, with the parts that make two requests the same work, in a fixed order:
 
 ```go
@@ -115,3 +157,5 @@ The client does this itself. A question takes at most 0.5 seconds: a first try o
 ## Which client goes with which service
 
 Nothing is promised across versions. A release tags the client and the service on the same commit, and that pair is what the tests run together. Before you run another pair, read the [changelog](../../CHANGELOG.md) for every release between the two.
+
+**Next:** [a program in another language](connect-another-language.md).

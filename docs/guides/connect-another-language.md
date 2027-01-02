@@ -40,3 +40,5 @@ The finer rules matter, above all on when an `unavailable` is not "no answer": a
 ## Test it
 
 [`cases.json`](../../client/testdata/cases.json) is the rules as data: what a server does with each request, and what the client must then do. To run it you need a test server that you control; [its page](../../client/testdata/README.md) says how each case reads. The [Go runner](../../client/cases_test.go) is an example.
+
+**Next:** [set a customer's limit](set-a-limit.md).

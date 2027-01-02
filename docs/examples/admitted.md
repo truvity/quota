@@ -25,7 +25,9 @@ work=true reason=admitted limit=3 used=1 left=2
 
 ## What the three examples share
 
-`quota` is the thin client, and `newOperationID` makes a new UUIDv7. The shop's Plan gives each customer 100 `exports` a month.
+The variable `quota` is the thin client, and `newOperationID` makes a new UUIDv7. The shop's Plan gives each customer 100 `exports` a month.
+
+Setting a limit needs a caller with the right `limits`, and asking needs the right `spend`. The test's caller has both, so one client does both. In your installation these are two programs, as on [the install page](../guides/install.md#3-write-valuesyaml).
 
 ```go
 // export is the question "may this customer make one more export?". The id names the piece of work: a UUIDv7, made once and kept
@@ -54,7 +56,7 @@ func show(out *bytes.Buffer, d client.Decision) {
 }
 ```
 
-Giving one customer a limit of their own ([more](../guides/set-a-limit.md)):
+Giving one customer a limit of their own ([how to set a limit](../guides/set-a-limit.md)):
 
 ```go
 // exportLimit gives one customer a limit of its own, in place of the Plan's 100 a month.

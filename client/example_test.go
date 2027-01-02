@@ -16,18 +16,18 @@ import (
 
 // The example of README.md and of the documentation site, which takes the lines between the marks.
 func Example() {
+	// site:begin connect
 	ca, err := os.ReadFile("/var/run/quota/ca.crt")
 	if err != nil {
 		return
 	}
-	// site:begin connect
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(ca) {
 		return
 	}
 
 	quota, err := client.New(client.Config{
-		BaseURL: "https://quota-service.example.svc:8443",
+		BaseURL: "https://quota-quota-service.shop.svc:8443",
 		NewTransport: func() http.RoundTripper { // a new pool of connections on every call
 			return &http.Transport{
 				TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
