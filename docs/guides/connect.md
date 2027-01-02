@@ -47,7 +47,7 @@ spec:
 
 The ServiceAccount `shop-api` must exist: `kubectl -n shop create serviceaccount shop-api`.
 
-4. **Add the client,** a Go module of its own:
+4. **Add the client,** a Go module of its own. It needs Go 1.27 or later:
 
 ```sh
 go get github.com/truvity/quota/client@v0.9.0
@@ -55,7 +55,26 @@ go get github.com/truvity/quota/client@v0.9.0
 
 ## Ask before the work
 
-Make one client for the process. The address is that of the installation on [the install page](install.md): release `quota`, namespace `shop`. Yours follows your release name and namespace.
+Make one client for the process. The address is that of the installation on [the install page](install.md): release `quota`, namespace `shop`. Yours follows your release name and namespace. The imports of this code:
+
+```go
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/truvity/quota/client"
+	quotav1alpha1 "github.com/truvity/quota/client/gen/quotaclient/v1alpha1"
+)
+```
+
+The code stands in a function of your program:
 
 ```go
 ca, err := os.ReadFile("/var/run/quota/ca.crt")
@@ -73,6 +92,7 @@ quota, err := client.New(client.Config{
 		return &http.Transport{
 			TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
 			ForceAttemptHTTP2:   true,
+			DialContext:         (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
 			TLSHandshakeTimeout: 5 * time.Second,
 			IdleConnTimeout:     time.Minute,
 		}
@@ -128,7 +148,7 @@ A lasting mistake, such as a wrong token or a caller that is not listed, refuses
 
 ## One id for one piece of work
 
-The id is a UUIDv7 that you make once, at the start of the work, and send again with every retry. quota counts one id once. Its time picks the day or month, and it must be at most 2 minutes ahead of the clock and at most 1 hour behind it.
+The id is a UUIDv7 that you make once, at the start of the work, and send again with every retry. quota counts one id once while it remembers it: the last 128 counted ids of one customer and meter. Its time picks the day or month, and it must be at most 2 minutes ahead of the clock and at most 1 hour behind it.
 
 In Go, make it with [`github.com/google/uuid`](https://pkg.go.dev/github.com/google/uuid) (`go get github.com/google/uuid`):
 

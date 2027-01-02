@@ -1,11 +1,13 @@
 package client_test
 
+// site:begin connect-imports
 import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -13,6 +15,8 @@ import (
 	"github.com/truvity/quota/client"
 	quotav1alpha1 "github.com/truvity/quota/client/gen/quotaclient/v1alpha1"
 )
+
+// site:end connect-imports
 
 // The example of README.md and of the documentation site, which takes the lines between the marks.
 func Example() {
@@ -32,6 +36,7 @@ func Example() {
 			return &http.Transport{
 				TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
 				ForceAttemptHTTP2:   true,
+				DialContext:         (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
 				TLSHandshakeTimeout: 5 * time.Second,
 				IdleConnTimeout:     time.Minute,
 			}

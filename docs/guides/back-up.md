@@ -6,7 +6,7 @@ How to back up and restore the table where `quota-service` keeps each customer's
 
 | Schema (in the example) | What is in it | Lost, then what | Back it up? |
 |---|---|---|---|
-| `quota_limits` (`database.limits.schema`) | the customers' limits, and the marker of the product | customers get wrong limits | **Yes** |
+| `quota_limits` (`database.limits.schema`) | the customers' limits, and the marker of the product | no limit can be read: each meter's `fail` mode decides, so a `closed` meter refuses everybody | **Yes** |
 | `quota_counters` (`database.counters.schema`) | what was counted in each period | every customer starts the period again from 0 | only if you cannot accept that |
 
 **The backup of the limits must be restorable alone**, without taking your product's own data back with it. A restore of a whole database server to a point in time is not that, if the server also holds the product's data. A dump of the schema is.

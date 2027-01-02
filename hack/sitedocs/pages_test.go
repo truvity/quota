@@ -45,7 +45,7 @@ func TestThePagesShowTheirSources(t *testing.T) {
 		},
 		"docs/examples/limit-reached.md": {code(examplesTest, "limit-reached"), output("limit-reached")},
 		"docs/examples/same-id-twice.md": {code(examplesTest, "same-id-twice"), output("same-id-twice")},
-		"docs/guides/connect.md":         {code("client/example_test.go", "connect"), code(examplesTest, "operation-id")},
+		"docs/guides/connect.md":         {code("client/example_test.go", "connect-imports"), code("client/example_test.go", "connect"), code(examplesTest, "operation-id")},
 		"docs/guides/set-a-limit.md":     {code(examplesTest, "set-limit")},
 	}
 	for page, want := range blocks {

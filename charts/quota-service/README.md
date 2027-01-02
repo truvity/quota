@@ -73,7 +73,7 @@ plans:
 
 callers:
   - {namespace: shop, serviceAccount: shop-api, rights: [spend], podSelector: {matchLabels: {app: shop-api}}}
-  - {namespace: shop, serviceAccount: shop-billing, rights: [limits]}
+  - {namespace: shop, serviceAccount: shop-billing, rights: [limits], podSelector: {matchLabels: {app: shop-billing}}}
 
 tokens:
   issuer: https://kubernetes.default.svc.cluster.local   # your cluster's issuer, exactly

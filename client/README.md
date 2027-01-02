@@ -18,8 +18,9 @@ quota, err := client.New(client.Config{
 	BaseURL: "https://quota-quota-service.shop.svc:8443",
 	NewTransport: func() http.RoundTripper { // a new pool of connections on every call
 		return &http.Transport{
-			TLSClientConfig:   &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
+			TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
 			ForceAttemptHTTP2:   true,
+			DialContext:         (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
 			TLSHandshakeTimeout: 5 * time.Second,
 			IdleConnTimeout:     time.Minute,
 		}

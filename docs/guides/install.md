@@ -9,7 +9,7 @@ The words of this page: a **meter** is a named thing you count, such as `exports
 ## What you need first
 
 - **Kubernetes 1.30 or later**, and Helm.
-- **A PostgreSQL database** for quota's two tables, and someone who may create roles and schemas in it.
+- **A PostgreSQL database** with two schemas for quota, and someone who may create roles and schemas in it.
 - **atoom's PostgreSQL driver, as a container image.** quota does not ship it and the chart names no image. It is the store driver `store/postgres` of atoom, version 0.45.0, with the program at `/usr/bin/atoom-store-postgres`. Get it from [atoom's PostgreSQL store](https://atoom.id/store/postgres#get-it). That page shows atoom's newest version: write 0.45.0 in its commands, because quota 0.9.0 is tested with that one. For all of atoom see [atoom.id/get](https://atoom.id/get). Put the image in a registry that your cluster can pull from.
 - **A certificate for the service.** A Secret of type `kubernetes.io/tls` for the Service's names, or [cert-manager](https://cert-manager.io) with an issuer, and the chart makes the request.
 - **The CA of your database server**, so that the connection is verified.
@@ -117,7 +117,7 @@ plans:
 
 callers:
   - {namespace: shop, serviceAccount: shop-api, rights: [spend], podSelector: {matchLabels: {app: shop-api}}}
-  - {namespace: shop, serviceAccount: shop-billing, rights: [limits]}
+  - {namespace: shop, serviceAccount: shop-billing, rights: [limits], podSelector: {matchLabels: {app: shop-billing}}}
 
 tokens:
   issuer: https://kubernetes.default.svc.cluster.local
@@ -147,6 +147,7 @@ database:
 networkPolicy:
   enabled: true
   databaseEgress:
+    # example: the labels of your database's pods
     - podSelector: {matchLabels: {app: shop-db}}
   keysEgress:
     to:
@@ -192,7 +193,7 @@ helm upgrade quota \
 
 Never leave it on. After a loss of the limits' table it would write a marker into the empty table and hide the loss.
 
-**A first install that failed after the marker was written** is retried with `limits.writeMarker` off. With it on, it fails with "the marker is there already". Removing the release does not remove the database, so the marker stays.
+**A first install that failed after the marker was written** is retried with `limits.writeMarker` off. Run `helm uninstall quota -n shop` first: Helm does not install over a failed release. With it on, it fails with "the marker is there already". Removing the release does not remove the database, so the marker stays.
 
 ## 6. See that it runs
 
@@ -220,7 +221,7 @@ If the Secret has no `ca.crt`, or you made the certificate yourself, take the CA
 ## What is now in the namespace
 
 - A Deployment of 2 copies. Each pod has the service and two store drivers, one for the counters and one for the limits, each with a database role of its own.
-- A ClusterIP Service, a ServiceAccount with no mounted token, a PodDisruptionBudget, a ConfigMap of the Plan, and, as set, a cert-manager Certificate and a NetworkPolicy.
+- A ClusterIP Service, a ServiceAccount whose token is not mounted by itself (the pod gets one short-lived token, to fetch the keys), a PodDisruptionBudget, a ConfigMap of the Plan, and, as set, a cert-manager Certificate and a NetworkPolicy.
 - A Job before each install and upgrade that makes the tables.
 
 The address for your programs is `https://quota-quota-service.shop.svc:8443`.
