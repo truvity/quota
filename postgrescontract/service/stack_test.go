@@ -199,6 +199,7 @@ type stack struct {
 	// storeTimeout is the copies' --store-timeout; 0 leaves the service's default.
 	storeTimeout time.Duration
 	deadline     time.Duration // --default-deadline
+	planText     string        // the Plan that the copies are installed with
 }
 
 // copyOf is one running copy of the service.
@@ -223,7 +224,7 @@ func database(t testing.TB) string {
 // newStack makes the two tables, starts their drivers, writes the marker and starts two copies of the service.
 func newStack(t testing.TB, options ...func(*stack)) *stack {
 	t.Helper()
-	s := &stack{t: t, dsn: database(t), storeTimeout: storeTimeout, deadline: 2 * time.Second}
+	s := &stack{t: t, dsn: database(t), storeTimeout: storeTimeout, deadline: 2 * time.Second, planText: plan}
 	for _, o := range options {
 		o(s)
 	}
@@ -245,7 +246,7 @@ func newStack(t testing.TB, options ...func(*stack)) *stack {
 	s.roots = x509.NewCertPool()
 	s.roots.AppendCertsFromPEM(ca.PEM)
 	s.plan = filepath.Join(s.dir, "plan.json")
-	if err := os.WriteFile(s.plan, []byte(plan), 0o600); err != nil {
+	if err := os.WriteFile(s.plan, []byte(s.planText), 0o600); err != nil {
 		t.Fatal(err)
 	}
 

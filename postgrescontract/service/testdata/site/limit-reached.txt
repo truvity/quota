@@ -1,0 +1,4 @@
+work=true reason=admitted limit=3 used=1 left=2
+work=true reason=admitted limit=3 used=2 left=1
+work=true reason=admitted limit=3 used=3 left=0
+work=false reason=exhausted limit=3
