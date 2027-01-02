@@ -1,6 +1,6 @@
 # The Go client
 
-What you can tell the client, and how long it waits.
+What you can tell quota's Go client, and how long it waits for the service.
 
 **State: released.** Get it with `go get github.com/truvity/quota/client@v0.9.0`. Use the client and the service of the same version: nothing is promised across versions.
 

@@ -1,6 +1,8 @@
 # I use the library or the sidecar: what now?
 
-They are older ways to run quota. They work and are supported until their last user has moved, but no new program starts with them.
+What to do if you run quota as a library or a sidecar, and how to move to the service.
+
+These are older ways to run quota. They work and are supported until their last user has moved, but no new program starts with them.
 
 **State: released, and older.**
 

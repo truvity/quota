@@ -217,7 +217,7 @@ CASES = [
      "A product asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.",
      "caller service cdriver ldriver store", "ask service lstore cstore caller", "ccall lcall"),
     ("limit-reached", normal(), "The limit is reached",
-     "The store refuses the add at the limit, quota-service answers exhausted, and the product refuses the customer.",
+     "The store refuses the add at the ceiling, quota-service answers exhausted, and the product refuses the customer.",
      "caller service cdriver ldriver store", "ask store ask caller", "ccall cstore lcall lstore"),
     ("how-much-left", normal(tool=True, ask="Usage"), "How much is left?",
      "A page or admin tool asks the product, which asks quota-service for the limits and the counters.",

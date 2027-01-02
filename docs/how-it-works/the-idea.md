@@ -1,6 +1,6 @@
 # Who asks whom, and where the count is
 
-Your program asks quota before it does a piece of work, and quota counts it in your database.
+This page shows who asks whom when your program uses quota, and where the count is kept.
 
 **State: released.** It has not run in a Kubernetes cluster yet.
 

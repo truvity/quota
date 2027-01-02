@@ -1,5 +1,7 @@
 # Why there is no central quota server
 
+This page says why each product runs its own quota service, with no central server.
+
 Each product runs its own `quota-service` on its own database, so that a fault reaches one product only.
 
 **State: released.**
