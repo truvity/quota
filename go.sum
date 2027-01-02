@@ -55,8 +55,8 @@ github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57Hu
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/truvity/audit/emitter v0.34.0 h1:XCC7UFa/rylBlgDzd9oPcEcTegLdooHn3cH7R/StMPE=
-github.com/truvity/audit/emitter v0.34.0/go.mod h1:Z6FEj2Mb/X9+jMSPwLxv56gM8bs/bkkFYwog4zKVnGw=
+github.com/truvity/audit/emitter v0.36.0 h1:yf7hugK2F0iRvdHA/QM5o2oev9TZrzlfb0BLV7KhLLw=
+github.com/truvity/audit/emitter v0.36.0/go.mod h1:Z6FEj2Mb/X9+jMSPwLxv56gM8bs/bkkFYwog4zKVnGw=
 go.opentelemetry.io/auto/sdk v1.2.2 h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9AEE=
 go.opentelemetry.io/auto/sdk v1.2.2/go.mod h1:Ca3X8ec6gdTYjAirla//dnp05ECtQPfN4Ut74OJLVsQ=
 go.opentelemetry.io/contrib/bridges/otelslog v0.21.1 h1:96tZhzDqmPURwHNe6hPvOT79NQPPOLTSLA0H7hEUmPE=

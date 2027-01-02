@@ -11,7 +11,7 @@ require (
 	atoom.id/store v0.45.0
 	atoom.id/transport v0.45.0
 	connectrpc.com/connect v1.21.1
-	github.com/truvity/audit/emitter v0.34.0
+	github.com/truvity/audit/emitter v0.36.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0

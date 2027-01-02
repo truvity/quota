@@ -2,6 +2,29 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
+## Unreleased
+
+The sidecar's emit service takes the new fields of audit's events. The quota service, `quota-service`, the Go API of quota, the client and the contract `quota.v1alpha1` are unchanged. The module moves to `github.com/truvity/audit/emitter` v0.36.0 (from v0.34.0).
+
+### Upgrade
+
+- **Update audit's writer first, then the sidecar, then the product.** A sidecar older than this one refuses a request with one of the new fields as `unknown_field`. A product that uses none of them needs no change.
+- **The writer must be v0.35.0 or later before you update the sidecar:** an older one refuses a record with `caller_lost`, and puts into quarantine a record that reports lost facts (`lost`) for an action whose schema does not name it, which the sidecar now sends. Take v0.36.0: writers 0.23.0 to 0.35.0 can stop reading after their NATS login was refused twice in a row ([audit's changelog](https://github.com/truvity/audit/blob/v0.36.0/CHANGELOG.md)).
+- **To go back, reverse the order:** the product first, then the sidecar, the writer last.
+
+### Added
+
+- **An event may name the release that did its action,** `release`. Empty, `--audit-release` is used, as before.
+- **An event may name its correlation id,** `correlation_id`.
+- **A product may report its own count of lost facts,** `caller_lost`. `BuildMessage` refuses it, since its message is sent later.
+- **An event may name a person by a ready pseudonym,** `subject.pseudonym`, if the product holds a pseudonym key of its own. The sidecar has no key host, so this is the one way to name a person through it: a `subject.value` is refused (`keys`), as before.
+- **A product with stored rows can tell what to do after a refusal,** by audit's [list of reasons](https://github.com/truvity/audit/blob/v0.36.0/emitter/vectors/refusal-kind-vectors.json) (`RefusalKindOf` in Go).
+
+### Changed
+
+- **A member `caller_lost` of the product object is refused:** the name is now the emitter's own.
+- **A subject with neither a value nor a pseudonym is refused at the path `subject`** (before, `subject.value`).
+
 ## v0.8.0
 
 A product now asks quota over the network: `quota-service`, one for each product, beside it ([0011](docs/decisions/0011-quota-service.md)). This release has the service, its Helm chart and a thin Go client. The contract `quota.v1alpha1` and the Go API are unchanged. The sidecar works as before, and its image has a new address. The library and the sidecar are now older ways, supported until the last user has moved.
