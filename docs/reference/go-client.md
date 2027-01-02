@@ -4,7 +4,7 @@ What you can tell quota's Go client, and how long it waits for the service.
 
 **State: released.** Get it with `go get github.com/truvity/quota/client@v0.9.0`. Use the client and the service of the same version: nothing is promised across versions.
 
-The client is a module of its own and needs only Connect and protobuf. A complete program is in [example_test.go](../../client/example_test.go); how to use it step by step is on [Connect a product](../guides/connect.md).
+The client is a module of its own and needs only Connect and protobuf. A complete program is in [example_test.go](../../client/example_test.go); how to use it is in the [client's own page](../../client/README.md).
 
 ## What you give it
 
