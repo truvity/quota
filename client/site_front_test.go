@@ -19,19 +19,19 @@ var noAnswer = map[string]client.Rule{"exports": client.Refuse}
 func export(ctx context.Context, quota *client.Client, customerID, operationID string, makeExport func() error) error {
 	d, err := quota.Admit(ctx, &quotav1alpha1.AdmitRequest{
 		Product: "example-shop",
-		Scope:   quotav1alpha1.Scope_SCOPE_CUSTOMER,
+		Scope:   quotav1alpha1.Scope_SCOPE_CUSTOMER, // whose count this is
 		ScopeId: customerID,
-		Meter:   "exports", // what you count
+		Meter:   "exports", // the meter: what you count
 		Amount:  1,
-		Id:      operationID, // a UUIDv7: made once, kept for every retry
+		Id:      operationID, // made once, kept for every retry
 	})
 	if err != nil {
-		return err // your request ended, or the meter has no rule: do not work
+		return err // your request ended, or noAnswer has no rule for the meter: do not work
 	}
 	if !d.Work { // no. d.Reason is "exhausted" when the limit is reached
 		return fmt.Errorf("export refused: %s", d.Reason)
 	}
-	if d.Reason != client.ReasonAdmitted { // let through: no answer, or no verdict from the database
+	if d.Reason != client.ReasonAdmitted { // let through: the service or the database did not answer
 		log.Printf("export without a sure count: %s", d.Reason)
 	}
 	return makeExport() // yes
