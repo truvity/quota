@@ -327,7 +327,8 @@ func TestCheckAndVersion(t *testing.T) {
 	if s, out := command(t, good...); s != 0 {
 		t.Fatalf("check: %d %s", s, out)
 	}
-	if s, out := command(t, append([]string{"check"}, e.args()[1:]...)...); s != 0 {
+	stores := []string{"--store-socket", "/nonexistent/counters", "--limits-store-socket", "/nonexistent/limits"}
+	if s, out := command(t, append(append([]string{"check"}, e.args()[1:]...), stores...)...); s != 0 {
 		t.Fatalf("check with the flags of serve: %d %s", s, out)
 	}
 	for name, extra := range map[string][]string{
