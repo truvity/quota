@@ -10,7 +10,7 @@ quota answers before the work: may this customer do one more? [audit](https://gi
 
 **State: quota's part released in v0.8.0; `audit-receiver` planned.**
 
-![A product asks its own quota-service before the work, which counts in the store through a driver. After the work the product reports the use to audit-receiver, which is planned, in front of audit's queue and audit-writer.](architecture/overview.svg)
+![A product asks its own quota-service before the work, which counts in the store through a driver. After the work the product reports the use to audit-receiver, which is planned, in front of audit's queue and audit-writer.](architecture/overview-with-audit.svg)
 
 1. Before the work, the product's thin client asks `quota-service`. It counts one more, or refuses at the limit.
 2. The product does the work only after a yes.
@@ -73,7 +73,7 @@ A repeat with the same id gets the first answer back and is counted once, while 
 
 100 of 100 are used. **State: released in v0.8.0.**
 
-![The store refuses the add at the ceiling, quota-service answers exhausted, and the product refuses the customer.](architecture/limit-reached.svg)
+![The store refuses the add at the limit, quota-service answers exhausted, and the product refuses the customer.](architecture/limit-reached.svg)
 
 1. **Product:** asks, as always.
 2. **Store:** refuses the add at the customer's ceiling, which the service has read first. The counter does not move.
@@ -123,7 +123,7 @@ Both copies stay ready while the store is down, so that the Plan can decide. A t
 
 The product's written rule says what happens. **State: released in v0.8.0; `audit-receiver` planned.**
 
-![The product gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.](architecture/service-down.svg)
+![The product gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.](architecture/service-down-with-audit.svg)
 
 1. **Product:** asks. A first try has 0.2 seconds.
 2. **Thin client:** pauses about 0.05 seconds, with a random part, and repeats at most once, with the same id, on a new connection. All of it takes at most 0.5 seconds.

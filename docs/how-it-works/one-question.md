@@ -6,7 +6,7 @@ This page follows one question to quota, from "may this customer do it?" to a ye
 
 ## A yes
 
-![A product asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.](../architecture/one-more.svg)
+![Your program asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.](../architecture/one-more.svg)
 
 1. **Your program asks,** before the work: which customer, which meter (the thing you count), how much, and an [id for this piece of work](ids-and-periods.md).
 2. **The service checks the caller.** A program that is not on its list is refused.
@@ -18,7 +18,7 @@ The count happens at the question, before the work. If the work then fails, the 
 
 ## A no
 
-![The store refuses the add at the limit, quota-service answers exhausted, and the product refuses the customer.](../architecture/limit-reached.svg)
+![The database refuses the add at the limit, quota-service answers exhausted, and your program refuses the customer.](../architecture/limit-reached.svg)
 
 1. **Your program asks,** as always.
 2. **The database refuses to add,** because the limit would be passed. The count does not move.

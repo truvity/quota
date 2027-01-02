@@ -4,10 +4,12 @@
 Run:  python3 docs/architecture/generate.py
 
 Python standard library only. The output is deterministic: the same input gives the same bytes.
-The numbers in a picture are the numbers of the steps of that case in docs/architecture.md:
-change both together. A place of a step is the name of a box or of an arrow of the layout.
+The numbers in a picture are the numbers of the steps of that case in docs/architecture.md,
+and in docs/how-it-works/ for the pictures those pages show: change them together. A place of a
+step is the name of a box or of an arrow of the layout.
 
-The pictures are narrow and tall, so that they stay readable on a phone.
+The pictures that the site's pages show are without audit: a wide form, and name-upright.svg for
+a phone. The others are narrow and tall, so that they stay readable on a phone.
 A dashed part is planned and not released. A solid part is released, or it is your own.
 """
 import html
@@ -65,9 +67,10 @@ def svg(name, size, title, desc, body):
 WIDTH = 520
 
 
-def box(x, y, w, h, title, *rows, fill="", dashed=False, chips=()):
+def box(x, y, w, h, title, *rows, fill="", dashed=False, chips=(), title_at=None):
     """A box. rows are lines of text. A chip is (x, y, w, colour, label, dashed) inside the box."""
-    return dict(x=x, y=y, w=w, h=h, title=title, rows=rows, fill=fill, dashed=dashed, chips=chips)
+    return dict(x=x, y=y, w=w, h=h, title=title, rows=rows, fill=fill, dashed=dashed, chips=chips,
+                title_at=title_at or (x + 10, y + 26))
 
 
 def arrow(d, label="", at=(0, 0), both=False, dashed=False, badge=(0, 0, 0)):
@@ -90,7 +93,7 @@ def draw_box(b, dim):
     out = [f'<g class="{"dim" if dim else "lit"}">', f'<rect class="{cls}" x="{x}" y="{y}" width="{w}" height="{h}"/>']
     if fill:
         out.append(f'<rect class="{fill}" x="{x + 3}" y="{y + 3}" width="{w - 6}" height="{h - 6}"/>')
-    out.append(text(x + 10, y + 26, b["title"], ("h " + on).strip()))
+    out.append(text(*b["title_at"], b["title"], ("h " + on).strip()))
     for i, row in enumerate(b["rows"]):
         out.append(text(x + 10, y + 48 + 20 * i, row, on))
     for cx, cy, cw, colour, label, dashed in b["chips"]:
@@ -231,33 +234,59 @@ def sidecar():
     return dict(size=(WIDTH, y + 208), boxes=boxes, arrows=arrows, pods=[(10, 36, 500, 236)], planned=False)
 
 
+def plain(tall):
+    """The normal way without audit, in a wide form and in a tall one for phones."""
+    boxes, arrows = {}, {}
+    if tall:
+        size = (360, 476)
+        at = dict(caller=(20, 16, 320, 66), service=(20, 160, 320, 80), cdriver=(40, 270, 120, 60),
+                  ldriver=(200, 270, 120, 60), store=(20, 362, 320, 100))
+        arrows["ask"] = arrow("M100 82V156", "ask", (112, 124), badge=(40, 120, 30))
+        arrows["answer"] = arrow("M260 160V86", "yes or no", (180, 124), badge=(290, 120, 0))
+        for name, x, bx in (("c", 100, 126), ("l", 260, 286)):
+            arrows[name + "call"] = arrow(f"M{x} 240V266", both=True, badge=(bx, 253, 0))
+            arrows[name + "store"] = arrow(f"M{x} 330V358", both=True, badge=(bx, 344, 0))
+    else:
+        size = (900, 220)
+        at = dict(caller=(10, 40, 190, 100), service=(320, 40, 190, 100), cdriver=(545, 30, 105, 60),
+                  ldriver=(545, 120, 105, 60), store=(730, 20, 160, 180))
+        arrows["ask"] = arrow("M200 66H316", "ask", (244, 58), badge=(228, 36, 30))
+        arrows["answer"] = arrow("M320 114H204", "yes or no", (224, 138), badge=(298, 114, 0))
+        for name, y, y0 in (("c", 60, 60), ("l", 150, 120)):
+            arrows[name + "call"] = arrow(f"M510 {y0}H525V{y}H541", both=True, badge=(525, y, 0))
+            arrows[name + "store"] = arrow(f"M650 {y}H726", both=True, badge=(688, y - 16, 0))
+    sx, sy, sw, sh = at["store"]
+    if tall:
+        chips = ((40, sy + 38, 120, "", "counters", False), (200, sy + 38, 120, "", "limits", False))
+    else:
+        chips = ((sx + 20, 46, 120, "", "counters", False), (sx + 20, 136, 120, "", "limits", False))
+    boxes["caller"] = box(*at["caller"], "Your program", "with the thin client")
+    boxes["service"] = box(*at["service"], "quota-service", "one per product,", "2 or more copies", fill="quota")
+    boxes["cdriver"] = box(*at["cdriver"], "Driver", "counters", fill="atom")
+    boxes["ldriver"] = box(*at["ldriver"], "Driver", "limits", fill="atom")
+    boxes["store"] = box(sx, sy, sw, sh, "Your database", chips=chips,
+                         title_at=(sx + 10, sy + sh - 14 if tall else sy + sh // 2 + 6))
+    return dict(size=size, boxes=boxes, arrows=arrows, pods=[], planned=None)
+
+
 AUDIT_PATH = "receiver queue writer"
 
 # slug, layout, title, what the picture shows (alt text), lit boxes, the place of each step, lit arrows beyond those
 CASES = [
-    ("overview", normal(), "The normal way",
+    ("overview-with-audit", normal(), "The normal way",
      "A product asks its own quota-service before the work, which counts in the store through a driver. After the work the product reports the use to audit-receiver, which is planned, in front of audit's queue and audit-writer.",
      "caller service cdriver ldriver store " + AUDIT_PATH, "ask caller report", "ccall cstore lcall lstore toqueue towriter"),
     ("limited-and-billed", normal(), "Limited and billed",
      "A product asks quota-service, which reads the limit and counts in the store. The product does the work, then reports it to audit-receiver, which is planned and puts it on the queue for audit-writer.",
      "caller service cdriver ldriver store " + AUDIT_PATH, "ask service lstore cstore caller report toqueue writer",
      "ccall lcall towriter"),
-    ("one-more", normal(), "May this customer do one more?",
-     "A product asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.",
-     "caller service cdriver ldriver store", "ask service lstore cstore caller", "ccall lcall"),
-    ("limit-reached", normal(), "The limit is reached",
-     "The store refuses the add at the ceiling, quota-service answers exhausted, and the product refuses the customer.",
-     "caller service cdriver ldriver store", "ask store ask caller", "ccall cstore lcall lstore"),
     ("how-much-left", normal(tool=True, ask="Usage"), "How much is left?",
      "A page or admin tool asks the product, which asks quota-service for the limits and the counters.",
      "tool caller service cdriver ldriver store", "toolask ask lstore cstore toolask", "ccall lcall"),
     ("change-limit", normal(caller="The program that writes limits", ask="SetLimit"), "Change a customer's limit",
      "A program with the right limits sends the new limit to quota-service, which stores it in its own table. The program reports the change to audit, through audit-receiver, which is planned.",
      "caller service ldriver store " + AUDIT_PATH, "ask service lstore report store", "lcall toqueue towriter"),
-    ("store-down", normal(), "The store does not answer",
-     "The store does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to the product.",
-     "caller service cdriver store", "ask store ask caller", "ccall cstore"),
-    ("service-down", normal(), "quota-service does not answer",
+    ("service-down-with-audit", normal(), "quota-service does not answer",
      "The product gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.",
      "caller service " + AUDIT_PATH, "ask ask caller report", "toqueue towriter"),
     ("exchange-store", normal(), "Exchange the store or its driver",
@@ -272,14 +301,15 @@ CASES = [
 ]
 
 
-def picture(slug, layout, title, desc, lit, places, more):
+def picture(slug, layout, title, desc, lit, places, more, calm=False):
     lit, places = lit.split(), places.split()
     hot = {p for p in places if p in layout["arrows"]} | set(more.split())
-    body = [legend(layout["planned"])]
+    body = [] if layout["planned"] is None else [legend(layout["planned"])]
     for x, y, w, h in layout["pods"]:
         body.append(f'<rect class="pod" x="{x}" y="{y}" width="{w}" height="{h}"/>')
     for name, a in sorted(layout["arrows"].items(), key=lambda kv: kv[0] in hot):
-        body.append(draw_arrow(a, name in hot))
+        drawn = draw_arrow(a, name in hot or calm)
+        body.append(drawn.replace('class="hot"', 'class="lit"') if calm else drawn)
     for name, b in layout["boxes"].items():
         body.append(draw_box(b, name not in lit))
     seen = {}
@@ -287,64 +317,47 @@ def picture(slug, layout, title, desc, lit, places, more):
         k = seen[place] = seen.get(place, -1) + 1
         if place in layout["boxes"]:
             b = layout["boxes"][place]
-            x, y, dx = b["x"] + b["w"] - 14, b["y"], -29
+            # several numbers on one box read from left to right and end at its corner
+            x, y, dx = b["x"] + b["w"] - 14 - 29 * (places.count(place) - 1), b["y"], 29
         else:
             x, y, dx = layout["arrows"][place]["badge"]
         body.append(badge(x + k * dx, y, number))
     return svg(slug, layout["size"], title, desc, body)
 
 
-def front(tall):
-    """The drawing of the site's front page: the normal way without audit, in a wide form and in a tall one for phones."""
-    boxes, arrows = {}, {}
-    if tall:
-        size = (360, 476)
-        at = dict(caller=(20, 10, 320, 72), service=(20, 160, 320, 80), cdriver=(40, 270, 120, 60),
-                  ldriver=(200, 270, 120, 60), store=(20, 362, 320, 100))
-        arrows["ask"] = arrow("M100 82V156", "ask", (112, 124))
-        arrows["answer"] = arrow("M260 160V86", "yes or no", (180, 124))
-        for name, x in (("c", 100), ("l", 260)):
-            arrows[name + "call"] = arrow(f"M{x} 240V266", both=True)
-            arrows[name + "store"] = arrow(f"M{x} 330V358", both=True)
-        badges = [(64, 120), (326, 160), (286, 252), (126, 252)]
-    else:
-        size = (900, 220)
-        at = dict(caller=(10, 40, 190, 100), service=(320, 40, 190, 100), cdriver=(545, 30, 105, 60),
-                  ldriver=(545, 120, 105, 60), store=(730, 20, 160, 180))
-        arrows["ask"] = arrow("M200 66H316", "ask", (244, 58))
-        arrows["answer"] = arrow("M320 114H204", "yes or no", (224, 138))
-        for name, y in (("c", 60), ("l", 150)):
-            arrows[name + "call"] = arrow(f"M510 {y if name == 'c' else 120}H525V{y}H541", both=True)
-            arrows[name + "store"] = arrow(f"M650 {y}H726", both=True)
-        badges = [(222, 66), (496, 40), (688, 134), (688, 44)]
-    sx, sy, sw, sh = at["store"]
-    if tall:
-        chips = ((40, sy + 38, 120, "", "counters", False), (200, sy + 38, 120, "", "limits", False))
-    else:
-        chips = ((sx + 20, 46, 120, "", "counters", False), (sx + 20, 136, 120, "", "limits", False))
-    boxes["caller"] = box(*at["caller"], "Your program", "with the thin client")
-    boxes["service"] = box(*at["service"], "quota-service", "one per product,", "2 or more copies", fill="quota")
-    boxes["cdriver"] = box(*at["cdriver"], "Driver", "counters", fill="atom")
-    boxes["ldriver"] = box(*at["ldriver"], "Driver", "limits", fill="atom")
-    title = "Your database"
-    boxes["store"] = box(sx, sy, sw, sh, "", chips=chips)
-    body = []
-    for a in arrows.values():
-        body.append(draw_arrow(a, True).replace('class="hot"', 'class="lit"'))
-    for b in boxes.values():
-        body.append(draw_box(b, False))
-    body.append(text(sx + 10, sy + sh - 14 if tall else sy + sh / 2 + 6, title, "h"))
-    for number, (x, y) in enumerate(badges, 1):
-        body.append(badge(x, y, number))
-    return svg(
-        "front-upright" if tall else "front", size, "May this customer do one more?",
-        "Your program asks quota-service, which checks the caller, reads the customer's limit and adds one to the count "
-        "in your database, if the limit allows it. It answers yes or no.", body)
+# slug, title, what the picture shows, lit boxes, the place of each step, lit arrows beyond those. The steps are those of the
+# page that shows the picture, in docs/how-it-works/, and of the same case in docs/architecture.md.
+EVERY = "caller service cdriver ldriver store"
+SITE_CASES = [
+    ("front", "May this customer do one more?",
+     "Your program asks quota-service, which checks the caller, reads the customer's limit and adds one to the count "
+     "in your database, if the limit allows it. It answers yes or no.",
+     EVERY, "ask service lstore cstore", ""),
+    ("overview", "The normal way",
+     "Your program asks its own quota-service before the work, which counts in your database through a driver, and "
+     "does the work only after a yes.",
+     EVERY, "ask caller", "answer ccall cstore lcall lstore"),
+    ("one-more", "May this customer do one more?",
+     "Your program asks quota-service, which checks the caller, reads the customer's limit and adds one to the counter.",
+     EVERY, "ask service lstore cstore caller", "answer ccall lcall"),
+    ("limit-reached", "The limit is reached",
+     "The database refuses the add at the limit, quota-service answers exhausted, and your program refuses the customer.",
+     EVERY, "ask store answer caller", "ccall cstore lcall lstore"),
+    ("store-down", "The database does not answer",
+     "The database does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to your "
+     "program.",
+     "caller service cdriver store", "ask store answer caller", "ccall cstore"),
+    ("service-down", "quota-service does not answer",
+     "Your program gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.",
+     "caller service", "ask ask caller caller", ""),
+]
 
 
 def main():
-    for name, tall in (("front", False), ("front-upright", True)):
-        (OUT / f"{name}.svg").write_text(front(tall), encoding="utf-8", newline="\n")
+    for slug, title, desc, lit, places, more in SITE_CASES:
+        for name, tall in ((slug, False), (f"{slug}-upright", True)):
+            drawn = picture(name, plain(tall), title, desc, lit, places, more, calm=slug == "front")
+            (OUT / f"{name}.svg").write_text(drawn, encoding="utf-8", newline="\n")
     for slug, layout, title, desc, lit, places, more in CASES:
         (OUT / f"{slug}.svg").write_text(picture(slug, layout, title, desc, lit, places, more), encoding="utf-8", newline="\n")
 

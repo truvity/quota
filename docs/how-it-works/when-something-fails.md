@@ -17,9 +17,9 @@ Write the same choice in both places.
 
 ## The database does not answer
 
-![The store does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to the product.](../architecture/store-down.svg)
+![The database does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to your program.](../architecture/store-down.svg)
 
-In the picture, "store" is your database and "fail mode" is the `fail` line of the Plan.
+In these words, "fail mode" is the `fail` line of the Plan.
 
 1. **Your program asks.**
 2. **The database gives no answer** within the service's time limit, 150 ms.
@@ -32,7 +32,7 @@ The service stays ready while the database is down, so that the Plan can decide.
 
 ## The service does not answer
 
-![The product gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.](../architecture/service-down.svg)
+![Your program gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.](../architecture/service-down.svg)
 
 1. **Your program asks.** The first try has 200 ms.
 2. **The client pauses about 50 ms and tries once more,** with the same id, on a new connection. All of it takes at most 500 ms.

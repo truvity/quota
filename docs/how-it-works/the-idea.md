@@ -10,13 +10,14 @@ This page shows who asks whom when your program uses quota, and where the count 
 - A **limit** is the highest count of a meter for one customer in one period, which is a day or a month. In the API and in code it is called `ceiling`.
 - The **Plan** is a file that lists your meters and their default limits.
 
-![A product asks its own quota-service before the work, which counts in the store through a driver. After the work the product reports the use to audit-receiver, which is planned, in front of audit's queue and audit-writer.](../architecture/overview.svg)
+![Your program asks its own quota-service before the work, which counts in your database through a driver, and does the work only after a yes.](../architecture/overview.svg)
 
-The yellow parts are quota's. The green parts belong to [audit](https://github.com/truvity/audit), a separate log of what was used; quota works without it. In the picture, "store" means your database.
+The yellow part is quota's. The pink parts are [atoom](https://atoom.id) drivers.
 
 1. **Before the work, your program asks `quota-service`.** It asks through a **thin client**: a small Go library that only sends the question and reads the answer.
 2. **Your program does the work only after a yes.**
-3. **After the work it may report the use to audit.** The part of audit that takes these reports in this picture, `audit-receiver`, is planned.
+
+After the work your program may report the use to [audit](https://github.com/truvity/audit), a separate log of what was used; quota works without it. The part of audit that takes these reports, `audit-receiver`, is planned.
 
 ## Where the count is
 
