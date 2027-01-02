@@ -2,28 +2,29 @@
 <title id="q-store-down-upright-t">The database does not answer</title>
 <desc id="q-store-down-upright-d">The database does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to your program.</desc>
 <style>
-#q-store-down-upright text{fill:var(--dg-ink,var(--ui-color-text,#17141a));font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#q-store-down-upright text{fill:var(--dg-text,#17141a);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 #q-store-down-upright .h{font-weight:800;font-size:17px}
 #q-store-down-upright .l{font-size:14px}
-#q-store-down-upright .on{fill:var(--dg-on,#17141a)}
-#q-store-down-upright .bg{fill:var(--dg-paper,var(--ui-color-canvas,#fff))}
-#q-store-down-upright .box{fill:var(--dg-paper,var(--ui-color-canvas,#fff));stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2}
-#q-store-down-upright .pod{fill:none;stroke:var(--dg-muted,var(--ui-color-text-muted,#524c59));stroke-width:1.5;stroke-dasharray:2 4}
-#q-store-down-upright .audit{fill:#00a86b}
-#q-store-down-upright .quota{fill:var(--dg-quota,var(--ui-color-side,#f2b400))}
-#q-store-down-upright .atom{fill:#ffd6e0}
-#q-store-down-upright .dash{stroke-dasharray:7 5}
-#q-store-down-upright .dim{opacity:.3}
-#q-store-down-upright .box.fail{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4;stroke-dasharray:9 6}
-#q-store-down-upright .no{fill:var(--dg-hot,var(--ui-color-accent,#7c5300));font-weight:800;font-size:17px}
-#q-store-down-upright .e{fill:none;stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2.5}
-#q-store-down-upright .head{fill:var(--dg-ink,var(--ui-color-text,#17141a))}
-#q-store-down-upright .hot .e{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4}
-#q-store-down-upright .hot .head{fill:var(--dg-hot,var(--ui-color-accent,#7c5300))}
-#q-store-down-upright .bd circle{fill:var(--dg-quota,var(--ui-color-side,#f2b400));stroke:var(--dg-paper,var(--ui-color-canvas,#fff));stroke-width:2}
-#q-store-down-upright .bd text{fill:var(--dg-on,#17141a);font-weight:800;font-size:15px;text-anchor:middle}
+#q-store-down-upright .on-strong{fill:var(--dg-strong-text,#17141a)}
+#q-store-down-upright .on-neighbour{fill:var(--dg-neighbour-text,#ffffff)}
+#q-store-down-upright .on-driver{fill:var(--dg-driver-text,#17141a)}
+#q-store-down-upright .bg{fill:var(--dg-page,#ffffff)}
+#q-store-down-upright .box{fill:var(--dg-box,#ffffff);stroke:var(--dg-box-line,#17141a);stroke-width:2}
+#q-store-down-upright .pod{fill:none;stroke:var(--dg-line,#17141a);stroke-width:1.5;stroke-dasharray:2 4}
+#q-store-down-upright .neighbour{fill:var(--dg-neighbour,#1d45ad)}
+#q-store-down-upright .strong{fill:var(--dg-strong,#f2b400)}
+#q-store-down-upright .driver{fill:var(--dg-driver,#cdebd9)}
+#q-store-down-upright .dash{stroke:var(--dg-planned-line,#17141a);stroke-dasharray:7 5}
+#q-store-down-upright .dim{opacity:.45}
+#q-store-down-upright .box.fail{stroke:var(--dg-box-line,#17141a);stroke-width:5;stroke-dasharray:10 7}
+#q-store-down-upright .no{fill:var(--dg-strong-text,#17141a);font-weight:800;font-size:17px}
+#q-store-down-upright .e{fill:none;stroke:var(--dg-line,#17141a);stroke-width:2.5}
+#q-store-down-upright .head{fill:var(--dg-line,#17141a)}
+#q-store-down-upright .hot .e{stroke-width:4}
+#q-store-down-upright .bd circle{fill:var(--dg-step,#17141a);stroke:var(--dg-step-ring,#ffffff);stroke-width:2}
+#q-store-down-upright .bd text{fill:var(--dg-step-text,#ffffff);font-weight:800;font-size:15px;text-anchor:middle}
 </style>
-<style data-standalone="">@media (prefers-color-scheme:dark){#q-store-down-upright{--dg-ink:#f3f0f6;--dg-paper:#19171c;--dg-muted:#bcb5c4;--dg-quota:#e0a800;--dg-hot:#f2c14e}}</style>
+<style data-standalone="">@media (prefers-color-scheme:dark){#q-store-down-upright{--dg-text:#f3f0f6;--dg-page:#19171c;--dg-line:#f3f0f6;--dg-box:#19171c;--dg-box-line:#f3f0f6;--dg-planned-line:#f3f0f6;--dg-strong:#e0a800;--dg-strong-text:#17141a;--dg-neighbour:#1a3a94;--dg-neighbour-text:#ffffff;--dg-driver:#1f4d3a;--dg-driver-text:#f3f0f6;--dg-step:#f3f0f6;--dg-step-text:#19171c;--dg-step-ring:#19171c}}</style>
 <rect class="bg" width="360" height="476"/>
 <g class="dim"><path class="e" d="M260 240V266"/><path class="head" d="M260 266L254 255L266 255Z"/><path class="head" d="M260 240L266 251L254 251Z"/></g>
 <g class="dim"><path class="e" d="M260 330V358"/><path class="head" d="M260 358L254 347L266 347Z"/><path class="head" d="M260 330L266 341L254 341Z"/></g>
@@ -32,10 +33,10 @@
 <g class="hot"><path class="e" d="M100 240V266"/><path class="head" d="M100 266L94 255L106 255Z"/><path class="head" d="M100 240L106 251L94 251Z"/></g>
 <g class="hot"><path class="e" d="M100 330V358"/><path class="head" d="M100 358L94 347L106 347Z"/><path class="head" d="M100 330L106 341L94 341Z"/></g>
 <g class="lit"><rect class="box" x="20" y="16" width="320" height="66"/><text x="30" y="42" class="h">Your program</text><text x="30" y="64" class="">with the thin client</text></g>
-<g class="lit"><rect class="box" x="20" y="160" width="320" height="80"/><rect class="quota" x="23" y="163" width="314" height="74"/><text x="30" y="186" class="h on">quota-service</text><text x="30" y="208" class="on">one per product,</text><text x="30" y="228" class="on">2 or more copies</text></g>
-<g class="lit"><rect class="box" x="40" y="270" width="120" height="60"/><rect class="atom" x="43" y="273" width="114" height="54"/><text x="50" y="296" class="h on">Driver</text><text x="50" y="318" class="on">counters</text></g>
-<g class="dim"><rect class="box" x="200" y="270" width="120" height="60"/><rect class="atom" x="203" y="273" width="114" height="54"/><text x="210" y="296" class="h on">Driver</text><text x="210" y="318" class="on">limits</text></g>
-<g class="lit"><rect class="box fail" x="20" y="362" width="320" height="100"/><text x="30" y="448" class="h">Your database</text><text x="190" y="448" class="no">no answer</text><rect class="box" x="40" y="400" width="120" height="28"/><text x="49" y="419" class="l">counters</text><rect class="box" x="200" y="400" width="120" height="28"/><text x="209" y="419" class="l">limits</text></g>
+<g class="lit"><rect class="box" x="20" y="160" width="320" height="80"/><rect class="strong" x="23" y="163" width="314" height="74"/><text x="30" y="186" class="h on-strong">quota-service</text><text x="30" y="208" class="on-strong">one per product,</text><text x="30" y="228" class="on-strong">2 or more copies</text></g>
+<g class="lit"><rect class="box" x="40" y="270" width="120" height="60"/><rect class="driver" x="43" y="273" width="114" height="54"/><text x="50" y="296" class="h on-driver">Driver</text><text x="50" y="318" class="on-driver">counters</text></g>
+<g class="dim"><rect class="box" x="200" y="270" width="120" height="60"/><rect class="driver" x="203" y="273" width="114" height="54"/><text x="210" y="296" class="h on-driver">Driver</text><text x="210" y="318" class="on-driver">limits</text></g>
+<g class="lit"><rect class="box fail" x="20" y="362" width="320" height="100"/><text x="30" y="448" class="h">Your database</text><rect class="strong" x="184" y="430" width="100" height="25"/><text x="190" y="448" class="no">no answer</text><rect class="box" x="40" y="400" width="120" height="28"/><text x="49" y="419" class="l">counters</text><rect class="box" x="200" y="400" width="120" height="28"/><text x="209" y="419" class="l">limits</text></g>
 <g class="bd" transform="translate(40 120)"><circle r="13"/><text y="5">1</text></g>
 <g class="bd" transform="translate(326 362)"><circle r="13"/><text y="5">2</text></g>
 <g class="bd" transform="translate(290 120)"><circle r="13"/><text y="5">3</text></g>

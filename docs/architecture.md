@@ -4,7 +4,7 @@ quota answers before the work: may this customer do one more? [audit](https://gi
 
 **The normal way is a `quota-service` asked over the network, released in v0.8.0** ([record 0011](decisions/0011-quota-service.md)). It has not run in a cluster yet. `audit-receiver`, and the same server inside a program, are planned. The library and the sidecar are [older ways](#older-ways-supported-until-the-last-user-has-moved).
 
-**How to read the pictures.** A dashed part is planned and not released. A solid part is released, or it is your own. Yellow is quota, green is audit, pink is an [atoom](https://atoom.id) driver, white is everything else. The numbers are the steps written under the picture. Dimmed parts take no part in that case. A part with a dashed outline in the highlight colour and the words "no answer" is the one that fails.
+**How to read the pictures.** A dashed part is planned and not released. A solid part is released, or it is your own. Yellow is quota, blue is audit, green is an [atoom](https://atoom.id) driver, and a plain part is everything else. The numbers are the steps written under the picture. Dimmed parts take no part in that case. A part with a heavy dashed outline and the words "no answer" is the one that fails.
 
 ## The normal way
 

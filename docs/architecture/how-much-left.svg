@@ -2,28 +2,29 @@
 <title id="q-how-much-left-t">How much is left?</title>
 <desc id="q-how-much-left-d">A page or admin tool asks the product, which asks quota-service for the limits and the counters.</desc>
 <style>
-#q-how-much-left text{fill:var(--dg-ink,var(--ui-color-text,#17141a));font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#q-how-much-left text{fill:var(--dg-text,#17141a);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 #q-how-much-left .h{font-weight:800;font-size:17px}
 #q-how-much-left .l{font-size:14px}
-#q-how-much-left .on{fill:var(--dg-on,#17141a)}
-#q-how-much-left .bg{fill:var(--dg-paper,var(--ui-color-canvas,#fff))}
-#q-how-much-left .box{fill:var(--dg-paper,var(--ui-color-canvas,#fff));stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2}
-#q-how-much-left .pod{fill:none;stroke:var(--dg-muted,var(--ui-color-text-muted,#524c59));stroke-width:1.5;stroke-dasharray:2 4}
-#q-how-much-left .audit{fill:#00a86b}
-#q-how-much-left .quota{fill:var(--dg-quota,var(--ui-color-side,#f2b400))}
-#q-how-much-left .atom{fill:#ffd6e0}
-#q-how-much-left .dash{stroke-dasharray:7 5}
-#q-how-much-left .dim{opacity:.3}
-#q-how-much-left .box.fail{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4;stroke-dasharray:9 6}
-#q-how-much-left .no{fill:var(--dg-hot,var(--ui-color-accent,#7c5300));font-weight:800;font-size:17px}
-#q-how-much-left .e{fill:none;stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2.5}
-#q-how-much-left .head{fill:var(--dg-ink,var(--ui-color-text,#17141a))}
-#q-how-much-left .hot .e{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4}
-#q-how-much-left .hot .head{fill:var(--dg-hot,var(--ui-color-accent,#7c5300))}
-#q-how-much-left .bd circle{fill:var(--dg-quota,var(--ui-color-side,#f2b400));stroke:var(--dg-paper,var(--ui-color-canvas,#fff));stroke-width:2}
-#q-how-much-left .bd text{fill:var(--dg-on,#17141a);font-weight:800;font-size:15px;text-anchor:middle}
+#q-how-much-left .on-strong{fill:var(--dg-strong-text,#17141a)}
+#q-how-much-left .on-neighbour{fill:var(--dg-neighbour-text,#ffffff)}
+#q-how-much-left .on-driver{fill:var(--dg-driver-text,#17141a)}
+#q-how-much-left .bg{fill:var(--dg-page,#ffffff)}
+#q-how-much-left .box{fill:var(--dg-box,#ffffff);stroke:var(--dg-box-line,#17141a);stroke-width:2}
+#q-how-much-left .pod{fill:none;stroke:var(--dg-line,#17141a);stroke-width:1.5;stroke-dasharray:2 4}
+#q-how-much-left .neighbour{fill:var(--dg-neighbour,#1d45ad)}
+#q-how-much-left .strong{fill:var(--dg-strong,#f2b400)}
+#q-how-much-left .driver{fill:var(--dg-driver,#cdebd9)}
+#q-how-much-left .dash{stroke:var(--dg-planned-line,#17141a);stroke-dasharray:7 5}
+#q-how-much-left .dim{opacity:.45}
+#q-how-much-left .box.fail{stroke:var(--dg-box-line,#17141a);stroke-width:5;stroke-dasharray:10 7}
+#q-how-much-left .no{fill:var(--dg-strong-text,#17141a);font-weight:800;font-size:17px}
+#q-how-much-left .e{fill:none;stroke:var(--dg-line,#17141a);stroke-width:2.5}
+#q-how-much-left .head{fill:var(--dg-line,#17141a)}
+#q-how-much-left .hot .e{stroke-width:4}
+#q-how-much-left .bd circle{fill:var(--dg-step,#17141a);stroke:var(--dg-step-ring,#ffffff);stroke-width:2}
+#q-how-much-left .bd text{fill:var(--dg-step-text,#ffffff);font-weight:800;font-size:15px;text-anchor:middle}
 </style>
-<style data-standalone="">@media (prefers-color-scheme:dark){#q-how-much-left{--dg-ink:#f3f0f6;--dg-paper:#19171c;--dg-muted:#bcb5c4;--dg-quota:#e0a800;--dg-hot:#f2c14e}}</style>
+<style data-standalone="">@media (prefers-color-scheme:dark){#q-how-much-left{--dg-text:#f3f0f6;--dg-page:#19171c;--dg-line:#f3f0f6;--dg-box:#19171c;--dg-box-line:#f3f0f6;--dg-planned-line:#f3f0f6;--dg-strong:#e0a800;--dg-strong-text:#17141a;--dg-neighbour:#1a3a94;--dg-neighbour-text:#ffffff;--dg-driver:#1f4d3a;--dg-driver-text:#f3f0f6;--dg-step:#f3f0f6;--dg-step-text:#19171c;--dg-step-ring:#19171c}}</style>
 <rect class="bg" width="520" height="616"/>
 <text x="10" y="20" class="l">Dashed: planned, not released. Solid: released or yours.</text>
 <rect class="pod" x="10" y="292" width="240" height="182"/>
@@ -37,14 +38,14 @@
 <g class="hot"><path class="e" d="M188 382V406"/><path class="head" d="M188 406L182 395L194 395Z"/><path class="head" d="M188 382L194 393L182 393Z"/></g>
 <g class="hot"><path class="e" d="M188 468V518"/><path class="head" d="M188 518L182 507L194 507Z"/><path class="head" d="M188 468L194 479L182 479Z"/></g>
 <g class="lit"><rect class="box" x="10" y="36" width="500" height="40"/><text x="20" y="62" class="h">Page or admin tool</text></g>
-<g class="lit"><rect class="box" x="10" y="132" width="500" height="90"/><text x="20" y="158" class="h">Product</text><rect class="box" x="20" y="182" width="220" height="28"/><rect class="quota" x="23" y="185" width="214" height="22"/><text x="29" y="201" class="l on">quota thin client</text><rect class="box dash" x="280" y="182" width="220" height="28"/><rect class="audit" x="283" y="185" width="214" height="22"/><text x="289" y="201" class="l on">audit thin client</text></g>
-<g class="lit"><rect class="box" x="20" y="302" width="220" height="80"/><rect class="quota" x="23" y="305" width="214" height="74"/><text x="30" y="328" class="h on">quota-service</text><text x="30" y="350" class="on">one per product,</text><text x="30" y="370" class="on">2 or more copies</text></g>
-<g class="lit"><rect class="box" x="20" y="408" width="105" height="60"/><rect class="atom" x="23" y="411" width="99" height="54"/><text x="30" y="434" class="h on">Driver</text><text x="30" y="456" class="on">counters</text></g>
-<g class="lit"><rect class="box" x="135" y="408" width="105" height="60"/><rect class="atom" x="138" y="411" width="99" height="54"/><text x="145" y="434" class="h on">Driver</text><text x="145" y="456" class="on">limits</text></g>
+<g class="lit"><rect class="box" x="10" y="132" width="500" height="90"/><text x="20" y="158" class="h">Product</text><rect class="box" x="20" y="182" width="220" height="28"/><rect class="strong" x="23" y="185" width="214" height="22"/><text x="29" y="201" class="l on-strong">quota thin client</text><rect class="box dash" x="280" y="182" width="220" height="28"/><rect class="neighbour" x="283" y="185" width="214" height="22"/><text x="289" y="201" class="l on-neighbour">audit thin client</text></g>
+<g class="lit"><rect class="box" x="20" y="302" width="220" height="80"/><rect class="strong" x="23" y="305" width="214" height="74"/><text x="30" y="328" class="h on-strong">quota-service</text><text x="30" y="350" class="on-strong">one per product,</text><text x="30" y="370" class="on-strong">2 or more copies</text></g>
+<g class="lit"><rect class="box" x="20" y="408" width="105" height="60"/><rect class="driver" x="23" y="411" width="99" height="54"/><text x="30" y="434" class="h on-driver">Driver</text><text x="30" y="456" class="on-driver">counters</text></g>
+<g class="lit"><rect class="box" x="135" y="408" width="105" height="60"/><rect class="driver" x="138" y="411" width="99" height="54"/><text x="145" y="434" class="h on-driver">Driver</text><text x="145" y="456" class="on-driver">limits</text></g>
 <g class="lit"><rect class="box" x="10" y="522" width="240" height="80"/><text x="20" y="548" class="h">Any store</text><rect class="box" x="20" y="562" width="105" height="28"/><text x="29" y="581" class="l">counters</text><rect class="box" x="135" y="562" width="105" height="28"/><text x="144" y="581" class="l">limits</text></g>
-<g class="dim"><rect class="box dash" x="280" y="302" width="230" height="80"/><rect class="audit" x="283" y="305" width="224" height="74"/><text x="290" y="328" class="h on">audit-receiver</text><text x="290" y="350" class="on">takes the reports</text></g>
+<g class="dim"><rect class="box dash" x="280" y="302" width="230" height="80"/><rect class="neighbour" x="283" y="305" width="224" height="74"/><text x="290" y="328" class="h on-neighbour">audit-receiver</text><text x="290" y="350" class="on-neighbour">takes the reports</text></g>
 <g class="dim"><rect class="box" x="280" y="408" width="230" height="62"/><text x="290" y="434" class="h">Queue</text><text x="290" y="456" class="">keeps each report</text></g>
-<g class="dim"><rect class="box" x="280" y="522" width="230" height="80"/><rect class="audit" x="283" y="525" width="224" height="74"/><text x="290" y="548" class="h on">audit-writer</text><text x="290" y="570" class="on">writes the logs</text></g>
+<g class="dim"><rect class="box" x="280" y="522" width="230" height="80"/><rect class="neighbour" x="283" y="525" width="224" height="74"/><text x="290" y="548" class="h on-neighbour">audit-writer</text><text x="290" y="570" class="on-neighbour">writes the logs</text></g>
 <g class="bd" transform="translate(74 104)"><circle r="13"/><text y="5">1</text></g>
 <g class="bd" transform="translate(104 260)"><circle r="13"/><text y="5">2</text></g>
 <g class="bd" transform="translate(216 496)"><circle r="13"/><text y="5">3</text></g>

@@ -2,39 +2,40 @@
 <title id="q-today-library-t">An older way: the library in a Go product</title>
 <desc id="q-today-library-d">A Go product calls the quota library inside it, which counts in the store and reads limits from the product&#x27;s database. The emitter library sends the usage report to the queue for audit-writer.</desc>
 <style>
-#q-today-library text{fill:var(--dg-ink,var(--ui-color-text,#17141a));font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#q-today-library text{fill:var(--dg-text,#17141a);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 #q-today-library .h{font-weight:800;font-size:17px}
 #q-today-library .l{font-size:14px}
-#q-today-library .on{fill:var(--dg-on,#17141a)}
-#q-today-library .bg{fill:var(--dg-paper,var(--ui-color-canvas,#fff))}
-#q-today-library .box{fill:var(--dg-paper,var(--ui-color-canvas,#fff));stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2}
-#q-today-library .pod{fill:none;stroke:var(--dg-muted,var(--ui-color-text-muted,#524c59));stroke-width:1.5;stroke-dasharray:2 4}
-#q-today-library .audit{fill:#00a86b}
-#q-today-library .quota{fill:var(--dg-quota,var(--ui-color-side,#f2b400))}
-#q-today-library .atom{fill:#ffd6e0}
-#q-today-library .dash{stroke-dasharray:7 5}
-#q-today-library .dim{opacity:.3}
-#q-today-library .box.fail{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4;stroke-dasharray:9 6}
-#q-today-library .no{fill:var(--dg-hot,var(--ui-color-accent,#7c5300));font-weight:800;font-size:17px}
-#q-today-library .e{fill:none;stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2.5}
-#q-today-library .head{fill:var(--dg-ink,var(--ui-color-text,#17141a))}
-#q-today-library .hot .e{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4}
-#q-today-library .hot .head{fill:var(--dg-hot,var(--ui-color-accent,#7c5300))}
-#q-today-library .bd circle{fill:var(--dg-quota,var(--ui-color-side,#f2b400));stroke:var(--dg-paper,var(--ui-color-canvas,#fff));stroke-width:2}
-#q-today-library .bd text{fill:var(--dg-on,#17141a);font-weight:800;font-size:15px;text-anchor:middle}
+#q-today-library .on-strong{fill:var(--dg-strong-text,#17141a)}
+#q-today-library .on-neighbour{fill:var(--dg-neighbour-text,#ffffff)}
+#q-today-library .on-driver{fill:var(--dg-driver-text,#17141a)}
+#q-today-library .bg{fill:var(--dg-page,#ffffff)}
+#q-today-library .box{fill:var(--dg-box,#ffffff);stroke:var(--dg-box-line,#17141a);stroke-width:2}
+#q-today-library .pod{fill:none;stroke:var(--dg-line,#17141a);stroke-width:1.5;stroke-dasharray:2 4}
+#q-today-library .neighbour{fill:var(--dg-neighbour,#1d45ad)}
+#q-today-library .strong{fill:var(--dg-strong,#f2b400)}
+#q-today-library .driver{fill:var(--dg-driver,#cdebd9)}
+#q-today-library .dash{stroke:var(--dg-planned-line,#17141a);stroke-dasharray:7 5}
+#q-today-library .dim{opacity:.45}
+#q-today-library .box.fail{stroke:var(--dg-box-line,#17141a);stroke-width:5;stroke-dasharray:10 7}
+#q-today-library .no{fill:var(--dg-strong-text,#17141a);font-weight:800;font-size:17px}
+#q-today-library .e{fill:none;stroke:var(--dg-line,#17141a);stroke-width:2.5}
+#q-today-library .head{fill:var(--dg-line,#17141a)}
+#q-today-library .hot .e{stroke-width:4}
+#q-today-library .bd circle{fill:var(--dg-step,#17141a);stroke:var(--dg-step-ring,#ffffff);stroke-width:2}
+#q-today-library .bd text{fill:var(--dg-step-text,#ffffff);font-weight:800;font-size:15px;text-anchor:middle}
 </style>
-<style data-standalone="">@media (prefers-color-scheme:dark){#q-today-library{--dg-ink:#f3f0f6;--dg-paper:#19171c;--dg-muted:#bcb5c4;--dg-quota:#e0a800;--dg-hot:#f2c14e}}</style>
+<style data-standalone="">@media (prefers-color-scheme:dark){#q-today-library{--dg-text:#f3f0f6;--dg-page:#19171c;--dg-line:#f3f0f6;--dg-box:#19171c;--dg-box-line:#f3f0f6;--dg-planned-line:#f3f0f6;--dg-strong:#e0a800;--dg-strong-text:#17141a;--dg-neighbour:#1a3a94;--dg-neighbour-text:#ffffff;--dg-driver:#1f4d3a;--dg-driver-text:#f3f0f6;--dg-step:#f3f0f6;--dg-step-text:#19171c;--dg-step-ring:#19171c}}</style>
 <rect class="bg" width="520" height="444"/>
 <text x="10" y="20" class="l">An older way, still supported.</text>
 <g class="hot"><path class="e" d="M72 158V232"/><path class="head" d="M72 232L66 221L78 221Z"/><path class="head" d="M72 158L78 169L66 169Z"/></g>
 <g class="hot"><path class="e" d="M188 158V232"/><path class="head" d="M188 232L182 221L194 221Z"/><path class="head" d="M188 158L194 169L182 169Z"/></g>
 <g class="hot"><path class="e" d="M390 158V232"/><path class="head" d="M390 232L384 221L396 221Z"/><text x="402" y="187" class="l">report</text></g>
 <g class="hot"><path class="e" d="M390 298V346"/><path class="head" d="M390 346L384 335L396 335Z"/></g>
-<g class="lit"><rect class="box" x="10" y="36" width="500" height="122"/><text x="20" y="62" class="h">Product in Go</text><rect class="box" x="20" y="74" width="220" height="28"/><rect class="quota" x="23" y="77" width="214" height="22"/><text x="29" y="93" class="l on">quota library</text><rect class="box" x="280" y="74" width="220" height="28"/><rect class="audit" x="283" y="77" width="214" height="22"/><text x="289" y="93" class="l on">emitter library</text><rect class="box" x="20" y="112" width="480" height="28"/><rect class="atom" x="23" y="115" width="474" height="22"/><text x="29" y="131" class="l on">drivers: any store, queue</text></g>
+<g class="lit"><rect class="box" x="10" y="36" width="500" height="122"/><text x="20" y="62" class="h">Product in Go</text><rect class="box" x="20" y="74" width="220" height="28"/><rect class="strong" x="23" y="77" width="214" height="22"/><text x="29" y="93" class="l on-strong">quota library</text><rect class="box" x="280" y="74" width="220" height="28"/><rect class="neighbour" x="283" y="77" width="214" height="22"/><text x="289" y="93" class="l on-neighbour">emitter library</text><rect class="box" x="20" y="112" width="480" height="28"/><rect class="driver" x="23" y="115" width="474" height="22"/><text x="29" y="131" class="l on-driver">drivers: any store, queue</text></g>
 <g class="lit"><rect class="box" x="10" y="236" width="115" height="100"/><text x="20" y="262" class="h">Counters</text><text x="20" y="284" class="">used this</text><text x="20" y="304" class="">period</text></g>
 <g class="lit"><rect class="box" x="135" y="236" width="115" height="100"/><text x="145" y="262" class="h">Database</text><text x="145" y="284" class="">the product&#x27;s,</text><text x="145" y="304" class="">with limits</text></g>
 <g class="lit"><rect class="box" x="280" y="236" width="230" height="62"/><text x="290" y="262" class="h">Queue</text><text x="290" y="284" class="">keeps each report</text></g>
-<g class="lit"><rect class="box" x="280" y="350" width="230" height="80"/><rect class="audit" x="283" y="353" width="224" height="74"/><text x="290" y="376" class="h on">audit-writer</text><text x="290" y="398" class="on">writes the logs</text></g>
+<g class="lit"><rect class="box" x="280" y="350" width="230" height="80"/><rect class="neighbour" x="283" y="353" width="224" height="74"/><text x="290" y="376" class="h on-neighbour">audit-writer</text><text x="290" y="398" class="on-neighbour">writes the logs</text></g>
 <g class="bd" transform="translate(496 36)"><circle r="13"/><text y="5">1</text></g>
 <g class="bd" transform="translate(214 200)"><circle r="13"/><text y="5">2</text></g>
 <g class="bd" transform="translate(46 200)"><circle r="13"/><text y="5">3</text></g>
