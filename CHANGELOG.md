@@ -2,7 +2,7 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
-## Unreleased
+## v0.9.0
 
 The sidecar's emit service takes the new fields of audit's events. The quota service, `quota-service`, the Go API of quota, the client and the contract `quota.v1alpha1` are unchanged. The module moves to `github.com/truvity/audit/emitter` v0.36.0 (from v0.34.0).
 
