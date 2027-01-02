@@ -166,7 +166,7 @@ func init() {
 
 // buildEmit is the emit service: audit's emitterblock over an emitter built as package emitter requires. The rules are AllowAll behind
 // the guard, as for the quota service. No pseudonym key host is configured (audit's page says the way to reach one is planned), so an
-// event that names a subject is refused by the emitter.
+// event that names a subject by its identifier is refused by the emitter, and one that carries a ready pseudonym is taken.
 func buildEmit(c Config, d Deps) (Service, error) {
 	e := d.Emitter
 	if e == nil {
