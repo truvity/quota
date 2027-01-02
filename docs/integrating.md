@@ -2,7 +2,7 @@
 
 This is a worked path for a Go service that wants a ceiling on something a customer does, in a calendar period. It follows the reference integration in [url-shortener](https://github.com/truvity/url-shortener), pinned to the commit [`83af16e58`](https://github.com/truvity/url-shortener/tree/83af16e58f964faf0e720af70ab3d78bcf815015), so every excerpt below is real code that you can open.
 
-The terms (operation id, Plan, plan, block, sidecar) are defined in the [README](../README.md#terms). **The normal way is [`quota-service`](#with-quota-service), asked over the network** ([0011](decisions/0011-quota-service.md)), released in v0.8.0. The rest of this page is [the library](#with-the-library-an-older-way), an older way, supported until the last user has moved.
+The [terms](#terms) are at the end of this page. **The normal way is [`quota-service`](#with-quota-service), asked over the network** ([0011](decisions/0011-quota-service.md)), released in v0.8.0. The rest of this page is [the library](#with-the-library-an-older-way), an older way, supported until the last user has moved.
 
 ## With quota-service
 
@@ -16,7 +16,7 @@ Two things can fail to answer, and this guide keeps them apart:
 1. **Declare the limits** in a Plan, as in [step 1](#1-declare-the-limits-in-a-plan).
 2. **Install** the service with its [chart](../charts/quota-service/README.md), which also says what the database needs. List your program as a caller with the right `spend`, and the program that writes limits with the right `limits`.
 3. **Give your pod** a projected ServiceAccount token with the audience `quota-service.<project>` ([calling it](../charts/quota-service/README.md#calling-it)), and the CA of the service's certificate.
-4. **Add the thin client,** a module of its own ([its page](../client/README.md)): `go get github.com/truvity/quota/client@v0.8.0`.
+4. **Add the thin client,** a module of its own ([its page](../client/README.md)): `go get github.com/truvity/quota/client@v0.9.0`.
 5. **Ask before the work.** One client for the process; a rule for no answer for every meter. This is the client's compiled [example](../client/example_test.go), where `ca` holds the CA file:
 
 ```go
@@ -85,7 +85,7 @@ The steps, in order:
 9. Watch it.
 10. Test.
 
-Do you need quota, or atoom's state `Count`? See [the README](../README.md#quota-or-atooms-state-count).
+Do you need quota, or atoom's state `Count`? See [When not to use quota](when-not.md). quota itself counts through atoom's store port, with its atomic `Add` with a ceiling and an idempotency key ([atoom record 0044](https://github.com/truvity/atoom/blob/master/docs/decisions/0044-an-idempotency-key-on-add-and-count.md)), and does not use the state block's `Count`.
 
 The steps wire a DynamoDB table. A product that runs PostgreSQL follows [Counters on PostgreSQL](#counters-on-postgresql) for the store and the platform request, and the other steps as they are.
 
@@ -256,6 +256,8 @@ func New(counter quota.Counter, opts Options) (*Admission, error) {
 ```
 
 Moving the block behind a socket later is a change at `InProcess()` and nowhere else.
+
+The core Go API (`quota.New`, `Quota.Admit` and the rest) is public and stays so ([0009](decisions/0009-quota-stays-its-own-project.md)), and the block is built over it. A new host calls the block's in-process client and not the core: a direct call asks no rules.
 
 ## 4. Make the operation id at the start
 
@@ -622,3 +624,10 @@ atoom's PostgreSQL driver migrates no data. Tables of another version are refuse
 ### Test
 
 `countertest.Run` also runs against `store/postgres` on a local PostgreSQL in this repository's CI (`postgrescontract/`, a module of its own), as a role that holds exactly the grants above (and none on sequences), so a missing grant fails there. Your own tests use `quota.NewMemory()` as in step 10.
+
+## Terms
+
+- **Operation id.** The UUIDv7 a product makes once, at the start of an operation, and passes to `Admit` on every retry. It is the idempotency key, and its time picks the period. When a client chooses it, the product first [binds it to the content of the work](#one-id-counts-for-one-piece-of-work).
+- **Plan** (capital P) is the JSON document, one per product, that declares meters, periods, default ceilings, scopes and fail modes. **plan** (lower case) is a customer's tariff, which quota never holds.
+- **Block** is quota's service, `quota.v1alpha1.QuotaService`, with a kit that tests it ([the contract page](quota-block.md)). A Go host runs it in-process.
+- **Sidecar** is the program `quota-sidecar`, a Go process that serves the block to a host not written in Go, on a local socket ([0008](decisions/0008-the-sidecars-deployment-shape.md)).
