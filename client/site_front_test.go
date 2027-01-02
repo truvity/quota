@@ -1,6 +1,6 @@
 package client_test
 
-// The example of the documentation site's front page (site/src/pages/index.astro, not written yet). The page holds the lines between the marks, and a test
+// The example of the documentation site's front page (site/src/pages/index.astro). The page holds the lines between the marks, and a test
 // (hack/sitedocs) keeps the two equal. It is compiled here, and not run.
 
 // site:begin front

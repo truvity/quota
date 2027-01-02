@@ -1,0 +1,100 @@
+---
+// quota's drawing: one question and its answer. Your program on the open side, quota on the full side (the field from x=392 to
+// x=900 of 1152), your database outside it. Two forms: wide, and upright for a narrow screen.
+import Split from '../../family/components/Split.astro';
+interface Props { id?: string }
+const { id } = Astro.props;
+const desc =
+  'Your program asks quota-service: may this customer do one more? The service checks that your program is on its list, reads the ' +
+  'customer’s limit, or the default of the Plan, and adds one to the count in your database, if the limit allows it. It answers yes or no.';
+---
+<Split id={id} open="Your program asks." full="quota counts.">
+  <svg slot="wide" viewBox="0 0 1152 330" role="img" aria-label={desc}>
+    <defs>
+      <marker id="wi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="f-ink" /></marker>
+      <marker id="wo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="f-on" /></marker>
+    </defs>
+    <rect x="392" y="0" width="508" height="330" class="f-side" />
+
+    <rect x="2" y="40" width="260" height="170" rx="16" class="o-ink" />
+    <text x="20" y="72" class="t-ink t-b t-mid">Your program</text>
+    <text x="20" y="106" class="t-ink">Before the work it asks.</text>
+    <text x="20" y="128" class="t-ink">It works only after a yes.</text>
+
+    <line x1="266" y1="90" x2="392" y2="90" class="l-ink w" />
+    <line x1="392" y1="90" x2="516" y2="90" class="l-on w" marker-end="url(#wo)" />
+    <text x="454" y="76" class="t-on t-b" text-anchor="middle">one more?</text>
+    <line x1="518" y1="158" x2="392" y2="158" class="l-on w" />
+    <line x1="392" y1="158" x2="266" y2="158" class="l-ink w" marker-end="url(#wi)" />
+    <text x="454" y="184" class="t-on t-b" text-anchor="middle">yes, or no</text>
+
+    <rect x="520" y="40" width="300" height="170" rx="16" class="f-paper" />
+    <text x="670" y="100" class="t-side t-big" text-anchor="middle">quota</text>
+    <text x="670" y="138" class="t-ink" text-anchor="middle">checks who asks, and reads</text>
+    <text x="670" y="160" class="t-ink" text-anchor="middle">this customer’s limit</text>
+    <text x="670" y="192" class="t-ink" text-anchor="middle">beside your product</text>
+
+    <line x1="670" y1="246" x2="670" y2="214" class="l-on w" marker-end="url(#wo)" />
+    <rect x="520" y="250" width="300" height="66" rx="16" class="o-on" />
+    <text x="670" y="278" class="t-on t-b" text-anchor="middle">The Plan</text>
+    <text x="670" y="300" class="t-on" text-anchor="middle">what you count, default limits</text>
+
+    <line x1="822" y1="124" x2="900" y2="124" class="l-on w" />
+    <line x1="900" y1="124" x2="956" y2="124" class="l-ink w" marker-end="url(#wi)" />
+
+    <rect x="960" y="40" width="190" height="170" rx="16" class="f-surface" />
+    <text x="1055" y="82" class="t-ink t-b t-mid" text-anchor="middle">Your database</text>
+    <text x="1055" y="120" class="t-ink" text-anchor="middle">adds one only if</text>
+    <text x="1055" y="142" class="t-ink" text-anchor="middle">the limit allows it,</text>
+    <text x="1055" y="164" class="t-ink" text-anchor="middle">in one step</text>
+    <text x="1055" y="192" class="t-ink" text-anchor="middle">PostgreSQL</text>
+  </svg>
+
+  <svg slot="tall" viewBox="0 0 342 640" role="img" aria-label={desc}>
+    <defs>
+      <marker id="ti" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="f-ink" /></marker>
+      <marker id="to" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="f-on" /></marker>
+    </defs>
+    <rect x="0" y="138" width="342" height="334" class="f-side" />
+
+    <rect x="1" y="2" width="340" height="96" rx="14" class="o-ink" />
+    <text x="18" y="32" class="t-ink t-b t-mid">Your program</text>
+    <text x="18" y="60" class="t-ink">Before the work it asks.</text>
+    <text x="18" y="82" class="t-ink">It works only after a yes.</text>
+
+    <line x1="80" y1="99" x2="80" y2="138" class="l-ink w" />
+    <line x1="80" y1="138" x2="80" y2="180" class="l-on w" marker-end="url(#to)" />
+    <text x="90" y="164" class="t-on t-b">one more?</text>
+    <line x1="232" y1="182" x2="232" y2="138" class="l-on w" />
+    <line x1="232" y1="138" x2="232" y2="101" class="l-ink w" marker-end="url(#ti)" />
+    <text x="242" y="164" class="t-on t-b">yes, or no</text>
+
+    <rect x="16" y="184" width="310" height="150" rx="14" class="f-paper" />
+    <text x="171" y="232" class="t-side t-big" text-anchor="middle">quota</text>
+    <text x="171" y="266" class="t-ink" text-anchor="middle">checks who asks, and reads</text>
+    <text x="171" y="288" class="t-ink" text-anchor="middle">this customer’s limit</text>
+    <text x="171" y="318" class="t-ink" text-anchor="middle">beside your product</text>
+
+    <line x1="80" y1="370" x2="80" y2="338" class="l-on w" marker-end="url(#to)" />
+    <rect x="16" y="374" width="180" height="82" rx="14" class="o-on" />
+    <text x="30" y="402" class="t-on t-b">The Plan</text>
+    <text x="30" y="424" class="t-on">what you count,</text>
+    <text x="30" y="444" class="t-on">default limits</text>
+
+    <line x1="270" y1="336" x2="270" y2="472" class="l-on w" />
+    <line x1="270" y1="472" x2="270" y2="500" class="l-ink w" marker-end="url(#ti)" />
+
+    <rect x="1" y="504" width="340" height="134" rx="14" class="f-surface" />
+    <text x="18" y="536" class="t-ink t-b t-mid">Your database</text>
+    <text x="18" y="566" class="t-ink">adds one only if the limit allows it,</text>
+    <text x="18" y="588" class="t-ink">in one step</text>
+    <text x="18" y="618" class="t-ink">PostgreSQL</text>
+  </svg>
+
+  <ol>
+    <li>Your program asks before the work.</li>
+    <li>quota checks that your program is on its list.</li>
+    <li>It reads this customer’s limit, or takes the default from the Plan: a small file that lists what you count, with the default limit, and is given to the service when it is installed.</li>
+    <li>The database adds one only if the limit allows it, in one step, so two requests cannot both take the last one.</li>
+  </ol>
+</Split>
