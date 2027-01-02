@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 520" width="520" height="520" role="img" aria-labelledby="t d">
 <title id="t">The limit is reached</title>
-<desc id="d">The store refuses the add at the ceiling, quota-service answers exhausted, and the product refuses the customer.</desc>
+<desc id="d">The store refuses the add at the limit, quota-service answers exhausted, and the product refuses the customer.</desc>
 <style>
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 .h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
