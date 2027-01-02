@@ -1,5 +1,7 @@
 # What each answer and refusal means
 
+What each answer, error and refusal of quota means.
+
 A question gets either an answer that says what was decided, or an error that says why no decision was made.
 
 **State: released.**

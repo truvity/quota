@@ -1,6 +1,6 @@
 # Why a retry is counted once, and in which month
 
-Each piece of work has one id: quota counts that id once, in the day or month that the id's time falls in.
+This page says why quota counts a retried piece of work once, and in which day or month.
 
 **State: released.**
 

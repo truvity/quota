@@ -1,5 +1,3 @@
-<!-- Made from proto/quota/v1alpha1/quota.proto. Do not edit: run UPDATE_DOCS=1 go test -run TestAPIPage . -->
-
 # The calls and their fields
 
 The five calls of quota's API, `quota.v1alpha1.QuotaService`, and the fields of each request and answer.
@@ -9,6 +7,7 @@ The five calls of quota's API, `quota.v1alpha1.QuotaService`, and the fields of 
 A program calls it over HTTPS with [Connect](https://connectrpc.com/). A Go program uses the [Go client](go-client.md) and does not
 call it directly. What the answers mean is on [Answers and refusals](answers.md). The source is
 [quota.proto](../../proto/quota/v1alpha1/quota.proto).
+This page is made from the comments of that file: change them there, not here.
 
 ## The five calls
 

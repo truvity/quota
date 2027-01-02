@@ -1,6 +1,8 @@
 # The Plan file
 
-The Plan is a JSON file that lists what you count, with the default limit of each. One product has one Plan.
+How to write the Plan, the JSON file that lists what you count with quota and the default limit of each.
+
+One product has one Plan.
 
 **State: released.**
 

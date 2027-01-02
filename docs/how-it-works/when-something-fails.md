@@ -1,5 +1,7 @@
 # What if the database or the service is silent
 
+This page says what happens to your work when the database or the quota service does not answer.
+
 You decide in advance, for each thing you count, whether the work is refused or let pass. There is no default.
 
 **State: released.**

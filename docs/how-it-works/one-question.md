@@ -1,6 +1,6 @@
 # What happens between the question and the yes or no
 
-The service checks who asks, reads the customer's limit, and lets the database add the count only if the limit allows it.
+This page follows one question to quota, from "may this customer do it?" to a yes or a no.
 
 **State: released.**
 
