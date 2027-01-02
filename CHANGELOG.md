@@ -2,7 +2,7 @@
 
 Notable changes, newest first. The versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break the Go API, and the contract `quota.v1alpha1` may change in any release; this file says so when it does.
 
-## Unreleased
+## v0.8.0
 
 A product now asks quota over the network: `quota-service`, one for each product, beside it ([0011](docs/decisions/0011-quota-service.md)). This release has the service, its Helm chart and a thin Go client. The contract `quota.v1alpha1` and the Go API are unchanged. The sidecar works as before, and its image has a new address. The library and the sidecar are now older ways, supported until the last user has moved.
 
