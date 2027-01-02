@@ -6,6 +6,8 @@
 # - build and test: `just build test` (go build, go vet, go test -race), on a runner of each architecture; nothing is cross-compiled.
 # - postgres: `just test-postgres`, the adapter's contract against atoom's store/postgres on a real PostgreSQL (a service container),
 #   and `just test-service-postgres`, quota-service with its two driver processes on the same server.
+# - rqlite: `just test-rqlite`, the adapter's contract against atoom's store/rqlite over an rqlited, both fetched and checked against the
+#   sums of rqlitecontract/fetch.sh.
 # - lint: `just lint` (gofmt, golangci-lint, buf lint, actionlint over the workflows) and `just generate-check` (gen/ is what buf makes).
 # - supply chain: `just check-advisories` (govulncheck; it reaches vuln.go.dev).
 # - chart: `just test-chart` (the Helm chart of quota-service: lint, refusals, committed renders, the API's schemas, which
@@ -78,6 +80,24 @@ jobs:
       - run: devbox run -- just test-postgres
       - run: devbox run -- just test-service-postgres
 
+  # The same contract against atoom's rqlite driver, with an rqlited that the recipe starts. rqlitecontract/fetch.sh pins both programs, and
+  # fails when the driver is not of the atoom release that go.mod requires. QUOTA_REQUIRE_RQLITE makes a missing driver a failure, not a skip.
+  rqlite:
+    name: contract on rqlite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      QUOTA_REQUIRE_RQLITE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
+      - run: rqlitecontract/fetch.sh "$RUNNER_TEMP/rqlite" >> "$GITHUB_ENV"
+      - run: devbox run -- just test-rqlite
+
   lint:
     name: lint (Go, workflows)
     runs-on: ubuntu-24.04
@@ -122,7 +142,7 @@ jobs:
   check:
     name: check
     if: ${{ always() }}
-    needs: [build-test, postgres, lint, supply, chart]
+    needs: [build-test, postgres, rqlite, lint, supply, chart]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

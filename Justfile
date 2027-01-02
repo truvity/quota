@@ -6,7 +6,7 @@ default:
     @just --list
 
 # Everything CI runs, in one go: build, format and lint, test, the generated code, the contract against the last release, advisories.
-check: build lint test test-chart test-postgres test-service-postgres generate-check proto-breaking check-advisories
+check: build lint test test-chart test-postgres test-service-postgres test-rqlite generate-check proto-breaking check-advisories
 
 # The Helm chart of quota-service (charts/quota-service): lint, every refusal of testdata/refusals.txt, the committed renders of
 # testdata/values/ (a template change shows as a diff that a reviewer reads), and those renders held to the Kubernetes API's
@@ -48,7 +48,8 @@ test-service-postgres:
 # The adapter's contracts (countertest, and limitstest over ItemLimits) against atoom's rqlite driver. QUOTA_RQLITED names an rqlited and
 # QUOTA_STORE_RQLITE atoom's store-rqlite of the release that go.mod requires: the recipe starts both on this machine and stops them. Or
 # QUOTA_RQLITE_STORE_SOCKET names the socket of a driver that runs already. With none of these the test skips and says so, and
-# QUOTA_REQUIRE_RQLITE=1 makes that a failure. CI does not run it.
+# QUOTA_REQUIRE_RQLITE=1 makes that a failure. CI sets it, and takes the two programs from rqlitecontract/fetch.sh, which on linux/amd64
+# does the same here: export what it prints.
 test-rqlite:
     #!/usr/bin/env bash
     set -euo pipefail

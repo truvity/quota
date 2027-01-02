@@ -43,7 +43,7 @@ In this order.
    4. measured and tested as the record says (not done: it has not run in a cluster, and the time of a call is measured on one computer only);
    5. released, with a Helm chart for PostgreSQL;
    6. then the first product moves, and the other programs that call the Go library directly after it. A program without a network service gets [the same server inside itself](decisions/0011-quota-service.md#a-program-without-a-network-service), planned, built when the first one needs it.
-2. **The counter contract on rqlite.** The adapter reaches every engine through atoom's store port, and rqlite has a driver there. Built: the test (`rqlitecontract/`) and `just test-rqlite`, which pass by hand against the driver of atoom v0.45.0 over rqlite v10.6.6. CI does not run it yet; it runs the contract against PostgreSQL.
+2. **The counter contract on rqlite.** The adapter reaches every engine through atoom's store port, and rqlite has a driver there. Built: the test (`rqlitecontract/`) and `just test-rqlite`, which CI runs against the driver of atoom v0.45.0 over rqlite v10.6.6, beside the same contract against PostgreSQL.
 3. **A usage event of every product** goes to `audit-receiver`, which audit builds in front of its queue ([audit's record 0052](https://github.com/truvity/audit/blob/master/docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)). It takes the place of the single helper program that was planned here for 0.8.0. The emit service of the sidecar stays until its last user has moved, and the quota service of the sidecar is not touched by this.
 
 ## Open
