@@ -15,7 +15,7 @@ quota answers one question before a piece of work: is this customer still under 
 
 ## It does not fit when
 
-- **You do not run Kubernetes.** A caller signs in with a Kubernetes token. Running the server inside a program with no network service is planned.
+- **You do not run Kubernetes.** A caller signs in with a Kubernetes token. The [older library](guides/older-ways.md) works without it, but is not for new programs; running the server inside a program is planned.
 - **You have no PostgreSQL.** The chart is made and tested with PostgreSQL only, and you supply atoom's driver as a container image.
 - **Your limit must never be passed,** also when something is down. With the rule "let pass", work runs without being counted. With "refuse", paid work stops while quota or its database is down.
 - **Every single use must be counted exactly.** A lost answer may count a use that was never done. A retry that comes after 128 other counted requests of the same customer and meter is counted twice. A retry more than an hour after the id was made is refused, not counted; if your program then makes a new id, the work counts again.

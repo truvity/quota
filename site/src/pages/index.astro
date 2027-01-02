@@ -55,12 +55,12 @@ func export(ctx context.Context, quota *client.Client, customerID, operationID s
       { text: 'The Go client', kind: 'released' },
     ]}
   >
-    <p>quota refuses work that would take a customer over the limit. A retry with the same id is counted once, for up to an hour.</p>
+    <p>quota refuses work that would take a customer over the limit. A retry with the same id is counted once, for up to an hour and 128 later requests of that customer.</p>
     <p>More can be used when <a href={base + 'how-it-works/when-something-fails/'}>an outage lets work pass</a>, when counters are lost or restored, or when <a href={base + 'guides/set-a-limit/#a-limit-below-what-is-used'}>a limit is lowered</a>.</p>
     <p>It runs beside your product; your program asks it with a small Go library. (Not the ResourceQuota of Kubernetes: this limits <b>your</b> customers.)</p>
     <Fragment slot="state">
-      <p>Tested on one machine. It has not yet run in a Kubernetes cluster.</p>
-      <p>Known limit: many questions at once for one customer queue in the database. After 150 ms, work is refused or let pass, as you chose.</p>
+      <p>Any new version may change the API: read the <a href={base + 'changelog/'}>changelog</a> before an update. Tested on one machine. It has not yet run in a Kubernetes cluster.</p>
+      <p>Known limit: when one customer has many questions at once, they wait for each other in the database. After 150 ms, work is refused or let pass, as you chose.</p>
     </Fragment>
   </FrontHero>
 
@@ -71,7 +71,7 @@ func export(ctx context.Context, quota *client.Client, customerID, operationID s
     title="Three things you can rely on"
     items={[
       { claim: 'At the limit, new work is refused.', proof: 'with 99 of 100 used, many requests go to two copies while one is killed. Exactly one gets a yes.' },
-      { claim: 'A retry with the same id counts once.', proof: 'with the count full at 40, an id that got a yes is sent again: yes again, still 40. Limit: after 128 newer ids a retry counts again; after an hour it is refused.' },
+      { claim: 'A retry with the same id counts once.', proof: 'with the count full at 40, an id that got a yes is sent again: yes again, still 40. Limit: after 128 later requests a retry counts again; after an hour it is refused.' },
       { claim: 'You choose what happens when quota cannot count.', proof: 'one test makes the database silent, another kills both copies. Each time your choice decides, refuse or let pass. There is no default.' },
     ]}
   >
