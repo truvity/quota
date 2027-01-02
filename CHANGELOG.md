@@ -31,6 +31,7 @@ A product now asks quota over the network: `quota-service`, one for each product
 
 - `quota-service` has not run in a cluster.
 - The time of a call is measured on one computer only.
+- With many questions at once for one customer, each waits for that customer's row, so a slow database disk turns some into "no answer" at the default store limit of 150 ms. Measure on your own storage before you depend on it.
 - The chart is for PostgreSQL only.
 - `audit-receiver`, and the same server inside a program without a network service, are planned.
 

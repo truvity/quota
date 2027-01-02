@@ -173,5 +173,8 @@ A NetworkPolicy cannot select a ServiceAccount. Who may call is decided by the s
 - **A clean stop:** when a pod is deleted the cluster takes it out of the Service while `preStop` sleeps
   `shutdown.preStopSeconds`; then the service closes its port, finishes its calls in 5 seconds and ends, and the drivers stop
   after it.
+- **The store's time limit** is 150 ms by default (`timeouts.store`), and a question that the store does not answer in it is
+  decided by the line's fail mode. With many questions at once for one customer, each waits for that customer's row, so a slow
+  database disk turns some into "no answer" at that default. Measure on your own storage before you depend on it.
 - **Memory limits** are cautious first values and are to be measured in a cluster.
 - `copy-limits` is not run by the chart.
