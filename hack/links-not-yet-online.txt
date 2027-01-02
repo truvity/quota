@@ -1,4 +1,2 @@
-# Web addresses that the documentation links to and that are not online yet. Any link check allows these and no other failure.
-# They come with atoom 0.47.0. Take them out, one line each, before the site goes online.
-https://atoom.id/store/postgres#get-it
-https://atoom.id/get
+# Web addresses that the documentation links to and that are not online yet, one on a line. Any link check allows these and no
+# other failure. The list is empty while the site is online.
