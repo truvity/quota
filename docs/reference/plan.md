@@ -55,6 +55,6 @@ The Plan is not signed. Whoever can change your installation's configuration can
 
 ## Giving it to the service
 
-With the chart, write the Plan under `plans.inline` in your values, or name a ConfigMap of your own in `plans.existingConfigMap`. A change of `plans.inline` restarts the pods; for your own ConfigMap, restart them yourself. See the [chart's page](../../charts/quota-service/README.md).
+With the chart, write the Plan under `plans.inline` in your values, or name a ConfigMap of your own in `plans.existingConfigMap`. A change of `plans.inline` restarts the pods; for your own ConfigMap, restart them yourself. See [Chart values](chart-values.md).
 
 **Next:** [what the answers mean](answers.md).

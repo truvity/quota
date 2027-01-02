@@ -1,6 +1,6 @@
 # The thin client of `quota-service`
 
-**Released with quota v0.8.0.** Get it with `go get github.com/truvity/quota/client@v0.8.0`. It is the client of `quota-service` ([record 0011](../docs/decisions/0011-quota-service.md)).
+**Released with quota v0.8.0.** Get it with `go get github.com/truvity/quota/client@v0.9.0`. It is the client of `quota-service` ([record 0011](../docs/decisions/0011-quota-service.md)).
 
 A Go module of its own, `github.com/truvity/quota/client`. It depends on connect-go and protobuf only.
 

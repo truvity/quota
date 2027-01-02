@@ -57,7 +57,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE quota_owner IN SCHEMA quota_limits
 
 Then give each role a password or a client certificate, as your database is set up.
 
-If your product already counts with the quota library or sidecar, it can keep its counters: read the section on moving a product in the page on the older ways before you go on.
+If your product already counts with the quota library or sidecar, it can keep its counters: read [how to move](older-ways.md#how-to-move) before you go on.
 
 ## 2. Create the Secrets
 
