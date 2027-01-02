@@ -257,25 +257,26 @@ def plain(tall):
             arrows[name + "call"] = arrow(f"M{x} 240V266", both=True, badge=(bx, 253, 0))
             arrows[name + "store"] = arrow(f"M{x} 330V358", both=True, badge=(bx, 344, 0))
     else:
-        size = (900, 220)
-        at = dict(caller=(10, 40, 190, 100), service=(320, 40, 190, 100), cdriver=(545, 30, 105, 60),
-                  ldriver=(545, 120, 105, 60), store=(730, 20, 160, 180))
-        arrows["ask"] = arrow("M200 66H316", "ask", (244, 58), badge=(228, 24, 30))
-        arrows["answer"] = arrow("M320 114H204", "yes or no", (224, 138), badge=(298, 114, 0))
+        # Narrow enough that its text stays readable in the text column of a documentation page.
+        size = (708, 220)
+        at = dict(caller=(6, 40, 160, 100), service=(256, 40, 160, 100), cdriver=(448, 30, 88, 60),
+                  ldriver=(448, 120, 88, 60), store=(564, 20, 140, 180))
+        arrows["ask"] = arrow("M166 66H252", "ask", (196, 58), badge=(196, 24, 30))
+        arrows["answer"] = arrow("M256 114H170", "yes or no", (180, 138), badge=(238, 114, 0))
         for name, y, y0 in (("c", 60, 60), ("l", 150, 120)):
-            arrows[name + "call"] = arrow(f"M510 {y0}H525V{y}H541", both=True, badge=(525, y, 0))
-            arrows[name + "store"] = arrow(f"M650 {y}H726", both=True, badge=(688, y - 16, 0))
+            arrows[name + "call"] = arrow(f"M416 {y0}H428V{y}H444", both=True, badge=(428, y, 0))
+            arrows[name + "store"] = arrow(f"M536 {y}H560", both=True, badge=(549, y - 20, 0))
     sx, sy, sw, sh = at["store"]
     if tall:
         chips = ((40, sy + 38, 120, "", "counters", False), (200, sy + 38, 120, "", "limits", False))
     else:
-        chips = ((sx + 20, 46, 120, "", "counters", False), (sx + 20, 136, 120, "", "limits", False))
+        chips = ((sx + 16, 46, 108, "", "counters", False), (sx + 16, 136, 108, "", "limits", False))
     boxes["caller"] = box(*at["caller"], "Your program", "with the thin client")
     boxes["service"] = box(*at["service"], "quota-service", "one per product,", "2 or more copies", fill="quota")
     boxes["cdriver"] = box(*at["cdriver"], "Driver", "counters", fill="atom")
     boxes["ldriver"] = box(*at["ldriver"], "Driver", "limits", fill="atom")
     boxes["store"] = box(sx, sy, sw, sh, "Your database", chips=chips,
-                         title_at=(sx + 10, sy + sh - 14 if tall else sy + sh // 2 - 4),
+                         title_at=(sx + 10 if tall else sx + 8, sy + sh - 14 if tall else sy + sh // 2 - 4),
                          no_answer_at=(sx + 170, sy + sh - 14) if tall else (sx + 10, sy + sh // 2 + 18))
     return dict(size=size, boxes=boxes, arrows=arrows, pods=[], planned=None)
 
