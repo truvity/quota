@@ -10,7 +10,7 @@ The words of this page: a **meter** is a named thing you count, such as `exports
 
 - **Kubernetes 1.30 or later**, and Helm.
 - **A PostgreSQL database** for quota's two tables, and someone who may create roles and schemas in it.
-- **atoom's PostgreSQL driver, as a container image.** quota does not ship it and the chart names no image. It is the store driver `store/postgres` of atoom, version 0.45.0, with the program at `/usr/bin/atoom-store-postgres`. Get it from [atoom's PostgreSQL store](https://atoom.id/store/postgres#get-it); for all of atoom see [atoom.id/get](https://atoom.id/get). Put it in a registry that your cluster can pull from.
+- **atoom's PostgreSQL driver, as a container image.** quota does not ship it and the chart names no image. It is the store driver `store/postgres` of atoom, version 0.45.0, with the program at `/usr/bin/atoom-store-postgres`. Get it from [atoom's PostgreSQL store](https://atoom.id/store/postgres#get-it). That page shows atoom's newest version: write 0.45.0 in its commands, because quota 0.9.0 is tested with that one. For all of atoom see [atoom.id/get](https://atoom.id/get). Put the image in a registry that your cluster can pull from.
 - **A certificate for the service.** A Secret of type `kubernetes.io/tls` for the Service's names, or [cert-manager](https://cert-manager.io) with an issuer, and the chart makes the request.
 - **The CA of your database server**, so that the connection is verified.
 - **A ServiceAccount of its own for each program that calls.** `default` is refused. The caller proves who it is with a ServiceAccount token (a short-lived token that Kubernetes gives a pod).
