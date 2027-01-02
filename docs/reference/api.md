@@ -156,7 +156,7 @@ UsageRequest asks for the standing of one customer or organization, for a page t
 | `product` | string | a product with a Plan |
 | `scope` | Scope | selects the meters: those of the Plan that have this scope |
 | `scope_id` | string | the customer or organization id |
-| `at` | Timestamp | picks the period of each meter: the one the time falls in. Unset means now. Counts are removed some days after their period ends (7 by default) and then read as 0 |
+| `at` | Timestamp | picks the period of each meter: the one the time falls in. Unset means now. quota-service removes a count 7 days after its period ends, and it then reads as 0 |
 | `authorization` | bytes | for the host's own rules when quota runs inside a program; quota-service does not read it |
 
 ### UsageResponse

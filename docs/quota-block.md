@@ -92,7 +92,7 @@ The block trusts the `product` of a request as far as the rules allow it, so a h
 ```go
 rules := quotablock.BindProducts(
     func(ctx context.Context) (string, bool) { return callerFromMyInterceptor(ctx) }, // the host's way to find the caller
-    map[string][]string{"billing-service": {"url-shortener"}, "admin-panel": {"url-shortener", "other-product"}},
+    map[string][]string{"billing-service": {"example-shop"}, "admin-panel": {"example-shop", "other-product"}},
     quotablock.AllowAll(), // next: what a bound caller may do; a rule that tells Admit from SetLimit when the binding is not the whole rule
 )
 ```
