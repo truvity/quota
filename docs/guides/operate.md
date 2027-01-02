@@ -25,7 +25,7 @@ A PodDisruptionBudget lets one copy at a time be taken away. The copies are spre
 
 The Job that makes the tables runs first; it leaves tables that are there as they are, and is safe to run again. The marker is not touched. A new copy starts before an old one stops, so the cluster needs room for one pod more.
 
-**Your programs' client and the service.** Nothing is promised across versions. See [which client goes with which service](../integrating.md#which-client-goes-with-which-service).
+**Your programs' client and the service.** Take both from the same release; other pairs are not tested, and nothing is promised across versions. See [which client goes with which service](../integrating.md#which-client-goes-with-which-service).
 
 **The store driver** is a separate image. To change it, set `storeDriver.tag` or `digest` to the version that the release of quota you run requires, and upgrade.
 
@@ -93,7 +93,7 @@ All store calls of one question must end in 150 ms. If the store does not answer
 | One customer's limit | `SetLimit`, by a caller with the right `limits` | no restart. A limit lowered below the present count stays exceeded until the period ends |
 | Time limits, memory, metrics | values, upgrade | the pods roll |
 | The certificate | renew the Secret | read again from the file when it changes |
-| A database password | change the Secret, then restart | the documents do not say whether a running driver reads the new file |
+| A database password | change the Secret, then restart the Deployment | it is not tested whether a running driver reads a new password |
 
 **Do not change these on a running installation:**
 
@@ -102,7 +102,7 @@ All store calls of one question must end in 150 ms. If the store does not answer
 - `database.limits.schema`: a new table has no marker and no limits.
 - `limits.writeMarker`: it stays off.
 
-**Memory limits** of the chart are cautious first values, not yet measured in a cluster. There is no CPU limit on purpose: a throttled copy misses the store's time limit.
+**Memory limits:** start with the chart's values and watch the memory of the three containers; the values are cautious and are not tested in a cluster. There is no CPU limit on purpose: a throttled copy misses the store's time limit.
 
 ## With Argo CD
 
