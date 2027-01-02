@@ -10,10 +10,12 @@
 # numbers, and records are linked from "How it works" only, by their subject; no product that uses quota (the made-up
 # example-shop); nothing about who runs quota or where.
 #
+# README.md is the short page for a reader on GitHub; the site shows its own front page in its place.
 # docs/decisions/, plan.md, quota-block.md, integrating.md and architecture.md stay in the repository and are no pages of the site.
-# The changelog page is made from CHANGELOG.md (hack/sitedocs).
+# The changelog page is made from CHANGELOG.md: "go run ./hack/sitedocs -out dist/changelog.md" writes it, and docs.changelog of
+# site/project.mjs points to that file.
 nav:
-  - Start: index.md
+  - Start: README.md
   - Examples:
       - Admitted: examples/admitted.md
       - Limit reached: examples/limit-reached.md
@@ -42,3 +44,4 @@ nav:
       - Commands: reference/commands.md
       - Settings: reference/settings.md
   - When not to use it: when-not.md
+  - Changelog: changelog.md
