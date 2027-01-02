@@ -11,7 +11,7 @@ step is the name of a box or of an arrow of the layout.
 The pictures that the site's pages show are without audit: a wide form, and name-upright.svg for
 a phone. The others are narrow and tall, so that they stay readable on a phone.
 A dashed part is planned and not released. A solid part is released, or it is your own.
-The part that fails in a case has a dashed outline of the highlight colour and the words "no answer".
+The part that fails in a case has a dashed outline and the words "no answer" on a strong field.
 """
 import html
 import pathlib
@@ -19,40 +19,58 @@ import pathlib
 OUT = pathlib.Path(__file__).resolve().parent
 
 # The drawings pass the rules of the documentation site, which puts a drawing into the page itself: every selector begins with
-# the id of the root, and the colours are properties --dg-*. A page falls back to the colours of the site's theme, and GitHub,
-# which shows the file as a picture, to the last value. The dark colours for GitHub stand in <style data-standalone="">, which
-# the site removes. The attribute needs ="" : without it the file is not well-formed XML.
-INK = "var(--dg-ink,var(--ui-color-text,#17141a))"
-PAPER = "var(--dg-paper,var(--ui-color-canvas,#fff))"
-MUTED = "var(--dg-muted,var(--ui-color-text-muted,#524c59))"
-AMBER = "var(--dg-quota,var(--ui-color-side,#f2b400))"
-HOT = "var(--dg-hot,var(--ui-color-accent,#7c5300))"
-ON = "var(--dg-on,#17141a)"
+# the id of the root, and the colours are the properties --dg-* of the site's shared tokens. GitHub shows the file as a picture,
+# where nothing defines them, so each use has a plain value. The dark values for GitHub stand in <style data-standalone="">,
+# which the site removes. The attribute needs ="" : without it the file is not well-formed XML.
+# name: (light, dark)
+COLOURS = {
+    "text": ("#17141a", "#f3f0f6"),
+    "page": ("#ffffff", "#19171c"),
+    "line": ("#17141a", "#f3f0f6"),
+    "box": ("#ffffff", "#19171c"),
+    "box-line": ("#17141a", "#f3f0f6"),
+    "planned-line": ("#17141a", "#f3f0f6"),
+    "strong": ("#f2b400", "#e0a800"),
+    "strong-text": ("#17141a", "#17141a"),
+    "neighbour": ("#1d45ad", "#1a3a94"),
+    "neighbour-text": ("#ffffff", "#ffffff"),
+    "driver": ("#cdebd9", "#1f4d3a"),
+    "driver-text": ("#17141a", "#f3f0f6"),
+    "step": ("#17141a", "#f3f0f6"),
+    "step-text": ("#ffffff", "#19171c"),
+    "step-ring": ("#ffffff", "#19171c"),
+}
+
+
+def dg(name):
+    return f"var(--dg-{name},{COLOURS[name][0]})"
+
 
 RULES = (
-    ("text", f'fill:{INK};font:15px system-ui,-apple-system,"Segoe UI",sans-serif'),
+    ("text", f'fill:{dg("text")};font:15px system-ui,-apple-system,"Segoe UI",sans-serif'),
     (".h", "font-weight:800;font-size:17px"),
     (".l", "font-size:14px"),
-    (".on", f"fill:{ON}"),
-    (".bg", f"fill:{PAPER}"),
-    (".box", f"fill:{PAPER};stroke:{INK};stroke-width:2"),
-    (".pod", f"fill:none;stroke:{MUTED};stroke-width:1.5;stroke-dasharray:2 4"),
-    (".audit", "fill:#00a86b"),
-    (".quota", f"fill:{AMBER}"),
-    (".atom", "fill:#ffd6e0"),
-    (".dash", "stroke-dasharray:7 5"),
-    (".dim", "opacity:.3"),
-    (".box.fail", f"stroke:{HOT};stroke-width:4;stroke-dasharray:9 6"),
-    (".no", f"fill:{HOT};font-weight:800;font-size:17px"),
-    (".e", f"fill:none;stroke:{INK};stroke-width:2.5"),
-    (".head", f"fill:{INK}"),
-    (".hot .e", f"stroke:{HOT};stroke-width:4"),
-    (".hot .head", f"fill:{HOT}"),
-    (".bd circle", f"fill:{AMBER};stroke:{PAPER};stroke-width:2"),
-    (".bd text", f"fill:{ON};font-weight:800;font-size:15px;text-anchor:middle"),
+    (".on-strong", f"fill:{dg('strong-text')}"),
+    (".on-neighbour", f"fill:{dg('neighbour-text')}"),
+    (".on-driver", f"fill:{dg('driver-text')}"),
+    (".bg", f"fill:{dg('page')}"),
+    (".box", f"fill:{dg('box')};stroke:{dg('box-line')};stroke-width:2"),
+    (".pod", f"fill:none;stroke:{dg('line')};stroke-width:1.5;stroke-dasharray:2 4"),
+    (".neighbour", f"fill:{dg('neighbour')}"),
+    (".strong", f"fill:{dg('strong')}"),
+    (".driver", f"fill:{dg('driver')}"),
+    (".dash", f"stroke:{dg('planned-line')};stroke-dasharray:7 5"),
+    (".dim", "opacity:.45"),
+    (".box.fail", f"stroke:{dg('box-line')};stroke-width:5;stroke-dasharray:10 7"),
+    (".no", f"fill:{dg('strong-text')};font-weight:800;font-size:17px"),
+    (".e", f"fill:none;stroke:{dg('line')};stroke-width:2.5"),
+    (".head", f"fill:{dg('line')}"),
+    (".hot .e", "stroke-width:4"),
+    (".bd circle", f"fill:{dg('step')};stroke:{dg('step-ring')};stroke-width:2"),
+    (".bd text", f"fill:{dg('step-text')};font-weight:800;font-size:15px;text-anchor:middle"),
 )
 
-DARK = "--dg-ink:#f3f0f6;--dg-paper:#19171c;--dg-muted:#bcb5c4;--dg-quota:#e0a800;--dg-hot:#f2c14e"
+DARK = ";".join(f"--dg-{name}:{dark}" for name, (_, dark) in COLOURS.items())
 
 
 def svg(name, size, title, desc, body):
@@ -97,7 +115,7 @@ def text(x, y, s, cls=""):
 def draw_box(b, dim):
     x, y, w, h, fill = b["x"], b["y"], b["w"], b["h"], b["fill"]
     cls = "box" + (" dash" if b["dashed"] else "") + (" fail" if b.get("failed") else "")
-    on = "on" if fill else ""
+    on = f"on-{fill}" if fill else ""
     out = [f'<g class="{"dim" if dim else "lit"}">', f'<rect class="{cls}" x="{x}" y="{y}" width="{w}" height="{h}"/>']
     if fill:
         out.append(f'<rect class="{fill}" x="{x + 3}" y="{y + 3}" width="{w - 6}" height="{h - 6}"/>')
@@ -105,12 +123,14 @@ def draw_box(b, dim):
     for i, row in enumerate(b["rows"]):
         out.append(text(x + 10, y + 48 + 20 * i, row, on))
     if b.get("failed"):
-        out.append(text(*b["no_answer_at"], "no answer", "no"))
+        nx, ny = b["no_answer_at"]
+        out.append(f'<rect class="strong" x="{nx - 6}" y="{ny - 18}" width="100" height="25"/>')
+        out.append(text(nx, ny, "no answer", "no"))
     for cx, cy, cw, colour, label, dashed in b["chips"]:
         out.append(f'<rect class="box{" dash" if dashed else ""}" x="{cx}" y="{cy}" width="{cw}" height="28"/>')
         if colour:
             out.append(f'<rect class="{colour}" x="{cx + 3}" y="{cy + 3}" width="{cw - 6}" height="22"/>')
-        out.append(text(cx + 9, cy + 19, label, "l on" if colour else "l"))
+        out.append(text(cx + 9, cy + 19, label, f"l on-{colour}" if colour else "l"))
     out.append("</g>")
     return "".join(out)
 
@@ -160,7 +180,7 @@ def badge(x, y, number):
 def audit_column(boxes, arrows, product_bottom, y, receiver):
     """The way of a usage report, on the right: to the queue and to audit-writer."""
     if receiver:
-        boxes["receiver"] = box(280, y, 230, 80, "audit-receiver", "takes the reports", fill="audit", dashed=True)
+        boxes["receiver"] = box(280, y, 230, 80, "audit-receiver", "takes the reports", fill="neighbour", dashed=True)
         arrows["report"] = arrow(f"M390 {product_bottom}V{y - 4}", "report", (402, y - 40), dashed=True,
                                  badge=(368, y - 42, -30))
         arrows["toqueue"] = arrow(f"M390 {y + 80}V{y + 102}", dashed=True, badge=(360, y + 93, -30))
@@ -168,7 +188,7 @@ def audit_column(boxes, arrows, product_bottom, y, receiver):
         arrows["report"] = arrow(f"M390 {product_bottom}V{y + 102}", "report", (402, product_bottom + 29),
                                  badge=(368, product_bottom + 24, -30))
     boxes["queue"] = box(280, y + 106, 230, 62, "Queue", "keeps each report")
-    boxes["writer"] = box(280, y + 220, 230, 80, "audit-writer", "writes the logs", fill="audit")
+    boxes["writer"] = box(280, y + 220, 230, 80, "audit-writer", "writes the logs", fill="neighbour")
     arrows["towriter"] = arrow(f"M390 {y + 168}V{y + 216}", badge=(368, y + 192, -30))
 
 
@@ -186,14 +206,14 @@ def normal(caller="Product", tool=False, ask="ask"):
         arrows["toolask"] = arrow("M130 76V128", "one customer", (142, 108), both=True, badge=(104, 104, -30))
         top = 132
     boxes["caller"] = box(10, top, 500, 90, caller, chips=(
-        (20, top + 50, 220, "quota", "quota thin client", False),
-        (280, top + 50, 220, "audit", "audit thin client", True),
+        (20, top + 50, 220, "strong", "quota thin client", False),
+        (280, top + 50, 220, "neighbour", "audit thin client", True),
     ))
     y = top + 170
     pods.append((10, y - 10, 240, 182))
-    boxes["service"] = box(20, y, 220, 80, "quota-service", "one per product,", "2 or more copies", fill="quota")
-    boxes["cdriver"] = box(20, y + 106, 105, 60, "Driver", "counters", fill="atom")
-    boxes["ldriver"] = box(135, y + 106, 105, 60, "Driver", "limits", fill="atom")
+    boxes["service"] = box(20, y, 220, 80, "quota-service", "one per product,", "2 or more copies", fill="strong")
+    boxes["cdriver"] = box(20, y + 106, 105, 60, "Driver", "counters", fill="driver")
+    boxes["ldriver"] = box(135, y + 106, 105, 60, "Driver", "limits", fill="driver")
     boxes["store"] = box(10, y + 220, 240, 80, "Any store", chips=(
         (20, y + 262 - 2, 105, "", "counters", False),
         (135, y + 262 - 2, 105, "", "limits", False),
@@ -210,9 +230,9 @@ def library():
     """An older way: the quota library inside a product written in Go."""
     boxes, arrows = {}, {}
     boxes["caller"] = box(10, 36, 500, 122, "Product in Go", chips=(
-        (20, 74, 220, "quota", "quota library", False),
-        (280, 74, 220, "audit", "emitter library", False),
-        (20, 112, 480, "atom", "drivers: any store, queue", False),
+        (20, 74, 220, "strong", "quota library", False),
+        (280, 74, 220, "neighbour", "emitter library", False),
+        (20, 112, 480, "driver", "drivers: any store, queue", False),
     ))
     y = 206
     boxes["counters"] = box(10, y + 30, 115, 100, "Counters", "used this", "period")
@@ -228,9 +248,9 @@ def sidecar():
     boxes, arrows = {}, {}
     boxes["caller"] = box(20, 46, 480, 40, "Product, not in Go")
     boxes["sidecar"] = box(20, 138, 480, 124, "quota-sidecar", chips=(
-        (30, 176, 220, "quota", "quota services", False),
-        (270, 176, 220, "audit", "audit's emit service", False),
-        (30, 214, 460, "atom", "drivers: any store, queue", False),
+        (30, 176, 220, "strong", "quota services", False),
+        (270, 176, 220, "neighbour", "audit's emit service", False),
+        (30, 214, 460, "driver", "drivers: any store, queue", False),
     ))
     arrows["socket"] = arrow("M130 86V134", "local socket, in one pod", (142, 118), both=True, badge=(104, 112, -30))
     y = 310
@@ -272,9 +292,9 @@ def plain(tall):
     else:
         chips = ((sx + 16, 46, 108, "", "counters", False), (sx + 16, 136, 108, "", "limits", False))
     boxes["caller"] = box(*at["caller"], "Your program", "with the thin client")
-    boxes["service"] = box(*at["service"], "quota-service", "one per product,", "2 or more copies", fill="quota")
-    boxes["cdriver"] = box(*at["cdriver"], "Driver", "counters", fill="atom")
-    boxes["ldriver"] = box(*at["ldriver"], "Driver", "limits", fill="atom")
+    boxes["service"] = box(*at["service"], "quota-service", "one per product,", "2 or more copies", fill="strong")
+    boxes["cdriver"] = box(*at["cdriver"], "Driver", "counters", fill="driver")
+    boxes["ldriver"] = box(*at["ldriver"], "Driver", "limits", fill="driver")
     boxes["store"] = box(sx, sy, sw, sh, "Your database", chips=chips,
                          title_at=(sx + 10 if tall else sx + 8, sy + sh - 14 if tall else sy + sh // 2 - 4),
                          no_answer_at=(sx + 170, sy + sh - 14) if tall else (sx + 10, sy + sh // 2 + 18))

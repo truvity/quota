@@ -12,7 +12,7 @@ This page shows who asks whom when your program uses quota, and where the count 
 
 ![Your program asks its own quota-service before the work, which counts in your database through a driver, and does the work only after a yes.](../architecture/overview.svg)
 
-The yellow part is quota's. The pink parts are [atoom](https://atoom.id) drivers.
+The yellow part is quota's. The green parts are [atoom](https://atoom.id) drivers.
 
 1. **Before the work, your program asks `quota-service`.** It asks through a **thin client**: a small Go library that only sends the question and reads the answer.
 2. **Your program does the work only after a yes.**
