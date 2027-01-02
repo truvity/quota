@@ -6,6 +6,8 @@ Every customer has the default limit of the Plan. A program with the right to do
 
 The call is `SetLimit`, and it needs the right `limits`. The right `spend` cannot do it, so the program that serves customers cannot raise their limits.
 
+In the code below, `quota` is a client in the program that has the right, `shop-billing` in the [values of the install page](install.md#3-write-valuesyaml). Make it there as on [Connect a product](connect.md): the same volume and the same `client.New`, in a pod with the ServiceAccount `shop-billing`. `NoAnswer` must have at least one rule, such as `{"exports": client.Refuse}`; `SetLimit` does not use it.
+
 ```go
 // exportLimit gives one customer a limit of its own, in place of the Plan's 100 a month.
 func exportLimit(customerID string, ceiling int64) *quotav1alpha1.SetLimitRequest {
