@@ -25,7 +25,7 @@ quota, err := client.New(client.Config{
 		}
 	},
 	Tokens:   client.FileToken("/var/run/quota/token"),
-	NoAnswer: map[string]client.Rule{"links-created": client.Refuse}, // as the Plan's fail mode
+	NoAnswer: map[string]client.Rule{"exports": client.Refuse}, // as the Plan's fail mode
 	Hooks: client.Hooks{Decided: func(ctx context.Context, e client.Event) {
 		if e.Alert || e.Reason == client.ReasonNoAnswer {
 			slog.WarnContext(ctx, "quota", "meter", e.Meter, "reason", e.Reason, "work", e.Work, "code", e.Code, "server_reason", e.ServerReason)
@@ -37,8 +37,8 @@ if err != nil {
 }
 
 d, err := quota.Admit(ctx, &quotav1alpha1.AdmitRequest{
-	Product: "example", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID,
-	Meter: "links-created", Amount: 1, Id: operationID,
+	Product: "example-shop", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID,
+	Meter: "exports", Amount: 1, Id: operationID,
 })
 if err != nil {
 	return err // the caller went away, or the meter has no rule

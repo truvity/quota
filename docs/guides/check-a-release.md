@@ -24,7 +24,7 @@ A release archive that you downloaded is checked like this:
 gh attestation verify quota_0.9.0_linux_amd64.tar.gz --repo truvity/quota
 ```
 
-A check that passes proves that the release workflow of the repository published this digest or this file. For an image or the chart, the signing step is the shared workflow that the command names. It does not prove that the code is free of faults. Releases from v0.8.0 have these attestations for the service.
+A check that passes proves that the release workflow of the repository published this digest or this file. For an image or the chart, the signing step is the shared workflow that the command names. It does not prove that the code is free of faults. Releases from v0.8.0 have these attestations for the service and its chart.
 
 ## 3. Pin what you checked
 
@@ -35,6 +35,15 @@ image:
   digest: sha256:<digest>
 ```
 
-atoom's store driver is not part of quota's releases: these commands do not check it. The sidecar and its image are checked as [the repository's README](https://github.com/truvity/quota/blob/v0.9.0/README.md#checking-a-release) says.
+atoom's store driver is not part of quota's releases: these commands do not check it.
+
+## The sidecar, an older way
+
+Releases after v0.7.0 have attestations for the sidecar's image and for the two release archives. v0.7.0 and older have none. Up to v0.7.1 the image is `ghcr.io/truvity/quota/quota-sidecar`.
+
+```sh
+docker buildx imagetools inspect ghcr.io/truvity/quota/images/quota-sidecar:0.9.0
+gh attestation verify oci://ghcr.io/truvity/quota/images/quota-sidecar@sha256:<digest> --repo truvity/quota --signer-workflow truvity/ci-workflows/.github/workflows/sign-images.yaml
+```
 
 **Next:** [install](install.md).
