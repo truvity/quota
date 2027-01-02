@@ -1,0 +1,141 @@
+---
+// quota's front page. The Go code of its example is the marked region of client/site_front_test.go, and a test (hack/sitedocs)
+// keeps the two equal.
+import site from 'virtual:family/site';
+import FrontPage from '../../family/components/FrontPage.astro';
+import FrontHero from '../../family/components/FrontHero.astro';
+import Proofs from '../../family/components/Proofs.astro';
+import Fit from '../../family/components/Fit.astro';
+import Example from '../../family/components/Example.astro';
+import Code from '../../family/components/Code.astro';
+import Where from '../../family/components/Where.astro';
+import FrontFooter from '../../family/components/FrontFooter.astro';
+import TwoSides from '../components/TwoSides.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const tests = `${site.project.repository}/blob/v${site.version}/postgrescontract/service/`;
+
+const example = `import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/truvity/quota/client"
+	quotav1alpha1 "github.com/truvity/quota/client/gen/quotaclient/v1alpha1"
+)
+
+// What to do when quota does not answer, for each thing you count. Given to client.New as NoAnswer.
+var noAnswer = map[string]client.Rule{"exports": client.Refuse}
+
+func export(ctx context.Context, quota *client.Client, customerID, operationID string, makeExport func() error) error {
+	d, err := quota.Admit(ctx, &quotav1alpha1.AdmitRequest{
+		Product: "example-shop",
+		Scope:   quotav1alpha1.Scope_SCOPE_CUSTOMER,
+		ScopeId: customerID,
+		Meter:   "exports", // what you count
+		Amount:  1,
+		Id:      operationID, // a UUIDv7: made once, kept for every retry
+	})
+	if err != nil {
+		return err // your request ended, or the meter has no rule: do not work
+	}
+	if !d.Work { // no. d.Reason is "exhausted" when the limit is reached
+		return fmt.Errorf("export refused: %s", d.Reason)
+	}
+	if d.Reason != client.ReasonAdmitted { // let through: no answer, or no verdict from the database
+		log.Printf("export without a sure count: %s", d.Reason)
+	}
+	return makeExport() // yes
+}`;
+---
+<FrontPage>
+  <FrontHero
+    shapes={[
+      { text: 'quota-service in Kubernetes, with PostgreSQL', kind: 'released' },
+      { text: 'The Go client', kind: 'released' },
+    ]}
+  >
+    <p>Usage that quota counts stays at or under each customer’s limit. A repeated request with the same id is counted once, for up to one hour.</p>
+    <p>It runs beside your product; your program asks it with a small Go library. (Not the ResourceQuota of Kubernetes: this limits <b>your</b> customers.)</p>
+    <Fragment slot="state">
+      <p>quota-service has not run in a Kubernetes cluster yet.</p>
+      <p>Known limit: many questions at once for one customer wait in line in the database. quota stops waiting for the database after 150 ms; then your rule decides.</p>
+    </Fragment>
+  </FrontHero>
+
+  <TwoSides id="how-it-works" />
+
+  <Proofs
+    id="what-is-tested"
+    title="Three things you can rely on"
+    items={[
+      { claim: 'Counted work stops at the limit.', proof: 'a test runs two copies and kills one of them. Work that is let through without a count can pass the limit.' },
+      { claim: 'A repeat with the same id counts once, for up to an hour.', proof: 'the same tests repeat requests. It holds only while the database still remembers the id: with PostgreSQL, the last 128 of one customer’s count.' },
+      { claim: 'Your rule decides when quota cannot count.', proof: 'client tests take the answer away. Refuse, or let pass: you write it in the Plan for a silent database, and in your program for a silent service. Neither has a default.' },
+    ]}
+  >
+    <p>The tests run on one machine, with a real PostgreSQL: <a href={tests + 'service_test.go'}>the service</a> and <a href={tests + 'client_test.go'}>the client</a>.</p>
+  </Proofs>
+
+  <Fit>
+    <ul slot="yes">
+      <li>You limit a customer or an organization by day or month (UTC).</li>
+      <li>You run Kubernetes and PostgreSQL.</li>
+      <li>You supply <a href="https://atoom.id/store/postgres#get-it">atoom’s PostgreSQL driver</a> as a container image.</li>
+      <li>Your program is in Go, or you will write a small client.</li>
+    </ul>
+    <ul slot="no">
+      <li>You need a limit per second.</li>
+      <li>You need billing or a balance.</li>
+      <li>You need a refund when the work fails.</li>
+      <li>You need one central service for all products.</li>
+    </ul>
+    <Fragment slot="after">
+      <p>What to take then: <a href={base + 'when-not/'}>when not to use it</a>.</p>
+    </Fragment>
+  </Fit>
+
+  <Example
+    title="One example: an export"
+    inTitle="What your program does"
+    outTitle="What Admit returns"
+    install={{ label: 'Install it', href: base + 'guides/install/' }}
+    more={{ label: 'More examples', href: base + 'examples/admitted/' }}
+  >
+    <p>The Plan gives each customer 100 <code>exports</code> a month; <code>SetLimit</code> gives one customer another limit. Only listed programs may ask, with a Kubernetes token, over an encrypted connection. The list says who may count and who may set limits.</p>
+    <Code slot="in" label="The export, in Go" text={example} />
+    <div slot="out" class="returns">
+      <table>
+        <thead>
+          <tr><th scope="col">What happened</th><th scope="col"><code>d.Work</code></th><th scope="col"><code>d.Reason</code></th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Under the limit</td><td><code>true</code></td><td><code>admitted</code></td></tr>
+          <tr><td>Limit reached</td><td><code>false</code></td><td><code>exhausted</code></td></tr>
+          <tr><td>No answer from the service, rule <code>Refuse</code></td><td><code>false</code></td><td><code>no_answer</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <Fragment slot="after">
+      <p><code>err</code> is nil in all three. With the rule <code>LetPass</code>, no answer gives <code>true</code>: the work runs, and quota may not have counted it. <a href={base + 'guides/connect/'}>Connect a product</a> shows how <code>quota</code> is made, and <a href={base + 'guides/connect/#what-admit-returns'}>every other case</a>.</p>
+    </Fragment>
+  </Example>
+
+  <Where>
+    <p>quota works without the other three. The only part it needs from them is atoom’s database driver. It keeps working without audit; a bill belongs to audit’s log, not to quota.</p>
+  </Where>
+
+  <FrontFooter written="written in Go, under the MIT licence">
+    <p><span translate="no">quota</span> reaches its database through drivers of <a href="https://atoom.id">atoom</a>, a public library of building blocks.</p>
+  </FrontFooter>
+</FrontPage>
+
+<style is:global>
+  /* This page's code is Go, with long lines: the example stands in one column, and a tab is four wide. */
+  .fam-front .fam-example { grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-4); }
+  .fam-front .fam-code { tab-size: 4; }
+  .fam-front .returns table { border-collapse: collapse; width: 100%; max-width: var(--ui-width-text); }
+  .fam-front .returns :is(th, td) { border-bottom: 1px solid var(--ui-color-border); padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-2) 0; text-align: left; vertical-align: top; }
+  .fam-front .fam-split ol { margin: 0; padding-left: 1.2em; }
+  .fam-front .fam-split li + li { margin-top: var(--ui-space-2); }
+</style>

@@ -1,0 +1,44 @@
+# The documentation site, built from docs/ (site/).
+#
+# A pull request, and a push to master that changes the site, build it and check it. Nothing is published: this workflow has
+# read-only rights and no secret.
+name: site
+
+on:
+  # Every pull request, because moving a source file can break a link of a page.
+  pull_request:
+  push:
+    branches: [master]
+    paths:
+      - docs/**
+      - CHANGELOG.md
+      - site/**
+      - hack/sitedocs/**
+      - Justfile
+      - devbox.json
+      - devbox.lock
+      - .github/workflows/site.yaml
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer push to a pull request cancels the run of the older one.
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
+      - run: devbox run -- just site
+      # Chrome is the one of the runner's image.
+      - run: devbox run -- just site-browser-check

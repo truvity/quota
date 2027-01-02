@@ -10,7 +10,8 @@
     "buf": "1.75.0",
     "protoc-gen-go": "1.36.12",
     "kubernetes-helm": "4.2.4",
-    "kubeconform": "0.8.0"
+    "kubeconform": "0.8.0",
+    "nodejs": "24.11.1"
   },
   "shell": {
     "init_hook": [],

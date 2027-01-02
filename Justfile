@@ -19,6 +19,27 @@ test-chart:
     test -z "$(git ls-files --others --exclude-standard -- charts/quota-service/testdata/golden)" || { echo "test-chart: untracked golden renders: add them" >&2; exit 1; }
     kubeconform -strict -summary -kubernetes-version 1.36.0 -schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{{{.Group}}/{{{{.ResourceKind}}_{{{{.ResourceAPIVersion}}.json' charts/quota-service/testdata/golden/*.yaml
 
+# The changelog page of the documentation site, made from CHANGELOG.md.
+site-changelog:
+    go run ./hack/sitedocs -out dist/changelog.md
+
+# The documentation site (site/ and docs/) into dist/site: the tests of the site's scripts, the build, and the checks of the built
+# pages (site/family/README.md). The packages are those of site/package-lock.json, and none runs an install script. Nothing is
+# published.
+site: site-changelog
+    cd site && npm ci --ignore-scripts --no-audit --no-fund
+    cd site && npm test
+    cd site && ASTRO_TELEMETRY_DISABLED=1 npm run build
+
+# The built pages in a real browser (Chrome: CHROME_PATH, else /usr/bin/google-chrome). Run `just site` first.
+site-browser-check:
+    cd site && node family/scripts/check-browser.mjs
+
+# The site on this machine. A change in docs/ shows after `node family/scripts/prepare.mjs` in site/.
+site-serve address="127.0.0.1" port="4321": site-changelog
+    cd site && npm ci --ignore-scripts --no-audit --no-fund
+    cd site && node family/scripts/prepare.mjs && ASTRO_TELEMETRY_DISABLED=1 npx --no-install astro dev --host "{{ address }}" --port "{{ port }}"
+
 # Build the module and vet it.
 build:
     go build ./...
