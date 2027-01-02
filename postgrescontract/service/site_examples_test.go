@@ -2,9 +2,10 @@ package service_test
 
 // The examples of the documentation site, run against the service. The site takes the code from this file and what the code prints
 // from testdata/site/, so that a page never shows code that does not run or an answer that quota did not give.
+// The pages under docs/ hold copies of both, and a test (hack/sitedocs) keeps them equal.
 //
 // The code of one example stands between the lines "site:begin NAME" and "site:end NAME"; what it prints is testdata/site/NAME.txt.
-// The region "common" is what all examples use, and prints nothing. After a change of an example, write the files anew with
+// The regions "common" (what all examples use) and "set-limit" print nothing. After a change of an example, write the files anew with
 // `go test ./service/ -run TestSiteExamples -update-site` in postgrescontract/, and read the difference.
 //
 // The made-up product is a shop that counts exports. The service has no setting for its clock, so a date or a time would differ from
@@ -49,17 +50,6 @@ func export(customerID, operationID string) *quotav1alpha1.AdmitRequest {
 	}
 }
 
-// exportLimit gives one customer a limit of its own, in place of the Plan's 100 a month.
-func exportLimit(customerID string, ceiling int64) *quotav1alpha1.SetLimitRequest {
-	return &quotav1alpha1.SetLimitRequest{
-		Product: "example-shop",
-		Scope:   quotav1alpha1.Scope_SCOPE_CUSTOMER,
-		ScopeId: customerID,
-		Meter:   "exports",
-		Ceiling: ceiling,
-	}
-}
-
 // show prints what Admit returned. A refusal carries no count, so used and left are printed for a yes only.
 func show(out *bytes.Buffer, d client.Decision) {
 	fmt.Fprintf(out, "work=%t reason=%s limit=%d", d.Work, d.Reason, d.Answer.GetCeiling())
@@ -73,6 +63,21 @@ func show(out *bytes.Buffer, d client.Decision) {
 }
 
 // site:end common
+
+// site:begin set-limit
+
+// exportLimit gives one customer a limit of its own, in place of the Plan's 100 a month.
+func exportLimit(customerID string, ceiling int64) *quotav1alpha1.SetLimitRequest {
+	return &quotav1alpha1.SetLimitRequest{
+		Product: "example-shop",
+		Scope:   quotav1alpha1.Scope_SCOPE_CUSTOMER,
+		ScopeId: customerID,
+		Meter:   "exports",
+		Ceiling: ceiling,
+	}
+}
+
+// site:end set-limit
 
 // shop is the thin client as the made-up shop sets it up.
 func (s *stack) shop(t *testing.T) *client.Client {
