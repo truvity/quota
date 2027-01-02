@@ -22,9 +22,9 @@ Write the same choice in both places.
 In these words, "fail mode" is the `fail` line of the Plan.
 
 1. **Your program asks.**
-2. **The database gives no answer** within the service's time limit, 150 ms.
-3. **`closed`:** the service answers `UNAVAILABLE`, and your program refuses the work.
-4. **`open`:** the service answers `ADMITTED` with the mark `flagged`. The work runs. Log it and look into it.
+2. **The database gives no verdict** within the service's time limit, 150 ms.
+3. **`closed`:** the service answers `UNAVAILABLE` (in the Go client: `unavailable`), and your program refuses the work.
+4. **`open`:** the service answers `ADMITTED` with the mark `flagged` (in the Go client: `flagged`). The work runs. Log it and look into it.
 
 The work may or may not have been counted: the database can have added it and lost the answer.
 
@@ -37,7 +37,7 @@ The service stays ready while the database is down, so that the Plan can decide.
 1. **Your program asks.** The first try has 200 ms.
 2. **The client pauses about 50 ms and tries once more,** with the same id, on a new connection. All of it takes at most 500 ms.
 3. **Your program refuses or lets the work pass,** as you wrote down.
-4. **Work that passed is not counted by quota,** so the limit can be passed by that much. If you report use to audit, it is still recorded there.
+4. **Work that passed is not counted by quota,** so the limit can be passed by that much. If your program also reports use to audit, that report does not depend on quota.
 
 ## Not every failure is "no answer"
 

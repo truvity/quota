@@ -17,7 +17,7 @@ The yellow part is quota's. The green parts are [atoom](https://atoom.id) driver
 1. **Before the work, your program asks `quota-service`.** It asks through a **thin client**: a small Go library that only sends the question and reads the answer.
 2. **Your program does the work only after a yes.**
 
-After the work your program may report the use to [audit](https://github.com/truvity/audit), a separate log of what was used; quota works without it. The part of audit that takes these reports, `audit-receiver`, is planned.
+After the work your program may report the use to [audit](https://github.com/truvity/audit), a separate log of what was used; quota works without it. Today a Go program does this with audit's library; a service that takes such reports, `audit-receiver`, is planned.
 
 ## Where the count is
 

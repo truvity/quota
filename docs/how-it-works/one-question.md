@@ -12,7 +12,7 @@ This page follows one question to quota, from "may this customer do it?" to a ye
 2. **The service checks the caller.** A program that is not on its list is refused.
 3. **It reads the customer's limit,** the highest count in one period. Without a limit of the customer's own, the default in the Plan counts. The Plan is the file that lists your meters.
 4. **The database adds the amount only if the limit allows it,** in one write. So two requests cannot both take the last place.
-5. **Your program does the work** if the answer is `ADMITTED`.
+5. **Your program does the work** if the answer is `ADMITTED` (in the Go client: `admitted`).
 
 The count happens at the question, before the work. If the work then fails, the count stays: there is no refund.
 
