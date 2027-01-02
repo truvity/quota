@@ -4,7 +4,13 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 ## Unreleased
 
-No code changes.
+### Changed
+
+- **`quota-sidecar check` takes every flag of `serve`,** `--socket` and `--store-socket` included, so a pipeline can check exactly the arguments that the pod gets. Before, it refused these two (exit status 2). It still opens no socket and dials nothing.
+- **`check` now refuses what `serve` refuses,** and passed before: a release, product, scope or component that audit's emitter does not take, wrong flags of the socket's guard (`--socket-mode`, `--allow-uid` with `--allow-any-uid`), and, when `--socket` is given, a missing `--store-socket` with the quota service. A pipeline that passed can fail now: the pod with the same arguments did not start either.
+- **`--audit-release` with a leading `v`, or not `MAJOR.MINOR.PATCH`, is refused with a sentence that says what to write,** by `check` and by `serve`, with exit status 2. `serve` has refused it since v0.7.0 (with status 1). **Up to v0.6.0 the sidecar started with it, and audit's writer kept every record of it out of the log** (in quarantine): if you come from such a version, write `1.2.3`, not `v1.2.3`, and look in the writer's quarantine.
+
+### CI
 
 - **CI runs the counter's contract on rqlite too,** through atoom's `store/rqlite` driver v0.45.0 over rqlite v10.6.6. Before, it was run by hand.
 

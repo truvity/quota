@@ -19,8 +19,10 @@ import (
 	"atoom.id/otel"
 	"atoom.id/socket"
 
+	"github.com/truvity/audit/emitter"
 	"github.com/truvity/audit/emitter/emitterblock"
 
+	"github.com/truvity/quota"
 	"github.com/truvity/quota/internal/host"
 )
 
@@ -76,21 +78,19 @@ func usagef(format string, args ...any) error {
 
 // flagsOf is the command line of serve and check.
 type flagsOf struct {
-	guard         socket.Flags
-	socket        string
-	services      string
-	plans         host.PlanList
-	cacheTTL      time.Duration
-	storeSocket   string
-	auditTable    string
-	auditProduct  string
-	auditRelease  string
-	auditScope    string
-	auditComp     string
-	auditSocket   string
-	needSocket    bool
-	needStoreFlag bool
-	// metrics and telemetry are atoom's flags --metrics and --otel-allow-plain-http; check takes them and does nothing with them.
+	guard        socket.Flags
+	socket       string
+	services     string
+	plans        host.PlanList
+	cacheTTL     time.Duration
+	storeSocket  string
+	auditTable   string
+	auditProduct string
+	auditRelease string
+	auditScope   string
+	auditComp    string
+	auditSocket  string
+	// metrics and telemetry are atoom's flags --metrics and --otel-allow-plain-http.
 	metrics   socket.Metrics
 	telemetry otel.Options
 }
@@ -99,9 +99,7 @@ func (f *flagsOf) register(fs *flag.FlagSet) {
 	f.guard.Register(fs)
 	f.metrics.Register(fs)
 	f.telemetry.Register(fs)
-	if f.needSocket {
-		fs.StringVar(&f.socket, "socket", "", "the UNIX socket to serve on (required)")
-	}
+	fs.StringVar(&f.socket, "socket", "", "the UNIX socket to serve on (required by serve)")
 	fs.StringVar(&f.services, "services", "", "the services to serve, a comma list of: "+strings.Join(ServiceNames(), ", ")+" (required, no default)")
 	fs.Var(&f.plans, "plan", "a Plan document, one for each product (repeatable); required with the quota service")
 	fs.DurationVar(&f.cacheTTL, "limit-cache-ttl", 0, "the time to live of the quota service's limit cache; without it there is no cache")
@@ -111,9 +109,7 @@ func (f *flagsOf) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.auditScope, "audit-scope", "", "the scope of the records (emitter.Config.Scope); required with the emit service")
 	fs.StringVar(&f.auditComp, "audit-component", "", "the emitting component (emitter.Config.Component); required with the emit service")
 	fs.StringVar(&f.auditSocket, "audit-socket", "", "the socket of the transport port that the audit messages go to; required with the emit service")
-	if f.needStoreFlag {
-		fs.StringVar(&f.storeSocket, "store-socket", "", "the socket of an atoom item-port driver that holds the counters; required with the quota service")
-	}
+	fs.StringVar(&f.storeSocket, "store-socket", "", "the socket of an atoom item-port driver that holds the counters; required with the quota service")
 }
 
 // config checks the flags and makes the configuration of the services.
@@ -162,6 +158,10 @@ func (f *flagsOf) emitConfig() (EmitConfig, error) {
 			return EmitConfig{}, usagef(`%s holds "@", a space or a control character: give the two parts separately, without "@"`, r.flag)
 		}
 	}
+	// audit's own rule for a release, said here so that check and serve give the same answer and name the flag.
+	if !emitter.ValidRelease(f.auditRelease) {
+		return EmitConfig{}, usagef("--audit-release must be a semantic version MAJOR.MINOR.PATCH, without a v: write 1.2.3, not v1.2.3")
+	}
 	table, err := emitterblock.LoadTable(f.auditTable)
 	if err != nil {
 		return EmitConfig{}, fmt.Errorf("--audit-table %s: %w", f.auditTable, err)
@@ -173,7 +173,7 @@ func (f *flagsOf) emitConfig() (EmitConfig, error) {
 func serve(ctx context.Context, version string, args []string, stderr io.Writer, deps *Deps) int {
 	fs := flag.NewFlagSet("quota-sidecar serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	f := flagsOf{needSocket: true, needStoreFlag: true}
+	f := flagsOf{}
 	f.register(fs)
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -240,18 +240,16 @@ func (f *flagsOf) resolve(fs *flag.FlagSet, withSocket bool) (Config, socket.Con
 	if fs.NArg() != 0 {
 		return Config{}, socket.Config{}, usagef("unexpected argument %q", fs.Arg(0))
 	}
-	var sock socket.Config
-	if withSocket {
-		if f.socket == "" {
-			return Config{}, socket.Config{}, usagef("--socket is required")
-		}
-		var err error
-		if sock, err = f.guard.Config(f.socket); err != nil {
-			return Config{}, socket.Config{}, usagef("%v", err)
-		}
-		sock.Allow = withOwnUID(sock.Allow, ownUID())
-		sock.ReadMaxBytes = ReadMaxBytes
+	if withSocket && f.socket == "" {
+		return Config{}, socket.Config{}, usagef("--socket is required")
 	}
+	// The flags of the guard are judged with or without a socket: it opens nothing.
+	sock, err := f.guard.Config(f.socket)
+	if err != nil {
+		return Config{}, socket.Config{}, usagef("%v", err)
+	}
+	sock.Allow = withOwnUID(sock.Allow, ownUID())
+	sock.ReadMaxBytes = ReadMaxBytes
 	cfg, err := f.config()
 	if err != nil {
 		return Config{}, socket.Config{}, err
@@ -260,6 +258,8 @@ func (f *flagsOf) resolve(fs *flag.FlagSet, withSocket bool) (Config, socket.Con
 }
 
 // check makes what serve would make from the same flags, and serves nothing: it holds the Plans and the flags to their rules, for CI.
+// It takes every flag of serve, opens no socket and dials nothing. With --socket the flags are taken to be serve's whole command line,
+// and what serve requires is required.
 func check(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("quota-sidecar check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -270,6 +270,13 @@ func check(args []string, stderr io.Writer) int {
 	}
 	cfg, _, err := f.resolve(fs, false)
 	if err != nil {
+		return fail(stderr, "quota-sidecar check", err)
+	}
+	if f.socket != "" && slicesContain(cfg.Services, "quota") && f.storeSocket == "" {
+		return fail(stderr, "quota-sidecar check", usagef("--store-socket is required with the quota service"))
+	}
+	// The services are built as serve builds them, over a store in memory and a transport that nothing is sent to.
+	if _, err := mount(cfg, Deps{Counter: quota.NewMemory()}); err != nil {
 		return fail(stderr, "quota-sidecar check", err)
 	}
 	if err := checkTelemetry(f.telemetry, cfg, f.metrics.Wanted()); err != nil {
