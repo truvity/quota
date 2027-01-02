@@ -14,6 +14,8 @@
 #q-store-down-upright .atom{fill:#ffd6e0}
 #q-store-down-upright .dash{stroke-dasharray:7 5}
 #q-store-down-upright .dim{opacity:.3}
+#q-store-down-upright .box.fail{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4;stroke-dasharray:9 6}
+#q-store-down-upright .no{fill:var(--dg-hot,var(--ui-color-accent,#7c5300));font-weight:800;font-size:17px}
 #q-store-down-upright .e{fill:none;stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2.5}
 #q-store-down-upright .head{fill:var(--dg-ink,var(--ui-color-text,#17141a))}
 #q-store-down-upright .hot .e{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4}
@@ -33,7 +35,7 @@
 <g class="lit"><rect class="box" x="20" y="160" width="320" height="80"/><rect class="quota" x="23" y="163" width="314" height="74"/><text x="30" y="186" class="h on">quota-service</text><text x="30" y="208" class="on">one per product,</text><text x="30" y="228" class="on">2 or more copies</text></g>
 <g class="lit"><rect class="box" x="40" y="270" width="120" height="60"/><rect class="atom" x="43" y="273" width="114" height="54"/><text x="50" y="296" class="h on">Driver</text><text x="50" y="318" class="on">counters</text></g>
 <g class="dim"><rect class="box" x="200" y="270" width="120" height="60"/><rect class="atom" x="203" y="273" width="114" height="54"/><text x="210" y="296" class="h on">Driver</text><text x="210" y="318" class="on">limits</text></g>
-<g class="lit"><rect class="box" x="20" y="362" width="320" height="100"/><text x="30" y="448" class="h">Your database</text><rect class="box" x="40" y="400" width="120" height="28"/><text x="49" y="419" class="l">counters</text><rect class="box" x="200" y="400" width="120" height="28"/><text x="209" y="419" class="l">limits</text></g>
+<g class="lit"><rect class="box fail" x="20" y="362" width="320" height="100"/><text x="30" y="448" class="h">Your database</text><text x="190" y="448" class="no">no answer</text><rect class="box" x="40" y="400" width="120" height="28"/><text x="49" y="419" class="l">counters</text><rect class="box" x="200" y="400" width="120" height="28"/><text x="209" y="419" class="l">limits</text></g>
 <g class="bd" transform="translate(40 120)"><circle r="13"/><text y="5">1</text></g>
 <g class="bd" transform="translate(326 362)"><circle r="13"/><text y="5">2</text></g>
 <g class="bd" transform="translate(290 120)"><circle r="13"/><text y="5">3</text></g>

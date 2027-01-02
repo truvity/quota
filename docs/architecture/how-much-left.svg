@@ -14,6 +14,8 @@
 #q-how-much-left .atom{fill:#ffd6e0}
 #q-how-much-left .dash{stroke-dasharray:7 5}
 #q-how-much-left .dim{opacity:.3}
+#q-how-much-left .box.fail{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4;stroke-dasharray:9 6}
+#q-how-much-left .no{fill:var(--dg-hot,var(--ui-color-accent,#7c5300));font-weight:800;font-size:17px}
 #q-how-much-left .e{fill:none;stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2.5}
 #q-how-much-left .head{fill:var(--dg-ink,var(--ui-color-text,#17141a))}
 #q-how-much-left .hot .e{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4}
@@ -43,9 +45,9 @@
 <g class="dim"><rect class="box dash" x="280" y="302" width="230" height="80"/><rect class="audit" x="283" y="305" width="224" height="74"/><text x="290" y="328" class="h on">audit-receiver</text><text x="290" y="350" class="on">takes the reports</text></g>
 <g class="dim"><rect class="box" x="280" y="408" width="230" height="62"/><text x="290" y="434" class="h">Queue</text><text x="290" y="456" class="">keeps each report</text></g>
 <g class="dim"><rect class="box" x="280" y="522" width="230" height="80"/><rect class="audit" x="283" y="525" width="224" height="74"/><text x="290" y="548" class="h on">audit-writer</text><text x="290" y="570" class="on">writes the logs</text></g>
-<g class="bd" transform="translate(104 104)"><circle r="13"/><text y="5">1</text></g>
+<g class="bd" transform="translate(74 104)"><circle r="13"/><text y="5">1</text></g>
 <g class="bd" transform="translate(104 260)"><circle r="13"/><text y="5">2</text></g>
 <g class="bd" transform="translate(216 496)"><circle r="13"/><text y="5">3</text></g>
 <g class="bd" transform="translate(44 496)"><circle r="13"/><text y="5">4</text></g>
-<g class="bd" transform="translate(74 104)"><circle r="13"/><text y="5">5</text></g>
+<g class="bd" transform="translate(104 104)"><circle r="13"/><text y="5">5</text></g>
 </svg>

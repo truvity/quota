@@ -29,7 +29,7 @@ quota answers one question before a piece of work: is this customer still under 
 
 ## What is measured, and what is not
 
-It has not run in a Kubernetes cluster. On 1 January 2027, on one shared computer with PostgreSQL:
+quota-service has not run in a Kubernetes cluster yet. On 1 January 2027, on one shared computer with PostgreSQL:
 
 - the middle call took 3.8 ms through the service (3.1 ms through the older Go library);
 - with two copies and a time limit of 150 ms for the database, 50 questions at once for one customer were all answered, and 287 of 300 when 100 came at once.

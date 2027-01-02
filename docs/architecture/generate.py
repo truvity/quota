@@ -11,6 +11,7 @@ step is the name of a box or of an arrow of the layout.
 The pictures that the site's pages show are without audit: a wide form, and name-upright.svg for
 a phone. The others are narrow and tall, so that they stay readable on a phone.
 A dashed part is planned and not released. A solid part is released, or it is your own.
+The part that fails in a case has a dashed outline of the highlight colour and the words "no answer".
 """
 import html
 import pathlib
@@ -41,6 +42,8 @@ RULES = (
     (".atom", "fill:#ffd6e0"),
     (".dash", "stroke-dasharray:7 5"),
     (".dim", "opacity:.3"),
+    (".box.fail", f"stroke:{HOT};stroke-width:4;stroke-dasharray:9 6"),
+    (".no", f"fill:{HOT};font-weight:800;font-size:17px"),
     (".e", f"fill:none;stroke:{INK};stroke-width:2.5"),
     (".head", f"fill:{INK}"),
     (".hot .e", f"stroke:{HOT};stroke-width:4"),
@@ -67,10 +70,15 @@ def svg(name, size, title, desc, body):
 WIDTH = 520
 
 
-def box(x, y, w, h, title, *rows, fill="", dashed=False, chips=(), title_at=None):
+def box(x, y, w, h, title, *rows, fill="", dashed=False, chips=(), title_at=None, no_answer_at=None):
     """A box. rows are lines of text. A chip is (x, y, w, colour, label, dashed) inside the box."""
     return dict(x=x, y=y, w=w, h=h, title=title, rows=rows, fill=fill, dashed=dashed, chips=chips,
-                title_at=title_at or (x + 10, y + 26))
+                title_at=title_at or (x + 10, y + 26), no_answer_at=no_answer_at or (x + 10, y + 48))
+
+
+def failed(b, **changes):
+    """The box of a part that does not answer: no fill, a dashed outline and the words "no answer" in place of its lines."""
+    return {**b, "fill": "", "rows": (), "failed": True, **changes}
 
 
 def arrow(d, label="", at=(0, 0), both=False, dashed=False, badge=(0, 0, 0)):
@@ -88,7 +96,7 @@ def text(x, y, s, cls=""):
 
 def draw_box(b, dim):
     x, y, w, h, fill = b["x"], b["y"], b["w"], b["h"], b["fill"]
-    cls = "box" + (" dash" if b["dashed"] else "")
+    cls = "box" + (" dash" if b["dashed"] else "") + (" fail" if b.get("failed") else "")
     on = "on" if fill else ""
     out = [f'<g class="{"dim" if dim else "lit"}">', f'<rect class="{cls}" x="{x}" y="{y}" width="{w}" height="{h}"/>']
     if fill:
@@ -96,6 +104,8 @@ def draw_box(b, dim):
     out.append(text(*b["title_at"], b["title"], ("h " + on).strip()))
     for i, row in enumerate(b["rows"]):
         out.append(text(x + 10, y + 48 + 20 * i, row, on))
+    if b.get("failed"):
+        out.append(text(*b["no_answer_at"], "no answer", "no"))
     for cx, cy, cw, colour, label, dashed in b["chips"]:
         out.append(f'<rect class="box{" dash" if dashed else ""}" x="{cx}" y="{cy}" width="{cw}" height="28"/>')
         if colour:
@@ -250,7 +260,7 @@ def plain(tall):
         size = (900, 220)
         at = dict(caller=(10, 40, 190, 100), service=(320, 40, 190, 100), cdriver=(545, 30, 105, 60),
                   ldriver=(545, 120, 105, 60), store=(730, 20, 160, 180))
-        arrows["ask"] = arrow("M200 66H316", "ask", (244, 58), badge=(228, 36, 30))
+        arrows["ask"] = arrow("M200 66H316", "ask", (244, 58), badge=(228, 24, 30))
         arrows["answer"] = arrow("M320 114H204", "yes or no", (224, 138), badge=(298, 114, 0))
         for name, y, y0 in (("c", 60, 60), ("l", 150, 120)):
             arrows[name + "call"] = arrow(f"M510 {y0}H525V{y}H541", both=True, badge=(525, y, 0))
@@ -265,7 +275,8 @@ def plain(tall):
     boxes["cdriver"] = box(*at["cdriver"], "Driver", "counters", fill="atom")
     boxes["ldriver"] = box(*at["ldriver"], "Driver", "limits", fill="atom")
     boxes["store"] = box(sx, sy, sw, sh, "Your database", chips=chips,
-                         title_at=(sx + 10, sy + sh - 14 if tall else sy + sh // 2 + 6))
+                         title_at=(sx + 10, sy + sh - 14 if tall else sy + sh // 2 - 4),
+                         no_answer_at=(sx + 170, sy + sh - 14) if tall else (sx + 10, sy + sh // 2 + 18))
     return dict(size=size, boxes=boxes, arrows=arrows, pods=[], planned=None)
 
 
@@ -301,8 +312,15 @@ CASES = [
 ]
 
 
+# the part of a case that does not answer, by the case's slug
+FAILS = {"store-down": "store", "service-down": "service", "service-down-with-audit": "service"}
+
+
 def picture(slug, layout, title, desc, lit, places, more, calm=False):
     lit, places = lit.split(), places.split()
+    broken = FAILS.get(slug.removesuffix("-upright"))
+    if broken:
+        layout = {**layout, "boxes": {**layout["boxes"], broken: failed(layout["boxes"][broken])}}
     hot = {p for p in places if p in layout["arrows"]} | set(more.split())
     body = [] if layout["planned"] is None else [legend(layout["planned"])]
     for x, y, w, h in layout["pods"]:
@@ -321,6 +339,8 @@ def picture(slug, layout, title, desc, lit, places, more, calm=False):
             x, y, dx = b["x"] + b["w"] - 14 - 29 * (places.count(place) - 1), b["y"], 29
         else:
             x, y, dx = layout["arrows"][place]["badge"]
+            if dx < 0:  # several numbers on one arrow read from left to right too
+                x, dx = x + dx * (places.count(place) - 1), -dx
         body.append(badge(x + k * dx, y, number))
     return svg(slug, layout["size"], title, desc, body)
 

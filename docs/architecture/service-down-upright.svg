@@ -14,6 +14,8 @@
 #q-service-down-upright .atom{fill:#ffd6e0}
 #q-service-down-upright .dash{stroke-dasharray:7 5}
 #q-service-down-upright .dim{opacity:.3}
+#q-service-down-upright .box.fail{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4;stroke-dasharray:9 6}
+#q-service-down-upright .no{fill:var(--dg-hot,var(--ui-color-accent,#7c5300));font-weight:800;font-size:17px}
 #q-service-down-upright .e{fill:none;stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2.5}
 #q-service-down-upright .head{fill:var(--dg-ink,var(--ui-color-text,#17141a))}
 #q-service-down-upright .hot .e{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4}
@@ -30,7 +32,7 @@
 <g class="dim"><path class="e" d="M260 330V358"/><path class="head" d="M260 358L254 347L266 347Z"/><path class="head" d="M260 330L266 341L254 341Z"/></g>
 <g class="hot"><path class="e" d="M100 82V156"/><path class="head" d="M100 156L94 145L106 145Z"/><text x="112" y="124" class="l">ask</text></g>
 <g class="lit"><rect class="box" x="20" y="16" width="320" height="66"/><text x="30" y="42" class="h">Your program</text><text x="30" y="64" class="">with the thin client</text></g>
-<g class="lit"><rect class="box" x="20" y="160" width="320" height="80"/><rect class="quota" x="23" y="163" width="314" height="74"/><text x="30" y="186" class="h on">quota-service</text><text x="30" y="208" class="on">one per product,</text><text x="30" y="228" class="on">2 or more copies</text></g>
+<g class="lit"><rect class="box fail" x="20" y="160" width="320" height="80"/><text x="30" y="186" class="h">quota-service</text><text x="30" y="208" class="no">no answer</text></g>
 <g class="dim"><rect class="box" x="40" y="270" width="120" height="60"/><rect class="atom" x="43" y="273" width="114" height="54"/><text x="50" y="296" class="h on">Driver</text><text x="50" y="318" class="on">counters</text></g>
 <g class="dim"><rect class="box" x="200" y="270" width="120" height="60"/><rect class="atom" x="203" y="273" width="114" height="54"/><text x="210" y="296" class="h on">Driver</text><text x="210" y="318" class="on">limits</text></g>
 <g class="dim"><rect class="box" x="20" y="362" width="320" height="100"/><text x="30" y="448" class="h">Your database</text><rect class="box" x="40" y="400" width="120" height="28"/><text x="49" y="419" class="l">counters</text><rect class="box" x="200" y="400" width="120" height="28"/><text x="209" y="419" class="l">limits</text></g>

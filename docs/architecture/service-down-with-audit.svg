@@ -14,6 +14,8 @@
 #q-service-down-with-audit .atom{fill:#ffd6e0}
 #q-service-down-with-audit .dash{stroke-dasharray:7 5}
 #q-service-down-with-audit .dim{opacity:.3}
+#q-service-down-with-audit .box.fail{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4;stroke-dasharray:9 6}
+#q-service-down-with-audit .no{fill:var(--dg-hot,var(--ui-color-accent,#7c5300));font-weight:800;font-size:17px}
 #q-service-down-with-audit .e{fill:none;stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2.5}
 #q-service-down-with-audit .head{fill:var(--dg-ink,var(--ui-color-text,#17141a))}
 #q-service-down-with-audit .hot .e{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4}
@@ -34,15 +36,15 @@
 <g class="hot"><path class="e dash" d="M390 286V308"/><path class="head" d="M390 308L384 297L396 297Z"/></g>
 <g class="hot"><path class="e" d="M390 374V422"/><path class="head" d="M390 422L384 411L396 411Z"/></g>
 <g class="lit"><rect class="box" x="10" y="36" width="500" height="90"/><text x="20" y="62" class="h">Product</text><rect class="box" x="20" y="86" width="220" height="28"/><rect class="quota" x="23" y="89" width="214" height="22"/><text x="29" y="105" class="l on">quota thin client</text><rect class="box dash" x="280" y="86" width="220" height="28"/><rect class="audit" x="283" y="89" width="214" height="22"/><text x="289" y="105" class="l on">audit thin client</text></g>
-<g class="lit"><rect class="box" x="20" y="206" width="220" height="80"/><rect class="quota" x="23" y="209" width="214" height="74"/><text x="30" y="232" class="h on">quota-service</text><text x="30" y="254" class="on">one per product,</text><text x="30" y="274" class="on">2 or more copies</text></g>
+<g class="lit"><rect class="box fail" x="20" y="206" width="220" height="80"/><text x="30" y="232" class="h">quota-service</text><text x="30" y="254" class="no">no answer</text></g>
 <g class="dim"><rect class="box" x="20" y="312" width="105" height="60"/><rect class="atom" x="23" y="315" width="99" height="54"/><text x="30" y="338" class="h on">Driver</text><text x="30" y="360" class="on">counters</text></g>
 <g class="dim"><rect class="box" x="135" y="312" width="105" height="60"/><rect class="atom" x="138" y="315" width="99" height="54"/><text x="145" y="338" class="h on">Driver</text><text x="145" y="360" class="on">limits</text></g>
 <g class="dim"><rect class="box" x="10" y="426" width="240" height="80"/><text x="20" y="452" class="h">Any store</text><rect class="box" x="20" y="466" width="105" height="28"/><text x="29" y="485" class="l">counters</text><rect class="box" x="135" y="466" width="105" height="28"/><text x="144" y="485" class="l">limits</text></g>
 <g class="lit"><rect class="box dash" x="280" y="206" width="230" height="80"/><rect class="audit" x="283" y="209" width="224" height="74"/><text x="290" y="232" class="h on">audit-receiver</text><text x="290" y="254" class="on">takes the reports</text></g>
 <g class="lit"><rect class="box" x="280" y="312" width="230" height="62"/><text x="290" y="338" class="h">Queue</text><text x="290" y="360" class="">keeps each report</text></g>
 <g class="lit"><rect class="box" x="280" y="426" width="230" height="80"/><rect class="audit" x="283" y="429" width="224" height="74"/><text x="290" y="452" class="h on">audit-writer</text><text x="290" y="474" class="on">writes the logs</text></g>
-<g class="bd" transform="translate(104 164)"><circle r="13"/><text y="5">1</text></g>
-<g class="bd" transform="translate(74 164)"><circle r="13"/><text y="5">2</text></g>
+<g class="bd" transform="translate(74 164)"><circle r="13"/><text y="5">1</text></g>
+<g class="bd" transform="translate(104 164)"><circle r="13"/><text y="5">2</text></g>
 <g class="bd" transform="translate(496 36)"><circle r="13"/><text y="5">3</text></g>
 <g class="bd" transform="translate(368 164)"><circle r="13"/><text y="5">4</text></g>
 </svg>
