@@ -15,7 +15,7 @@ Notable changes, newest first. The versions follow [Semantic Versioning](https:/
 
 - **CI runs the counter's contract on rqlite too,** through atoom's `store/rqlite` driver v0.45.0 over rqlite v10.6.6. Before, it was run by hand.
 
-## v0.9.0
+## v0.9.0 - 2027-01-02
 
 The sidecar's emit service takes the new fields of audit's events. The quota service, `quota-service`, the Go API of quota, the client and the contract `quota.v1alpha1` are unchanged. The module moves to `github.com/truvity/audit/emitter` v0.36.0 (from v0.34.0).
 
@@ -48,7 +48,7 @@ The documents and the comments of the contract, with no change of behaviour.
 - **Added:** how to [back up and restore the limits' table](charts/quota-service/README.md#back-up-and-restore-the-limits-table), what to know [with Argo CD](charts/quota-service/README.md#with-argo-cd), and [which client goes with which service](docs/integrating.md#which-client-goes-with-which-service).
 - The README's library example compiles: it passes `Limits`, which has been required since v0.2.0.
 
-## v0.8.0
+## v0.8.0 - 2027-01-02
 
 A product now asks quota over the network: `quota-service`, one for each product, beside it ([0011](docs/decisions/0011-quota-service.md)). This release has the service, its Helm chart and a thin Go client. The contract `quota.v1alpha1` and the Go API are unchanged. The sidecar works as before, and its image has a new address. The library and the sidecar are now older ways, supported until the last user has moved.
 
@@ -81,13 +81,13 @@ A product now asks quota over the network: `quota-service`, one for each product
 - The chart is for PostgreSQL only.
 - `audit-receiver`, and the same server inside a program without a network service, are planned.
 
-## v0.7.1
+## v0.7.1 - 2027-01-01
 
 ### Added
 
 - **A release has keyless build attestations** for the image `ghcr.io/truvity/quota/quota-sidecar`, which is signed with cosign too, and for the two release archives. [Checking a release](README.md#checking-a-release) has the commands. v0.7.0 and older do not have them.
 
-## v0.7.0
+## v0.7.0 - 2027-01-01
 
 quota refuses a name or an id that audit's emitter would refuse, so that what a product limits can also be recorded. The Go API gains a function, `OperationIDFor`. The messages of `quota.v1alpha1` are unchanged. The module moves to atoom v0.45.0 (from v0.44.0) and to `github.com/truvity/audit/emitter` v0.34.0 (from v0.30.1).
 
@@ -214,7 +214,7 @@ A breaking release of the Go API, as the rule above allows before 1.0: a custome
 - **The counter store's role needs four actions.** Over DynamoDB the role is GetItem, BatchGetItem, UpdateItem and PutItem; DeleteItem is needed only by a product that keeps its limits in the counter table through `ItemLimits`, and only for `DeleteLimit`.
 - **The adapter's contract runs against PostgreSQL in CI.** `countertest.Run` also runs against atoom's `store/postgres` on a PostgreSQL service container, as a role that holds exactly the documented grants (`postgrescontract/`, a module of its own, so the driver stays out of quota's dependencies). The decision records say that a product with its own PostgreSQL keeps its counters in an additional database of its own cluster ([0004](docs/decisions/0004-counter-keys-and-store.md)), and [the integration guide](docs/integrating.md) shows a `Limits` over `database/sql`.
 
-## v0.1.0
+## v0.1.0 - 2026-12-10
 
 The first release: the admission check, the counters and customer limits in Go, and the quota block (a ConnectRPC contract, a handler over it, and a kit that tests it). Go module `github.com/truvity/quota`, built on atoom v0.16.0. Plans are not signed, by design; see [decisions/0003](docs/decisions/0003-the-plan-document.md).
 

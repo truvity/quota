@@ -149,7 +149,7 @@ quota is also a library in a Go product, or a sidecar beside a product that is n
 
 ### The library in a Go product
 
-As in [url-shortener](https://github.com/truvity/url-shortener). **State: released.**
+**State: released.**
 
 ![A Go product calls the quota library inside it, which counts in the store and reads limits from the product's database. The emitter library sends the usage report to the queue for audit-writer.](architecture/today-library.svg)
 

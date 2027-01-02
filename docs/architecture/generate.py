@@ -272,7 +272,7 @@ def plain(tall):
         at = dict(caller=(20, 16, 320, 66), service=(20, 160, 320, 80), cdriver=(40, 270, 120, 60),
                   ldriver=(200, 270, 120, 60), store=(20, 362, 320, 100))
         arrows["ask"] = arrow("M100 82V156", "ask", (112, 124), badge=(40, 120, 30))
-        arrows["answer"] = arrow("M260 160V86", "yes or no", (180, 124), badge=(290, 120, 0))
+        arrows["answer"] = arrow("M260 160V86", "yes or no", (180, 124), badge=(290, 120, 30))
         for name, x, bx in (("c", 100, 126), ("l", 260, 286)):
             arrows[name + "call"] = arrow(f"M{x} 240V266", both=True, badge=(bx, 253, 0))
             arrows[name + "store"] = arrow(f"M{x} 330V358", both=True, badge=(bx, 344, 0))
@@ -282,7 +282,7 @@ def plain(tall):
         at = dict(caller=(6, 40, 160, 100), service=(256, 40, 160, 100), cdriver=(448, 30, 88, 60),
                   ldriver=(448, 120, 88, 60), store=(564, 20, 158, 180))
         arrows["ask"] = arrow("M166 66H252", "ask", (196, 58), badge=(196, 24, 30))
-        arrows["answer"] = arrow("M256 114H170", "yes or no", (180, 138), badge=(238, 114, 0))
+        arrows["answer"] = arrow("M256 114H170", "yes or no", (180, 138), badge=(238, 114, -29))
         for name, y, y0 in (("c", 60, 60), ("l", 150, 120)):
             arrows[name + "call"] = arrow(f"M416 {y0}H428V{y}H444", both=True, badge=(428, y, 0))
             arrows[name + "store"] = arrow(f"M536 {y}H560", both=True, badge=(549, y - 20, 0))
@@ -387,7 +387,7 @@ SITE_CASES = [
     ("store-down", "The database does not answer",
      "The database does not answer quota-service, and the fail mode of the meter in the Plan decides the answer to your "
      "program.",
-     "caller service cdriver store", "ask store answer caller", "ccall cstore"),
+     "caller service cdriver store", "ask store answer answer", "ccall cstore"),
     ("service-down", "quota-service does not answer",
      "Your program gets no answer from quota-service, repeats once, then does what it has written down: refuse or let pass.",
      "caller service", "ask ask caller caller", ""),

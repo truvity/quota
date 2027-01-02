@@ -1,6 +1,6 @@
 # Integrating quota into a Go service
 
-This is a worked path for a Go service that wants a ceiling on something a customer does, in a calendar period. It follows the reference integration in [url-shortener](https://github.com/truvity/url-shortener), pinned to the commit [`83af16e58`](https://github.com/truvity/url-shortener/tree/83af16e58f964faf0e720af70ab3d78bcf815015), so every excerpt below is real code that you can open.
+This is a worked path for a Go service that wants a ceiling on something a customer does, in a calendar period. The code below was taken from a product that runs this way and changed to a made-up shop, `example-shop`, which counts `exports`.
 
 The [terms](#terms) are at the end of this page. **The normal way is [`quota-service`](#with-quota-service), asked over the network** ([0011](decisions/0011-quota-service.md)), released in v0.8.0. The rest of this page is [the library](#with-the-library-an-older-way), an older way, supported until the last user has moved.
 
@@ -36,7 +36,7 @@ quota, err := client.New(client.Config{
 		}
 	},
 	Tokens:   client.FileToken("/var/run/quota/token"),
-	NoAnswer: map[string]client.Rule{"links-created": client.Refuse}, // as the Plan's fail mode
+	NoAnswer: map[string]client.Rule{"exports": client.Refuse}, // as the Plan's fail mode
 	Hooks: client.Hooks{Decided: func(ctx context.Context, e client.Event) {
 		if e.Alert || e.Reason == client.ReasonNoAnswer {
 			slog.WarnContext(ctx, "quota", "meter", e.Meter, "reason", e.Reason, "work", e.Work, "code", e.Code, "server_reason", e.ServerReason)
@@ -49,7 +49,7 @@ if err != nil {
 
 d, err := quota.Admit(ctx, &quotav1alpha1.AdmitRequest{
 	Product: "example", Scope: quotav1alpha1.Scope_SCOPE_CUSTOMER, ScopeId: customerID,
-	Meter: "links-created", Amount: 1, Id: operationID,
+	Meter: "exports", Amount: 1, Id: operationID,
 })
 if err != nil {
 	return err // the caller went away, or the meter has no rule
@@ -91,15 +91,15 @@ The steps wire a DynamoDB table. A product that runs PostgreSQL follows [Counter
 
 ## 1. Declare the limits in a Plan
 
-A Plan is a JSON document, one per product. Each line names a meter, a calendar period, a default ceiling, a scope and a fail mode ([0003](decisions/0003-the-plan-document.md)). The fail mode has no default. Source: [`internal/business/admission/plan.json`, lines 1-13](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/plan.json#L1-L13).
+A Plan is a JSON document, one per product. Each line names a meter, a calendar period, a default ceiling, a scope and a fail mode ([0003](decisions/0003-the-plan-document.md)). The fail mode has no default.
 
 ```json
 {
   "kind": "QuotaPlan",
-  "product": "url-shortener",
+  "product": "example-shop",
   "lines": [
     {
-      "meter": "url-shortener.links.created",
+      "meter": "exports",
       "period": "month",
       "ceiling": 100,
       "scope": "customer",
@@ -109,7 +109,7 @@ A Plan is a JSON document, one per product. Each line names a meter, a calendar 
 }
 ```
 
-The service embeds the file and parses it at start. Embedding means the binary answers with the Plan it shipped with. A Plan is not signed, by design: it is trusted like the code that carries it. Source: [`internal/business/admission/admission.go`, lines 55-59](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/admission.go#L55-L59).
+The service embeds the file and parses it at start. Embedding means the binary answers with the Plan it shipped with. A Plan is not signed, by design: it is trusted like the code that carries it.
 
 ```go
 //go:embed plan.json
@@ -121,7 +121,7 @@ func Plan() (*quota.Plan, error) { return quota.ParsePlan(planJSON) }
 
 ## 2. Wire the store
 
-The counters are items in one DynamoDB table that your project owns. atoom's DynamoDB driver runs in your process, and `atoomstore.New` turns it into quota's `Counter`. `Check` refuses, at start, a driver that cannot serve counters or the idempotency key. It does not call AWS. Source: [`internal/business/admission/dynamodb.go`, lines 44-84](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/dynamodb.go#L44-L84).
+The counters are items in one DynamoDB table that your project owns. atoom's DynamoDB driver runs in your process, and `atoomstore.New` turns it into quota's `Counter`. `Check` refuses, at start, a driver that cannot serve counters or the idempotency key. It does not call AWS.
 
 ```go
 func OpenDynamoDB(ctx context.Context, log *slog.Logger, d DynamoDB, opts Options) (*Admission, error) {
@@ -207,7 +207,7 @@ func (l sqlLimits) GetLimit(ctx context.Context, r quota.LimitRequest) (quota.Li
 
 ## 3. Build the block with deny-by-default rules
 
-`quotablock.New` takes the counter, the limits, the Plans, the host's rules and the options of the core. The rules are asked before every call, and there is no default: `New` refuses a block without them. Write the narrowest rules that work. Here the only caller is the service itself, and the only thing it may do is `Admit` one unit of its own meter for a customer scope. Source: [`internal/business/admission/admission.go`, lines 121-136](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/admission.go#L121-L136).
+`quotablock.New` takes the counter, the limits, the Plans, the host's rules and the options of the core. The rules are asked before every call, and there is no default: `New` refuses a block without them. Write the narrowest rules that work. Here the only caller is the service itself, and the only thing it may do is `Admit` one unit of its own meter for a customer scope.
 
 ```go
 // Rules are the host's rules for the block (deny by default): the only caller
@@ -219,7 +219,7 @@ func Rules() quotablock.Rules {
 		switch {
 		case r.Op != quotablock.OpAdmit,
 			r.Product != Product,
-			r.Meter != MeterLinksCreated,
+			r.Meter != MeterExports,
 			r.Scope != quota.ScopeCustomer:
 			return errors.New("admission: refused by the host's rules")
 		}
@@ -228,7 +228,7 @@ func Rules() quotablock.Rules {
 }
 ```
 
-Then build the block and take its in-process client. The in-process client is the Go way in ([0007](decisions/0007-quota-is-a-block.md)). Source: [`internal/business/admission/admission.go`, lines 155-175](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/admission.go#L155-L175).
+Then build the block and take its in-process client. The in-process client is the Go way in ([0007](decisions/0007-quota-is-a-block.md)).
 
 ```go
 func New(counter quota.Counter, opts Options) (*Admission, error) {
@@ -261,7 +261,7 @@ The core Go API (`quota.New`, `Quota.Admit` and the rest) is public and stays so
 
 ## 4. Make the operation id at the start
 
-The operation id is made once, at the start of the operation, and reused on every retry. Its time picks the period. Take the client's own id when it sends a well-formed one, so that a client retry counts once. Otherwise make one. A client's id does not go to quota as it is: see [one id counts for one piece of work](#one-id-counts-for-one-piece-of-work) below. Source: [`internal/business/urls/handler.go`, lines 157-179](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/urls/handler.go#L157-L179).
+The operation id is made once, at the start of the operation, and reused on every retry. Its time picks the period. Take the client's own id when it sends a well-formed one, so that a client retry counts once. Otherwise make one. A client's id does not go to quota as it is: see [one id counts for one piece of work](#one-id-counts-for-one-piece-of-work) below.
 
 ```go
 // operationID is the id this Create is counted under. A client's own, when the
@@ -289,7 +289,7 @@ func (h *Handler) operationID(msg *v1.CreateRequest) (id string, fromClient bool
 }
 ```
 
-The call site is the first lines of the handler. Source: [`internal/business/urls/handler.go`, lines 84-90](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/urls/handler.go#L84-L90).
+The call site is the first lines of the handler.
 
 ```go
 	// The operation's id: the client's, when it sent one and it is well formed,
@@ -301,7 +301,7 @@ The call site is the first lines of the handler. Source: [`internal/business/url
 		return nil, err
 ```
 
-The id is a canonical lower-case UUIDv7. Make it with a UUID library and check the form of a client's id before anything is read or written. Source: [`internal/business/admission/admission.go`, lines 99-119](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/admission.go#L99-L119).
+The id is a canonical lower-case UUIDv7. Make it with a UUID library and check the form of a client's id before anything is read or written.
 
 ```go
 // NewOperationID makes the id of one operation: a canonical lower-case UUIDv7,
@@ -333,7 +333,7 @@ quota cannot see what an operation does. Asked twice with one id, it counts once
 
 ```go
 // The same id with the same content is a retry and counts once. With other content it is another operation and counts again.
-id, err := quota.OperationIDFor(operationID, msg.GetKey(), msg.GetLongUrl())
+id, err := quota.OperationIDFor(operationID, msg.GetFormat(), msg.GetOrders())
 ```
 
 - **The parts** are what makes two requests the same piece of work, in a fixed order, as the client sent them. Leave out what a retry may change.
@@ -347,19 +347,19 @@ Test it: the same id and content twice counts once, the same id with other conte
 
 ## 5. Ask Admit before the first write
 
-Ask after everything that answers without writing (a malformed request, a result that already exists), and before the first write. A refusal counts nothing and writes nothing. Source: [`internal/business/urls/handler.go`, lines 130-136](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/urls/handler.go#L130-L136).
+Ask after everything that answers without writing (a malformed request, a result that already exists), and before the first write. A refusal counts nothing and writes nothing.
 
 ```go
 	// Admission, when it is on: AFTER everything that answers without writing
-	// (a malformed request, a URL that is already shortened, a key that is
-	// taken), because none of those creates a link, and BEFORE the first write.
+	// (a malformed request, an export that is already there), because none of
+	// those makes an export, and BEFORE the first write.
 	// A refusal counts nothing and writes nothing.
 	if err := h.admitCreate(ctx, operationID, fromClient); err != nil {
 		return nil, err
 	}
 ```
 
-`Admit` is one call on the in-process client. A decision that cannot be taken (a malformed id, a refusal by the rules, a fault of the block) is an error, never a decision. Source: [`internal/business/admission/admission.go`, lines 183-218](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/admission/admission.go#L183-L218).
+`Admit` is one call on the in-process client. A decision that cannot be taken (a malformed id, a refusal by the rules, a fault of the block) is an error, never a decision.
 
 ```go
 func (a *Admission) Admit(ctx context.Context, operationID string) (Decision, error) {
@@ -367,7 +367,7 @@ func (a *Admission) Admit(ctx context.Context, operationID string) (Decision, er
 		Product: Product,
 		Scope:   quotav1alpha1.Scope_SCOPE_CUSTOMER,
 		ScopeId: a.customer,
-		Meter:   MeterLinksCreated,
+		Meter:   MeterExports,
 		Amount:  1,
 		Id:      operationID,
 	}))
@@ -407,7 +407,7 @@ func (a *Admission) Admit(ctx context.Context, operationID string) (Decision, er
 - **`UNAVAILABLE`:** the store gave no verdict and the meter fails closed. Answer 503. Never tell a customer under its ceiling that it is over it.
 - **A Connect error:** the block could not decide (a fault, or the host's rules). It is your service's problem. Answer 500 and log the cause. If the id came from the client and the error is `invalid_argument`, the id is the client's fault: say so.
 
-Connect has no 402. url-shortener answers `resource_exhausted` and carries the decision in the error's headers `Quota-Http-Status: 402` and `Quota-Resets-At`. Source: [`internal/business/urls/handler.go`, lines 190-235](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/urls/handler.go#L190-L235).
+Connect has no 402. Answer `resource_exhausted` and carry the decision in the error's headers `Quota-Http-Status: 402` and `Quota-Resets-At`.
 
 ```go
 func (h *Handler) admitCreate(ctx context.Context, operationID string, fromClient bool) error {
@@ -425,33 +425,33 @@ func (h *Handler) admitCreate(ctx context.Context, operationID string, fromClien
 	switch d.Outcome {
 	case admission.Admitted:
 		if d.Flagged {
-			// The meter fails open and the store did not answer: the link is
-			// created and was not counted. Loud, so that the gap is seen.
-			h.log.WarnContext(ctx, "link admitted without the counter",
-				slog.String("meter", admission.MeterLinksCreated), slog.Bool("flagged", true))
+			// The meter fails open and the store did not answer: the export is
+			// made and was not counted. Loud, so that the gap is seen.
+			h.log.WarnContext(ctx, "export admitted without the counter",
+				slog.String("meter", admission.MeterExports), slog.Bool("flagged", true))
 		}
 		return nil
 	case admission.Exhausted:
-		h.log.InfoContext(ctx, "link refused: ceiling reached",
-			slog.String("meter", admission.MeterLinksCreated), slog.String("period", d.Period),
+		h.log.InfoContext(ctx, "export refused: ceiling reached",
+			slog.String("meter", admission.MeterExports), slog.String("period", d.Period),
 			slog.Int64("ceiling", d.Ceiling))
 		e := connect.NewError(connect.CodeResourceExhausted,
-			errors.New("the link quota for this period is used up"))
+			errors.New("the export quota for this period is used up"))
 		e.Meta().Set("Quota-Http-Status", "402")
 		e.Meta().Set("Quota-Resets-At", d.ResetsAt)
 		return e
 	default:
-		h.log.ErrorContext(ctx, "link refused: counter unavailable",
-			slog.String("meter", admission.MeterLinksCreated))
+		h.log.ErrorContext(ctx, "export refused: counter unavailable",
+			slog.String("meter", admission.MeterExports))
 		e := connect.NewError(connect.CodeUnavailable,
-			errors.New("the link quota could not be checked; try again"))
+			errors.New("the export quota could not be checked; try again"))
 		e.Meta().Set("Quota-Http-Status", "503")
 		return e
 	}
 }
 ```
 
-The web front end of the service turns those headers into HTTP 402 with a `Retry-After` of the reset time, and `unavailable` into 503. Anything else stays what it was. Source: [`web/src/server/quota.ts`, lines 36-63](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/web/src/server/quota.ts#L36-L63).
+A web front end can turn those headers into HTTP 402 with a `Retry-After` of the reset time, and `unavailable` into 503. Anything else stays what it was.
 
 ```ts
 export function quotaFailure(error: unknown): Failure | undefined {

@@ -819,7 +819,7 @@ type UsageRequest struct {
 	Product       string                 `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`                        // a product with a Plan
 	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // selects the meters: those of the Plan that have this scope
 	ScopeId       string                 `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`         // the customer or organization id
-	At            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`                                  // picks the period of each meter: the one the time falls in. Unset means now. Counts are removed some days after their period ends (7 by default) and then read as 0
+	At            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`                                  // picks the period of each meter: the one the time falls in. Unset means now. quota-service removes a count 7 days after its period ends, and it then reads as 0
 	Authorization []byte                 `protobuf:"bytes,5,opt,name=authorization,proto3" json:"authorization,omitempty"`            // for the host's own rules when quota runs inside a program; quota-service does not read it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
