@@ -196,6 +196,9 @@ type stack struct {
 	roots            *x509.CertPool
 	counters, limits *table
 	a, b             *copyOf
+	// storeTimeout is the copies' --store-timeout; 0 leaves the service's default.
+	storeTimeout time.Duration
+	deadline     time.Duration // --default-deadline
 }
 
 // copyOf is one running copy of the service.
@@ -218,9 +221,12 @@ func database(t testing.TB) string {
 }
 
 // newStack makes the two tables, starts their drivers, writes the marker and starts two copies of the service.
-func newStack(t testing.TB) *stack {
+func newStack(t testing.TB, options ...func(*stack)) *stack {
 	t.Helper()
-	s := &stack{t: t, dsn: database(t)}
+	s := &stack{t: t, dsn: database(t), storeTimeout: storeTimeout, deadline: 2 * time.Second}
+	for _, o := range options {
+		o(s)
+	}
 	programs(t)
 	pool, err := postgres.Open(context.Background(), postgres.Settings{DSN: s.dsn})
 	if err != nil {
@@ -337,13 +343,17 @@ func (s *stack) freeAddress() string {
 }
 
 func (s *stack) serveArgs(listen, health, counters, limits string) []string {
-	return []string{
+	args := []string{
 		"serve", "--listen", listen, "--health-listen", health, "--tls-cert", s.cert, "--tls-key", s.key,
 		"--token-issuer", s.issuer.URL, "--token-audience", audience, "--token-jwks-ca", s.issuer.CAFile,
 		"--plan", s.plan, "--caller", "sa:app/both=spend,limits",
 		"--store-socket", counters, "--limits-store-socket", limits,
-		"--store-timeout", storeTimeout.String(), "--default-deadline", "2s",
+		"--default-deadline", s.deadline.String(),
 	}
+	if s.storeTimeout > 0 {
+		args = append(args, "--store-timeout", s.storeTimeout.String())
+	}
+	return args
 }
 
 type bearer struct {

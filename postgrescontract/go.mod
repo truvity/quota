@@ -12,6 +12,7 @@ require (
 	connectrpc.com/connect v1.21.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/truvity/quota v0.0.0
+	github.com/truvity/quota/client v0.0.0
 )
 
 require (
@@ -62,6 +63,9 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/truvity/quota => ../
+replace (
+	github.com/truvity/quota => ../
+	github.com/truvity/quota/client => ../client
+)
 
 tool atoom.id/store/postgres/cmd/postgres
