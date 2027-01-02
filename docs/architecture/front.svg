@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 220" width="900" height="220" role="img" aria-labelledby="t d">
+<title id="t">May this customer do one more?</title>
+<desc id="d">Your program asks quota-service, which checks the caller, reads the customer's limit and adds one to the count in your database, if the limit allows it. It answers yes or no.</desc>
+<style>
+text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+.h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
+.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}.pod{fill:none;stroke:#46524c;stroke-width:1.5;stroke-dasharray:2 4}
+.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
+.dash{stroke-dasharray:7 5}.dim{opacity:.3}
+.e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
+.hot .e{stroke:#d81b55;stroke-width:4}.hot .head{fill:#d81b55}
+.bd circle{fill:#d81b55;stroke:#fff;stroke-width:2}.bd text{fill:#fff;font-weight:800;font-size:15px;text-anchor:middle}
+@media (prefers-color-scheme:dark){
+text{fill:#eef7f2}.on{fill:#04140d}
+.bg{fill:#04140d}.box{fill:#04140d;stroke:#cfe3d8}.pod{stroke:#a9bdb3}
+.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
+.e{stroke:#cfe3d8}.head{fill:#cfe3d8}
+.hot .e{stroke:#ff7d9f}.hot .head{fill:#ff7d9f}
+}
+</style>
+<rect class="bg" width="900" height="220"/>
+<g class="lit"><path class="e" d="M200 66H316"/><path class="head" d="M316 66L305 60L305 72Z"/><text x="244" y="58" class="l">ask</text></g>
+<g class="lit"><path class="e" d="M320 114H204"/><path class="head" d="M204 114L215 120L215 108Z"/><text x="224" y="138" class="l">yes or no</text></g>
+<g class="lit"><path class="e" d="M510 60H525V60H541"/><path class="head" d="M541 60L530 54L530 66Z"/><path class="head" d="M510 60L521 66L521 54Z"/></g>
+<g class="lit"><path class="e" d="M650 60H726"/><path class="head" d="M726 60L715 54L715 66Z"/><path class="head" d="M650 60L661 66L661 54Z"/></g>
+<g class="lit"><path class="e" d="M510 120H525V150H541"/><path class="head" d="M541 150L530 144L530 156Z"/><path class="head" d="M510 120L521 126L521 114Z"/></g>
+<g class="lit"><path class="e" d="M650 150H726"/><path class="head" d="M726 150L715 144L715 156Z"/><path class="head" d="M650 150L661 156L661 144Z"/></g>
+<g class="lit"><rect class="box" x="10" y="40" width="190" height="100"/><text x="20" y="66" class="h">Your program</text><text x="20" y="88" class="">with the thin client</text></g>
+<g class="lit"><rect class="box" x="320" y="40" width="190" height="100"/><rect class="quota" x="323" y="43" width="184" height="94"/><text x="330" y="66" class="h on">quota-service</text><text x="330" y="88" class="on">one per product,</text><text x="330" y="108" class="on">2 or more copies</text></g>
+<g class="lit"><rect class="box" x="545" y="30" width="105" height="60"/><rect class="atom" x="548" y="33" width="99" height="54"/><text x="555" y="56" class="h on">Driver</text><text x="555" y="78" class="on">counters</text></g>
+<g class="lit"><rect class="box" x="545" y="120" width="105" height="60"/><rect class="atom" x="548" y="123" width="99" height="54"/><text x="555" y="146" class="h on">Driver</text><text x="555" y="168" class="on">limits</text></g>
+<g class="lit"><rect class="box" x="730" y="20" width="160" height="180"/><rect class="box" x="750" y="46" width="120" height="28"/><text x="759" y="65" class="l">counters</text><rect class="box" x="750" y="136" width="120" height="28"/><text x="759" y="155" class="l">limits</text></g>
+<text x="740" y="116.0" class="h">Your database</text>
+<g class="bd" transform="translate(222 66)"><circle r="13"/><text y="5">1</text></g>
+<g class="bd" transform="translate(496 40)"><circle r="13"/><text y="5">2</text></g>
+<g class="bd" transform="translate(688 134)"><circle r="13"/><text y="5">3</text></g>
+<g class="bd" transform="translate(688 44)"><circle r="13"/><text y="5">4</text></g>
+</svg>
