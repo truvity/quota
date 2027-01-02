@@ -1,7 +1,10 @@
 // The contract of the quota block (docs/quota-block.md): admit a paid or limited action before it runs, with one atomic add on a counter
-// that refuses at a ceiling; keep a customer's own ceiling beside its counters; read the standing of a customer's meters. The block is
-// built from the store port (the counters and the limits are items of one table) and nothing else. Its host supplies the Plan (the meters,
-// the periods, the default ceilings, the fail modes) and the rules (who may do what). The decisions are the records in docs/decisions.
+// that refuses at a ceiling; keep a customer's own ceiling; read the standing of a customer's meters. The block is built from two
+// stores: the counters (atoom's store port) and the customers' limits (the interface Limits, which the host supplies). Where a limit
+// lives depends on the way quota runs: quota-service keeps it in a table of its own beside the table of the counters; with the library
+// it is the product's data, in the product's own database; the sidecar keeps it beside the counters. The host also supplies the Plan
+// (the meters, the periods, the default ceilings, the fail modes) and the rules (who may do what). The decisions are the records in
+// docs/decisions.
 //
 // How a call refuses. A refusal of a call is a Connect error with the atoom.common.v1alpha1.Refusal detail: a reason from the closed
 // list below and the path of the request field at fault, never a value.
@@ -104,9 +107,9 @@ type Outcome int32
 
 const (
 	Outcome_OUTCOME_UNSPECIFIED Outcome = 0 // never sent by the block
-	Outcome_OUTCOME_ADMITTED    Outcome = 1 // the action may run: counted now, or counted by an earlier attempt of the same id (replayed), or admitted without the store's answer (flagged)
+	Outcome_OUTCOME_ADMITTED    Outcome = 1 // the action may run: counted now, or counted by an earlier attempt of the same id (replayed), or admitted without the store's verdict (flagged)
 	Outcome_OUTCOME_EXHAUSTED   Outcome = 2 // the ceiling would be passed; nothing was counted and nothing is to be metered. The product answers 402
-	Outcome_OUTCOME_UNAVAILABLE Outcome = 3 // the store did not answer and the meter's line fails closed; not a statement about the ceiling. The product answers 503
+	Outcome_OUTCOME_UNAVAILABLE Outcome = 3 // the store gave no verdict and the meter's line fails closed; not a statement about the ceiling, and the attempt may have been counted. The product answers 503
 )
 
 // Enum value maps for Outcome.
@@ -299,7 +302,7 @@ func (x *AdmitRequest) GetAuthorization() []byte {
 type AdmitResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Outcome       Outcome                `protobuf:"varint,1,opt,name=outcome,proto3,enum=quota.v1alpha1.Outcome" json:"outcome,omitempty"`                                // admitted, exhausted or unavailable
-	Flagged       bool                   `protobuf:"varint,2,opt,name=flagged,proto3" json:"flagged,omitempty"`                                                            // admitted without the store's answer, because the line fails open and the store did not answer; the amount is not counted, now or later. The caller records the flag
+	Flagged       bool                   `protobuf:"varint,2,opt,name=flagged,proto3" json:"flagged,omitempty"`                                                            // admitted without the store's verdict, because the line fails open and the store gave none. The amount may or may not have been counted: an add that reached the store can be counted although its answer was lost or late. quota does not count it later by itself. The caller records the flag
 	Replayed      bool                   `protobuf:"varint,3,opt,name=replayed,proto3" json:"replayed,omitempty"`                                                          // an earlier attempt with the same id had been admitted, so this one counted nothing; total is the total of that first answer
 	Key           string                 `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`                                                                     // the counter's key: product/scope-id/meter/period
 	Period        string                 `protobuf:"bytes,5,opt,name=period,proto3" json:"period,omitempty"`                                                               // the period of the counter, as in its key: "2026-12" or "2026-12-10"

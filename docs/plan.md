@@ -17,7 +17,7 @@ What is built and what comes next, in order. The decisions are the [records](dec
 
 - **`quota-service`, its chart and the thin client** (v0.8.0, [0011](decisions/0011-quota-service.md)). The normal way to ask quota; [Next](#next) has what is left.
 
-Plans are not signed, by design (owner decision, 2026-12-10): a Plan is trusted by its delivery path ([0003](decisions/0003-the-plan-document.md)). Not built: a reload of Plans (they are fixed at block start), and the generated client for a non-Go language of step 3 below (step 4 is withdrawn).
+Plans are not signed, by design (decided 2026-12-10): a Plan is trusted by its delivery path ([0003](decisions/0003-the-plan-document.md)). Not built: a reload of Plans (they are fixed at block start), and the generated client for a non-Go language of step 3 below (step 4 is withdrawn).
 
 ## The steps
 
@@ -51,7 +51,7 @@ In this order.
 - The order of two writers of one customer's limit ([0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)).
 - The cost of the idempotency key on DynamoDB ([0004](decisions/0004-counter-keys-and-store.md)).
 
-## Decided 2026-12-10 (owner)
+## Decided 2026-12-10
 
 How the sidecar of [0005](decisions/0005-polyglot-sidecar.md) meets atoom's one implementation per block: the sidecar is Go, with no Rust twin. The opaque authorization stays on every request, a host with several callers binds caller to product (`quotablock.BindProducts`), and Plans are fixed at block start for v0.1.0 ([0007](decisions/0007-quota-is-a-block.md)). The fifth decision of that day, that Go hosts use only the in-process client after a move into atoom, fell with the move ([0009](decisions/0009-quota-stays-its-own-project.md)).
 

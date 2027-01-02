@@ -1,6 +1,6 @@
 # The quota block
 
-`quota.v1alpha1.QuotaService`: admit a paid or limited action before it runs, keep a customer's own ceiling in the product's own store of limits, and read the standing of a customer's meters. The contract is [quota.proto](../proto/quota/v1alpha1/quota.proto); this page is its rules in prose, and the kit holds every implementation to them.
+`quota.v1alpha1.QuotaService`: admit a paid or limited action before it runs, keep a customer's own ceiling, and read the standing of a customer's meters. The contract is [quota.proto](../proto/quota/v1alpha1/quota.proto); this page is its rules in prose, and the kit holds every implementation to them.
 
 It is a block in the sense of [atoom's record 0008](https://github.com/truvity/atoom/blob/master/docs/decisions/0008-blocks.md), decided in [0007](decisions/0007-quota-is-a-block.md): a contract with a kit, built from a port, with its dependencies passed in and its rules supplied by its host. It lives in this repository and stays here ([0009](decisions/0009-quota-stays-its-own-project.md)). The Go implementation is the package `quota`; the package `quotablock` serves the contract over it. The decisions behind each rule are the [records](decisions/README.md), which this page links and does not restate.
 
@@ -11,10 +11,18 @@ It is a block in the sense of [atoom's record 0008](https://github.com/truvity/a
 | Dependency | What the block asks of it |
 | --- | --- |
 | the [store port](https://github.com/truvity/atoom/blob/master/store/docs/store-port.md) | `Add` with its idempotency key and `Get`; no condition on any transaction ([0004](decisions/0004-counter-keys-and-store.md)). In Go, the package `atoomstore` serves it as the `quota.Counter`; `quota.Memory` is the in-process one for tests |
-| the product's own store of customers' limits | one limit by product, scope, scope id and meter: get, put and delete ([0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md), amended). In Go, the interface `quota.Limits`, which the product writes over its main database; `quota.MemoryLimits` is the in-process one for tests, and `limitstest` the kit for it. `quota.ItemLimits(store)` keeps limits beside the counters, for a product that wants one store |
+| a store of customers' limits | one limit by product, scope, scope id and meter: get, put and delete ([0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md), amended). In Go, the interface `quota.Limits`, which the product writes over its main database; `quota.MemoryLimits` is the in-process one for tests, and `limitstest` the kit for it. `quota.ItemLimits(store)` keeps limits beside the counters, for a product that wants one store. Where a limit lives depends on the way quota runs, [below](#where-a-customers-limit-lives) |
 | the host | the Plans (one per product), the rules, and the options of the implementation (clock, id bounds, limit cache) |
 
 The host passes them in (`quotablock.Options`); the block looks nothing up.
+
+### Where a customer's limit lives
+
+| The way quota runs | Where the limit is kept | Who writes it |
+| --- | --- | --- |
+| `quota-service`, the normal way | a table of the service's own, beside the table of the counters ([0011](decisions/0011-quota-service.md#limits-move-to-the-service)); [back it up](../charts/quota-service/README.md#back-up-and-restore-the-limits-table) | the service, on `SetLimit` from a caller with the right `limits` |
+| the library in a Go product (older) | the product's own database, through the product's `quota.Limits` | the product |
+| `quota-sidecar` (older) | the counters' store, beside the counters (`ItemLimits`, [0008](decisions/0008-the-sidecars-deployment-shape.md)) | the sidecar, on `SetLimit` |
 
 ## The calls
 
@@ -34,18 +42,26 @@ An `Admit` that can be decided is an `AdmitResponse`, never an error:
 
 | `outcome` | Meaning | `http_status` | Other fields |
 | --- | --- | --- | --- |
-| `ADMITTED` | the action may run | 200 | `total` and `remaining` after this attempt; `replayed` when an earlier attempt of the same id was counted (`total` is then the first answer's); `flagged` when the line fails open and the store did not answer (nothing was counted, now or later; `total` and `remaining` are 0) |
+| `ADMITTED` | the action may run | 200 | `total` and `remaining` after this attempt; `replayed` when an earlier attempt of the same id was counted (`total` is then the first answer's); `flagged` when the line fails open and the store gave no verdict (the amount [may or may not have been counted](#a-flagged-or-unavailable-attempt-may-be-counted); `total` and `remaining` are 0) |
 | `EXHAUSTED` | the ceiling would be passed; nothing was counted | 402 | `ceiling` and `limit_source`; `total` and `remaining` are 0, because the store's refusal does not carry the counter |
-| `UNAVAILABLE` | the store did not answer and the line fails closed; not a statement about the ceiling | 503 | `total` and `remaining` are 0 |
+| `UNAVAILABLE` | the store gave no verdict and the line fails closed; not a statement about the ceiling | 503 | `total` and `remaining` are 0 |
+
+#### A flagged or unavailable attempt may be counted
+
+"The store gave no verdict" means that the counters' or the limits' store did not answer quota in time, or answered with a fault. quota then does not know whether the attempt was counted. This holds for the library, the sidecar and the service, which decide by the same code.
+
+- **Not counted** when the read of the customer's limit failed: the add was never sent.
+- **Perhaps counted** when the add was sent: the store can have made it and lost or delayed the answer. In `quota-service` this includes a slow store that ran out of the service's time limit.
+- quota never counts it later by itself, and never takes it back. A repeat with the same id counts it once, or answers the first count again (`replayed`), within the limits of a replay above.
 
 `key`, `period` and `resets_at` are set in every answer. `ceiling` and `limit_source` are set when the limit was read before the store failed, and are 0 and unspecified when the read itself failed. **The fail mode is the Plan's line's** (`open` or `closed`, no default, [0003](decisions/0003-the-plan-document.md)), a host's declaration, and the response says what it did and not which mode it was: `UNAVAILABLE` is closed, `flagged` is open. The limit calls and `Usage` have no fail mode: a store that does not answer is an error to the caller, `unavailable`, reason `store`.
 
 ## Plans, scopes and ids
 
-- **The Plans are the host's declaration.** `quotablock.New` takes the Plans, one for each product, as `quota.New` does; a call names a product that has one and a meter that its Plan holds, and any other is refused (`product`, `meter`). A Plan is not signed and the block does not verify one: it is trusted by its delivery path, the product's code or its own project configuration, behind review, release and project isolation (owner decision, 2026-12-10, [0003](decisions/0003-the-plan-document.md)). The Plans are fixed at block start for v0.1.0 (owner, 2026-12-10): a product redeploys to change them, and a reload may come later ([the plan](plan.md)).
+- **The Plans are the host's declaration.** `quotablock.New` takes the Plans, one for each product, as `quota.New` does; a call names a product that has one and a meter that its Plan holds, and any other is refused (`product`, `meter`). A Plan is not signed and the block does not verify one: it is trusted by its delivery path, the product's code or its own project configuration, behind review, release and project isolation (decided 2026-12-10, [0003](decisions/0003-the-plan-document.md)). The Plans are fixed at block start (decided 2026-12-10): a product redeploys to change them, and a reload may come later ([the plan](plan.md)).
 - **A scope** is `SCOPE_CUSTOMER` or `SCOPE_ORGANIZATION`, and must be the scope of the meter's line: a request with the other is refused (`scope`), so one meter is never counted twice. `SCOPE_UNSPECIFIED` is refused.
 - **A scope id** is the customer's or organization's id: 1 to 128 characters of `A-Z a-z 0-9 . _ : + = @ ~ * -`, opaque and never personal data. An e-mail address and a pseudonym are refused. audit takes the same ids in a usage event, so an id that is counted here can be recorded there.
-- **The authorization** of a call is opaque bytes that the block hands to the rules and never reads. It stays on every request (owner, 2026-12-10); a host that does not use it sends nothing.
+- **The authorization** of a call is opaque bytes that the block hands to the rules and never reads. It stays on every request (decided 2026-12-10); a host that does not use it sends nothing.
 
 ## The rules
 
@@ -71,7 +87,7 @@ type Rules interface { Decide(ctx context.Context, r Request) error }
 
 ### Binding callers to products
 
-The block trusts the `product` of a request as far as the rules allow it, so a host that serves more than one caller must bind each caller to the products it may name (0007, owner, 2026-12-10). `quotablock.BindProducts` is the helper:
+The block trusts the `product` of a request as far as the rules allow it, so a host that serves more than one caller must bind each caller to the products it may name ([0007](decisions/0007-quota-is-a-block.md), 2026-12-10). `quotablock.BindProducts` is the helper:
 
 ```go
 rules := quotablock.BindProducts(
@@ -125,7 +141,7 @@ The kit (package `conformance`) speaks the contract only. It declares its own Pl
 | `the_hosts_rules_decide` | each of the five calls refused in a refused scope, `permission_denied/rule`; rules before the Plan; the request path allowed and the admin path refused; a refused call does nothing |
 | `the_authorization_reaches_the_rules` | the opaque authorization decides in the rules |
 | `a_store_down_fails_closed` | `UNAVAILABLE`, 503, never `EXHAUSTED`, nothing counted |
-| `a_store_down_fails_open_and_flags` | `ADMITTED` with `flagged`, 200, nothing counted now or later |
+| `a_store_down_fails_open_and_flags` | `ADMITTED` with `flagged`, 200; nothing is counted, because the kit's store is down and the add never reaches it |
 | `a_store_down_is_unavailable_to_the_limit_calls` | `unavailable/store` for the four other calls; a failed set wrote nothing |
 
 The tests of this repository run the kit through the handler in-process over `quota.Memory` and `quota.MemoryLimits` (behind `conformance.NewOutage`, which takes both stores down with one switch) and over the `atoomstore` adapter on its fake of the store port, and fail unless every case ran. The second run also holds the adapter to the rule of [0004](decisions/0004-counter-keys-and-store.md): no `Transact` with a condition, and exactly one write. A third test shows that a host that allows everything fails the kit's rules cases. What the kit cannot test is in the package tests: the options, the rules' own refusals, a Quota shared with the host.

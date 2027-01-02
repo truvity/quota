@@ -1,6 +1,6 @@
 # 0002. Admission consumes on attempt
 
-Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour, and a late retry replays only while its key is among the counter's last N keys (see "The id's time is held to the clock"). Amended 2026-12-11: the ids follow audit record 0035.
+Status: accepted, 2026-12-10. Amended 2026-12-10: `IDMaxAge` defaults to 1 hour, and a late retry replays only while its key is among the counter's last N keys (see "The id's time is held to the clock"). Amended 2026-12-11: the ids follow audit record 0035. Amended 2027-01-02: "nothing is counted for it" under "The fail mode" does not always hold; an add that reached the store may be counted, as [0011](0011-quota-service.md#what-the-product-does) says.
 
 ## Context
 

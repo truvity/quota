@@ -111,7 +111,7 @@ networkPolicy:
 ## Install, upgrade, retry, loss
 
 The limits' table holds a marker of the product. Without it, a customer for whom no limit is found is not given the Plan's
-ceiling: the read counts as a store that does not answer, so each line's fail mode decides in `Admit`, and the other calls
+ceiling: the store counts as having given no verdict, so each line's fail mode decides in `Admit`, and the other calls
 answer `unavailable`. `limits.writeMarker` writes the marker, through `quota-service init-limits`.
 
 **The first install.** Turn `limits.writeMarker` on once.
@@ -120,7 +120,7 @@ answer `unavailable`. `limits.writeMarker` writes the marker, through `quota-ser
 helm install quota oci://ghcr.io/truvity/quota/charts/quota-service --version X.Y.Z -n shop -f values.yaml --set limits.writeMarker=true
 ```
 
-With a tool that applies on its own (Argo CD), turn it on for one sync and off again.
+With Argo CD, see [below](#with-argo-cd).
 
 **An upgrade.** Leave `limits.writeMarker` off. The schema Job runs before every install and upgrade, leaves tables that are
 there as they are, and is safe to run again. The marker is not touched.
@@ -131,9 +131,56 @@ database, so the marker stays. `init-limits` never overwrites the marker of anot
 
 **The limits' table is lost.** Restore it from its backup: the marker comes back with the data, and if it does not, the restore
 is not complete. Do not turn `limits.writeMarker` on to make the errors stop. The next upgrade makes an empty table without a
-marker (if the schema went with the table, run its SQL above first), and the service keeps treating it as a store that does not
-answer. Only with no backup: write the marker once and set every customer's limit again with `SetLimit`. Until a customer's
+marker (if the schema went with the table, run its SQL above first), and the service keeps treating it as a store that gives no
+verdict. Only with no backup: write the marker once and set every customer's limit again with `SetLimit`. Until a customer's
 limit is set, that customer gets the Plan's ceiling.
+
+## With Argo CD
+
+The chart has **not been run under Argo CD yet**. What follows is read from the templates.
+
+- **The schema Job and what it needs from the chart** (its ServiceAccount, its NetworkPolicy, and with the marker the ConfigMap of
+  the Plans) are Helm hooks, `pre-install` and `pre-upgrade`. Argo CD runs them as PreSync, before every other object of the
+  application.
+- **So what the Job uses must exist before the sync:** the Secret of the owner role (with the marker, also that of the limits'
+  role), the CA of the database server, the roles and the schemas, and, with the marker and `plans.existingConfigMap`, that
+  ConfigMap. Do not make them in the same application, such as by an ExternalSecret: it is applied after the Job that waits
+  for it.
+- **The marker takes two commits:** one with `limits.writeMarker` on, one good sync, then one with it off.
+- **A later sync with it on fails in the Job,** before the Deployment is touched: the running copies stay, and your changes do
+  not arrive.
+- **Never leave it on.** After a loss of the limits' table it would write a marker into the empty table and hide the loss.
+
+## Back up and restore the limits' table
+
+**What to back up:** the schema of the limits (`database.limits.schema`, `quota_limits` in the example) in the service's database.
+It holds the customers' limits and the marker, one more row of the same table. The chart makes no backup.
+
+**The backup of the limits must be restorable alone,** without taking the product's own data back with it. A restore of a whole
+database server to a point in time is not that, if the server also holds the product's data. A dump of the schema is:
+
+```sh
+pg_dump -h <host> -U quota_owner -d shop_quota -n quota_limits -Fc -f quota_limits.dump
+```
+
+The counters' schema needs no backup if you can accept that every customer starts the period again from 0.
+
+**Restore** into a database that has the three roles. (Tried on 2027-01-02 with PostgreSQL 18, the driver of the version in
+`go.mod` and `trust` sign-in: the marker, the grants and the default privileges came back, and the running driver needed no
+restart.) While the table is missing or has no marker, the store gives no verdict:
+`Admit` follows each line's fail mode, so a line that fails open lets work pass uncounted, and the other calls answer
+`unavailable`. Keep `limits.writeMarker` off.
+
+1. If the schema is still there, drop it: `DROP SCHEMA quota_limits CASCADE;`
+2. Restore it, as a superuser or as `quota_owner`. The dump brings the schema's grants and default privileges with it:
+   `pg_restore -h <host> -U quota_owner -d shop_quota quota_limits.dump`
+
+**Changes of limits after the backup are lost, and have to be set again.** The restored marker makes the table look right, so the service believes what
+is in it. A limit written after the backup is the older one, or missing, and a missing limit means the Plan's ceiling: a blocked
+customer is let in and a paying one is cut. A limit deleted after the backup is back. The program that writes limits sends the
+current limit of every such customer with `SetLimit`; if it cannot tell which changed, of every customer.
+
+**With no backup,** the limits are gone: see "The limits' table is lost" above.
 
 ## Calling it
 
@@ -173,8 +220,10 @@ A NetworkPolicy cannot select a ServiceAccount. Who may call is decided by the s
 - **A clean stop:** when a pod is deleted the cluster takes it out of the Service while `preStop` sleeps
   `shutdown.preStopSeconds`; then the service closes its port, finishes its calls in 5 seconds and ends, and the drivers stop
   after it.
-- **The store's time limit** is 150 ms by default (`timeouts.store`), and a question that the store does not answer in it is
-  decided by the line's fail mode. With many questions at once for one customer, each waits for that customer's row, so a slow
-  database disk turns some into "no answer" at that default. Measure on your own storage before you depend on it.
+- **The store's time limit** is 150 ms by default (`timeouts.store`). When the store does not answer in it, **the store gave no
+  verdict**, and the line's fail mode decides: `UNAVAILABLE`, or `ADMITTED` with `flagged`. The attempt may still have been
+  counted. This is not **no answer**, which is the service not answering the product. With many questions at once for one
+  customer, each waits for that customer's row, so on a slow database disk the store gives no verdict for some of them at that
+  default. Measure on your own storage before you depend on it.
 - **Memory limits** are cautious first values and are to be measured in a cluster.
 - `copy-limits` is not run by the chart.

@@ -8,6 +8,11 @@ The terms (operation id, Plan, plan, block, sidecar) are defined in the [README]
 
 The service runs beside your product, one for each product. It has not run in a cluster yet.
 
+Two things can fail to answer, and this guide keeps them apart:
+
+- **The store gave no verdict:** the database did not answer the service. The service still answers, by the meter's fail mode: `UNAVAILABLE`, or `ADMITTED` with `flagged`. The attempt [may or may not have been counted](quota-block.md#a-flagged-or-unavailable-attempt-may-be-counted).
+- **No answer:** the service did not answer the product. The thin client does what the product wrote down for the meter.
+
 1. **Declare the limits** in a Plan, as in [step 1](#1-declare-the-limits-in-a-plan).
 2. **Install** the service with its [chart](../charts/quota-service/README.md), which also says what the database needs. List your program as a caller with the right `spend`, and the program that writes limits with the right `limits`.
 3. **Give your pod** a projected ServiceAccount token with the audience `quota-service.<project>` ([calling it](../charts/quota-service/README.md#calling-it)), and the CA of the service's certificate.
@@ -56,6 +61,14 @@ if !d.Work {
 ```
 
 The operation id follows [step 4](#4-make-the-operation-id-at-the-start), and the usage event [step 7](#7-carry-the-operation-id-into-the-usage-event): the service records nothing. `SetLimit`, `GetLimit`, `DeleteLimit` and `Usage` are calls of the same client, and the service keeps the limits. [Record 0011](decisions/0011-quota-service.md#what-the-product-does) says what the product does with every answer. A product that moves from the library or the sidecar follows [moving a product](decisions/0011-quota-service.md#moving-a-product).
+
+### Which client goes with which service
+
+**Nothing is promised across versions.** The contract is `quota.v1alpha1`, which may change in any release, and before 1.0 no release states that an older client or a newer one works with a service. What there is:
+
+- A release tags the client module `client/vX.Y.Z` on the same commit as `vX.Y.Z`, the version of the service and its chart. That pair is the one that the tests run together.
+- Before you run any other pair, read the [changelog](../CHANGELOG.md) for every release between the two: it says when the contract changes.
+- The client refuses an outcome that it does not know, as a fault. It does not let such work pass.
 
 ## With the library, an older way
 
@@ -181,7 +194,7 @@ func (l sqlLimits) GetLimit(ctx context.Context, r quota.LimitRequest) (quota.Li
 		return quota.Limit{}, false, nil
 	}
 	if err != nil {
-		return quota.Limit{}, false, err // the store did not answer: the meter's fail mode decides
+		return quota.Limit{}, false, err // the store gave no verdict: the meter's fail mode decides
 	}
 	if from.Valid {
 		lim.ValidFrom = from.Time
@@ -387,9 +400,9 @@ func (a *Admission) Admit(ctx context.Context, operationID string) (Decision, er
 
 ## 6. Map the three outcomes
 
-- **`ADMITTED`:** do the work. If the decision is `Flagged`, the meter fails open and the store did not answer. The action ran and was not counted. Log it, loudly.
+- **`ADMITTED`:** do the work. If the decision is `Flagged`, the meter fails open and the store gave no verdict. The action runs, and may or may not have been counted. Log it, loudly.
 - **`EXHAUSTED`:** the ceiling is reached and nothing was counted. Answer 402 with the reset time.
-- **`UNAVAILABLE`:** the store did not answer and the meter fails closed. Answer 503. Never tell a customer under its ceiling that it is over it.
+- **`UNAVAILABLE`:** the store gave no verdict and the meter fails closed. Answer 503. Never tell a customer under its ceiling that it is over it.
 - **A Connect error:** the block could not decide (a fault, or the host's rules). It is your service's problem. Answer 500 and log the cause. If the id came from the client and the error is `invalid_argument`, the id is the client's fault: say so.
 
 Connect has no 402. url-shortener answers `resource_exhausted` and carries the decision in the error's headers `Quota-Http-Status: 402` and `Quota-Resets-At`. Source: [`internal/business/urls/handler.go`, lines 190-235](https://github.com/truvity/url-shortener/blob/83af16e58f964faf0e720af70ab3d78bcf815015/internal/business/urls/handler.go#L190-L235).
@@ -485,7 +498,7 @@ The service never creates a table. Your platform team provides the table and the
 
 ## 9. Watch it
 
-A `Decision` says that the store gave no answer (`UNAVAILABLE`, or `flagged` on a line that fails open), and not why. Give `quota.New`, or `quotablock.Options.QuotaOptions`, a `quota.WithObserver(f)`: `f` is told of every decision, and of every call for which a store gave no answer, with the error. Count the decisions by product, meter and outcome, and log the errors. The fields of an event name no customer. Its `Err` is the text of your own store's error, which can hold a key, and a key can hold a customer's id: where it can, log a code (such as the Connect code) and not the text.
+A `Decision` says that the store gave no verdict (`UNAVAILABLE`, or `flagged` on a line that fails open), and not why. Give `quota.New`, or `quotablock.Options.QuotaOptions`, a `quota.WithObserver(f)`: `f` is told of every decision, and of every call for which a store gave no verdict, with the error. Count the decisions by product, meter and outcome, and log the errors. The fields of an event name no customer. Its `Err` is the text of your own store's error, which can hold a key, and a key can hold a customer's id: where it can, log a code (such as the Connect code) and not the text.
 
 Two things about the observer. It runs inside the call, after the units have been counted: a panic in it leaves `Admit`, and the units stay counted. And a caller with a very short deadline shows as a store failure, because the store did not answer within it.
 
@@ -514,7 +527,7 @@ Steps 2 and 8 above are for a product that has no database and uses DynamoDB. A 
 
 Choose it when the product already runs PostgreSQL. The counters go to an **additional database in the product's own cluster**: not the product's main database, and never a database or a cluster that another product shares. In that database quota has one schema, `quota`.
 
-A customer's limits are not counters and do not go there. They are the product's data and stay in its **main database**, next to its other business data; quota reads and writes them through a separate interface that the product supplies (owner decision, 2026-12-11, which amends [0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)). That interface is `Limits` (see [the customers' limits are a store of their own](#the-customers-limits-are-a-store-of-their-own)), and `quota.New` and `quotablock.New` need one, so the product passes its own over its main database and a limit never goes into the additional database. A product with no database uses DynamoDB.
+A customer's limits are not counters and do not go there. They are the product's data and stay in its **main database**, next to its other business data; quota reads and writes them through a separate interface that the product supplies (decided 2026-12-11, which amends [0006](decisions/0006-a-customers-limit-is-stored-beside-its-counters.md)). That interface is `Limits` (see [the customers' limits are a store of their own](#the-customers-limits-are-a-store-of-their-own)), and `quota.New` and `quotablock.New` need one, so the product passes its own over its main database and a limit never goes into the additional database. A product with no database uses DynamoDB.
 
 An example integration will follow.
 
