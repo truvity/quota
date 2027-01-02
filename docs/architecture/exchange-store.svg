@@ -14,6 +14,8 @@
 #q-exchange-store .atom{fill:#ffd6e0}
 #q-exchange-store .dash{stroke-dasharray:7 5}
 #q-exchange-store .dim{opacity:.3}
+#q-exchange-store .box.fail{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4;stroke-dasharray:9 6}
+#q-exchange-store .no{fill:var(--dg-hot,var(--ui-color-accent,#7c5300));font-weight:800;font-size:17px}
 #q-exchange-store .e{fill:none;stroke:var(--dg-ink,var(--ui-color-text,#17141a));stroke-width:2.5}
 #q-exchange-store .head{fill:var(--dg-ink,var(--ui-color-text,#17141a))}
 #q-exchange-store .hot .e{stroke:var(--dg-hot,var(--ui-color-accent,#7c5300));stroke-width:4}
