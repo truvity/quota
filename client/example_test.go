@@ -14,12 +14,13 @@ import (
 	quotav1alpha1 "github.com/truvity/quota/client/gen/quotaclient/v1alpha1"
 )
 
-// The example of README.md.
+// The example of README.md and of the documentation site, which takes the lines between the marks.
 func Example() {
 	ca, err := os.ReadFile("/var/run/quota/ca.crt")
 	if err != nil {
 		return
 	}
+	// site:begin connect
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(ca) {
 		return
@@ -60,5 +61,6 @@ func Example() {
 		}
 		return nil // do the work
 	}
+	// site:end connect
 	_ = create
 }

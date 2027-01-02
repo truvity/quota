@@ -1,0 +1,44 @@
+# The pages of the documentation site, and its menu. The pages are plain Markdown that reads the same on GitHub.
+#
+# The form of a page, as in truvity/session's docs/:
+#   - no front matter;
+#   - the first line is "# Title", and it is the only first-level heading;
+#   - the first paragraph after it is the page's description: one or two plain sentences, with no link and no table;
+#   - a link to another page or to a file of the repository is a relative link to the file (guides/install.md, ../../charts/...).
+#
+# The words of a page: "released" and "planned" are the two state words; "limit", not "ceiling" (names in code stay); no record
+# numbers, and records are linked from "How it works" only, by their subject; no product that uses quota (the made-up
+# example-shop); nothing about who runs quota or where.
+#
+# docs/decisions/, plan.md, quota-block.md, integrating.md and architecture.md stay in the repository and are no pages of the site.
+# The changelog page is made from CHANGELOG.md (hack/sitedocs).
+nav:
+  - Start: index.md
+  - Examples:
+      - Admitted: examples/admitted.md
+      - Limit reached: examples/limit-reached.md
+      - The same id twice: examples/same-id-twice.md
+  - Guides:
+      - Install: guides/install.md
+      - Connect a product: guides/connect.md
+      - Another language: guides/connect-another-language.md
+      - Set a limit: guides/set-a-limit.md
+      - Operate: guides/operate.md
+      - Back up and restore: guides/back-up.md
+      - Check a release: guides/check-a-release.md
+      - Older ways: guides/older-ways.md
+  - How it works:
+      - The idea: how-it-works/the-idea.md
+      - One question: how-it-works/one-question.md
+      - Ids and periods: how-it-works/ids-and-periods.md
+      - When something fails: how-it-works/when-something-fails.md
+      - One for each product: how-it-works/why-one-for-each-product.md
+  - Reference:
+      - The Plan: reference/plan.md
+      - Chart values: reference/chart-values.md
+      - API: reference/api.md
+      - Answers: reference/answers.md
+      - Go client: reference/go-client.md
+      - Commands: reference/commands.md
+      - Settings: reference/settings.md
+  - When not to use it: when-not.md

@@ -268,7 +268,59 @@ def picture(layout, title, desc, lit, places, more):
             f'<style>{STYLE}</style>\n<rect class="bg" width="{w}" height="{h}"/>\n' + "\n".join(body) + "\n</svg>\n")
 
 
+def front(tall):
+    """The drawing of the site's front page: the normal way without audit, in a wide form and in a tall one for phones."""
+    boxes, arrows = {}, {}
+    if tall:
+        size = (360, 476)
+        at = dict(caller=(20, 10, 320, 72), service=(20, 160, 320, 80), cdriver=(40, 270, 120, 60),
+                  ldriver=(200, 270, 120, 60), store=(20, 362, 320, 100))
+        arrows["ask"] = arrow("M100 82V156", "ask", (112, 124))
+        arrows["answer"] = arrow("M260 160V86", "yes or no", (180, 124))
+        for name, x in (("c", 100), ("l", 260)):
+            arrows[name + "call"] = arrow(f"M{x} 240V266", both=True)
+            arrows[name + "store"] = arrow(f"M{x} 330V358", both=True)
+        badges = [(64, 120), (326, 160), (286, 252), (126, 252)]
+    else:
+        size = (900, 220)
+        at = dict(caller=(10, 40, 190, 100), service=(320, 40, 190, 100), cdriver=(545, 30, 105, 60),
+                  ldriver=(545, 120, 105, 60), store=(730, 20, 160, 180))
+        arrows["ask"] = arrow("M200 66H316", "ask", (244, 58))
+        arrows["answer"] = arrow("M320 114H204", "yes or no", (224, 138))
+        for name, y in (("c", 60), ("l", 150)):
+            arrows[name + "call"] = arrow(f"M510 {y if name == 'c' else 120}H525V{y}H541", both=True)
+            arrows[name + "store"] = arrow(f"M650 {y}H726", both=True)
+        badges = [(222, 66), (496, 40), (688, 134), (688, 44)]
+    sx, sy, sw, sh = at["store"]
+    if tall:
+        chips = ((40, sy + 38, 120, "", "counters", False), (200, sy + 38, 120, "", "limits", False))
+    else:
+        chips = ((sx + 20, 46, 120, "", "counters", False), (sx + 20, 136, 120, "", "limits", False))
+    boxes["caller"] = box(*at["caller"], "Your program", "with the thin client")
+    boxes["service"] = box(*at["service"], "quota-service", "one per product,", "2 or more copies", fill="quota")
+    boxes["cdriver"] = box(*at["cdriver"], "Driver", "counters", fill="atom")
+    boxes["ldriver"] = box(*at["ldriver"], "Driver", "limits", fill="atom")
+    title = "Your database"
+    boxes["store"] = box(sx, sy, sw, sh, "", chips=chips)
+    body = []
+    for a in arrows.values():
+        body.append(draw_arrow(a, True).replace('class="hot"', 'class="lit"'))
+    for b in boxes.values():
+        body.append(draw_box(b, False))
+    body.append(text(sx + 10, sy + sh - 14 if tall else sy + sh / 2 + 6, title, "h"))
+    for number, (x, y) in enumerate(badges, 1):
+        body.append(badge(x, y, number))
+    w, h = size
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-labelledby="t d">\n'
+            f'<title id="t">May this customer do one more?</title>\n'
+            f'<desc id="d">Your program asks quota-service, which checks the caller, reads the customer\'s limit and adds one to the count '
+            f'in your database, if the limit allows it. It answers yes or no.</desc>\n'
+            f'<style>{STYLE}</style>\n<rect class="bg" width="{w}" height="{h}"/>\n' + "\n".join(body) + "\n</svg>\n")
+
+
 def main():
+    for name, tall in (("front", False), ("front-tall", True)):
+        (OUT / f"{name}.svg").write_text(front(tall), encoding="utf-8", newline="\n")
     for slug, layout, title, desc, lit, places, more in CASES:
         (OUT / f"{slug}.svg").write_text(picture(layout, title, desc, lit, places, more), encoding="utf-8", newline="\n")
 
