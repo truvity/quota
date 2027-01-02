@@ -106,10 +106,10 @@ func (Scope) EnumDescriptor() ([]byte, []int) {
 type Outcome int32
 
 const (
-	Outcome_OUTCOME_UNSPECIFIED Outcome = 0 // never sent by the block
-	Outcome_OUTCOME_ADMITTED    Outcome = 1 // the action may run: counted now, or counted by an earlier attempt of the same id (replayed), or admitted without the store's verdict (flagged)
-	Outcome_OUTCOME_EXHAUSTED   Outcome = 2 // the ceiling would be passed; nothing was counted and nothing is to be metered. The product answers 402
-	Outcome_OUTCOME_UNAVAILABLE Outcome = 3 // the store gave no verdict and the meter's line fails closed; not a statement about the ceiling, and the attempt may have been counted. The product answers 503
+	Outcome_OUTCOME_UNSPECIFIED Outcome = 0 // never sent
+	Outcome_OUTCOME_ADMITTED    Outcome = 1 // the action may run: counted now, or counted by an earlier attempt of the same id (replayed), or admitted although the database gave no verdict (flagged)
+	Outcome_OUTCOME_EXHAUSTED   Outcome = 2 // the limit would be passed; nothing was counted. The product answers 402
+	Outcome_OUTCOME_UNAVAILABLE Outcome = 3 // the database gave no verdict and the Plan says to refuse then ("closed"); not a statement about the limit, and the attempt may have been counted. The product answers 503
 )
 
 // Enum value maps for Outcome.
@@ -155,13 +155,13 @@ func (Outcome) EnumDescriptor() ([]byte, []int) {
 	return file_quota_v1alpha1_quota_proto_rawDescGZIP(), []int{1}
 }
 
-// LimitSource says where a ceiling came from.
+// LimitSource says where a limit came from.
 type LimitSource int32
 
 const (
 	LimitSource_LIMIT_SOURCE_UNSPECIFIED LimitSource = 0 // not known: the limit could not be read
-	LimitSource_LIMIT_SOURCE_CUSTOMER    LimitSource = 1 // the customer's stored limit, in force
-	LimitSource_LIMIT_SOURCE_DEFAULT     LimitSource = 2 // the customer has no limit in force: the default ceiling of the Plan's line
+	LimitSource_LIMIT_SOURCE_CUSTOMER    LimitSource = 1 // the customer's own limit, in force
+	LimitSource_LIMIT_SOURCE_DEFAULT     LimitSource = 2 // the customer has no limit of its own in force: the default of the Plan
 )
 
 // Enum value maps for LimitSource.
@@ -205,16 +205,16 @@ func (LimitSource) EnumDescriptor() ([]byte, []int) {
 	return file_quota_v1alpha1_quota_proto_rawDescGZIP(), []int{2}
 }
 
-// AdmitRequest is one attempt of one operation.
+// AdmitRequest is one attempt of one operation, that is, of one piece of work.
 type AdmitRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Product       string                 `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`                        // the product whose Plan holds the meter
-	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // the scope of the meter's line; a request with another scope is refused (reason scope), so one meter is never counted by customer and by organization
-	ScopeId       string                 `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`         // the customer id or the organization id: opaque, never personal data; 1 to 128 of A-Z a-z 0-9 . _ : + = @ ~ * -, and neither an e-mail address nor a pseudonym
+	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // the scope that the Plan gives the meter; another scope is refused (reason `scope`), so one meter is never counted both by customer and by organization
+	ScopeId       string                 `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`         // the customer id or the organization id: never personal data; 1 to 128 of `A-Z a-z 0-9 . _ : + = @ ~ * -`, and neither an e-mail address nor a pseudonym
 	Meter         string                 `protobuf:"bytes,4,opt,name=meter,proto3" json:"meter,omitempty"`                            // a meter of the product's Plan
 	Amount        int64                  `protobuf:"varint,5,opt,name=amount,proto3" json:"amount,omitempty"`                         // the units of this attempt, 1 to 2^53-1
-	Id            string                 `protobuf:"bytes,6,opt,name=id,proto3" json:"id,omitempty"`                                  // the operation id and the idempotency key: a canonical lower-case UUIDv7 that the caller makes once and keeps for every retry; its time picks the period
-	Authorization []byte                 `protobuf:"bytes,7,opt,name=authorization,proto3" json:"authorization,omitempty"`            // opaque to the block: handed to the host's rules
+	Id            string                 `protobuf:"bytes,6,opt,name=id,proto3" json:"id,omitempty"`                                  // the operation id: a lower-case UUIDv7 (an id that starts with the time it was made) that the caller makes once and keeps for every retry; its time picks the period
+	Authorization []byte                 `protobuf:"bytes,7,opt,name=authorization,proto3" json:"authorization,omitempty"`            // for the host's own rules when quota runs inside a program; quota-service does not read it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -302,15 +302,15 @@ func (x *AdmitRequest) GetAuthorization() []byte {
 type AdmitResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Outcome       Outcome                `protobuf:"varint,1,opt,name=outcome,proto3,enum=quota.v1alpha1.Outcome" json:"outcome,omitempty"`                                // admitted, exhausted or unavailable
-	Flagged       bool                   `protobuf:"varint,2,opt,name=flagged,proto3" json:"flagged,omitempty"`                                                            // admitted without the store's verdict, because the line fails open and the store gave none. The amount may or may not have been counted: an add that reached the store can be counted although its answer was lost or late. quota does not count it later by itself. The caller records the flag
-	Replayed      bool                   `protobuf:"varint,3,opt,name=replayed,proto3" json:"replayed,omitempty"`                                                          // an earlier attempt with the same id had been admitted, so this one counted nothing; total is the total of that first answer
-	Key           string                 `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`                                                                     // the counter's key: product/scope-id/meter/period
-	Period        string                 `protobuf:"bytes,5,opt,name=period,proto3" json:"period,omitempty"`                                                               // the period of the counter, as in its key: "2026-12" or "2026-12-10"
+	Flagged       bool                   `protobuf:"varint,2,opt,name=flagged,proto3" json:"flagged,omitempty"`                                                            // admitted although the database gave no verdict, because the Plan says to let work pass then ("open"). The amount may or may not have been counted: a count that reached the database can stand although its answer was lost or late. quota does not count it later by itself. The caller records the flag
+	Replayed      bool                   `protobuf:"varint,3,opt,name=replayed,proto3" json:"replayed,omitempty"`                                                          // an earlier attempt with the same id had been admitted, so this one counted nothing; `total` is the total of that first answer
+	Key           string                 `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`                                                                     // the name of the counter: `product/scope-id/meter/period`
+	Period        string                 `protobuf:"bytes,5,opt,name=period,proto3" json:"period,omitempty"`                                                               // the period of the counter: "2026-12" or "2026-12-10"
 	ResetsAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=resets_at,json=resetsAt,proto3" json:"resets_at,omitempty"`                                           // the instant the period ends and the counter starts again from 0
-	Ceiling       int64                  `protobuf:"varint,7,opt,name=ceiling,proto3" json:"ceiling,omitempty"`                                                            // the ceiling in force; 0 with limit_source unspecified when the limit could not be read
-	LimitSource   LimitSource            `protobuf:"varint,8,opt,name=limit_source,json=limitSource,proto3,enum=quota.v1alpha1.LimitSource" json:"limit_source,omitempty"` // where the ceiling came from
-	Total         int64                  `protobuf:"varint,9,opt,name=total,proto3" json:"total,omitempty"`                                                                // the counter after this attempt; 0 when the counter gave no number (unavailable, flagged, exhausted)
-	Remaining     int64                  `protobuf:"varint,10,opt,name=remaining,proto3" json:"remaining,omitempty"`                                                       // the units left under the ceiling; 0 in the same cases
+	Ceiling       int64                  `protobuf:"varint,7,opt,name=ceiling,proto3" json:"ceiling,omitempty"`                                                            // the limit in force; 0, with `limit_source` unspecified, when the limit could not be read
+	LimitSource   LimitSource            `protobuf:"varint,8,opt,name=limit_source,json=limitSource,proto3,enum=quota.v1alpha1.LimitSource" json:"limit_source,omitempty"` // where the limit came from
+	Total         int64                  `protobuf:"varint,9,opt,name=total,proto3" json:"total,omitempty"`                                                                // the count after this attempt; 0 when there is no number (unavailable, flagged, exhausted)
+	Remaining     int64                  `protobuf:"varint,10,opt,name=remaining,proto3" json:"remaining,omitempty"`                                                       // the units left under the limit; 0 in the same cases
 	HttpStatus    int32                  `protobuf:"varint,11,opt,name=http_status,json=httpStatus,proto3" json:"http_status,omitempty"`                                   // what a product answers: 200 admitted, 402 exhausted, 503 unavailable
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -427,12 +427,12 @@ func (x *AdmitResponse) GetHttpStatus() int32 {
 type SetLimitRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Product       string                 `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`                        // a product with a Plan
-	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // the scope of the meter's line
+	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // the scope that the Plan gives the meter
 	ScopeId       string                 `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`         // the customer or organization id, as for Admit
 	Meter         string                 `protobuf:"bytes,4,opt,name=meter,proto3" json:"meter,omitempty"`                            // a meter of the product's Plan
-	Ceiling       int64                  `protobuf:"varint,5,opt,name=ceiling,proto3" json:"ceiling,omitempty"`                       // the most units the counter admits in a period, 0 to 2^53-1; 0 admits nothing, which is how a product blocks a customer
+	Ceiling       int64                  `protobuf:"varint,5,opt,name=ceiling,proto3" json:"ceiling,omitempty"`                       // the most units admitted in one period, 0 to 2^53-1; 0 admits nothing, which is how a product blocks a customer
 	ValidFrom     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=valid_from,json=validFrom,proto3" json:"valid_from,omitempty"`   // optional: before it the limit counts as absent and the default applies. Unset means in force at once
-	Authorization []byte                 `protobuf:"bytes,7,opt,name=authorization,proto3" json:"authorization,omitempty"`            // opaque to the block: handed to the host's rules
+	Authorization []byte                 `protobuf:"bytes,7,opt,name=authorization,proto3" json:"authorization,omitempty"`            // for the host's own rules when quota runs inside a program; quota-service does not read it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -557,10 +557,10 @@ func (*SetLimitResponse) Descriptor() ([]byte, []int) {
 type GetLimitRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Product       string                 `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`                        // a product with a Plan
-	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // the scope of the meter's line
+	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // the scope that the Plan gives the meter
 	ScopeId       string                 `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`         // the customer or organization id
 	Meter         string                 `protobuf:"bytes,4,opt,name=meter,proto3" json:"meter,omitempty"`                            // a meter of the product's Plan
-	Authorization []byte                 `protobuf:"bytes,5,opt,name=authorization,proto3" json:"authorization,omitempty"`            // opaque to the block: handed to the host's rules
+	Authorization []byte                 `protobuf:"bytes,5,opt,name=authorization,proto3" json:"authorization,omitempty"`            // for the host's own rules when quota runs inside a program; quota-service does not read it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -634,8 +634,8 @@ func (x *GetLimitRequest) GetAuthorization() []byte {
 type GetLimitResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Found         bool                   `protobuf:"varint,1,opt,name=found,proto3" json:"found,omitempty"`                         // whether a limit is stored; when false the other fields are unset
-	Ceiling       int64                  `protobuf:"varint,2,opt,name=ceiling,proto3" json:"ceiling,omitempty"`                     // the stored ceiling
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"` // the time of the write, by the clock of the process that wrote it
+	Ceiling       int64                  `protobuf:"varint,2,opt,name=ceiling,proto3" json:"ceiling,omitempty"`                     // the stored limit
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"` // the time of the write, by the clock of the server that wrote it
 	ValidFrom     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=valid_from,json=validFrom,proto3" json:"valid_from,omitempty"` // the instant it takes effect; unset means it was in force at once
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -703,10 +703,10 @@ func (x *GetLimitResponse) GetValidFrom() *timestamppb.Timestamp {
 type DeleteLimitRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Product       string                 `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`                        // a product with a Plan
-	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // the scope of the meter's line
+	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // the scope that the Plan gives the meter
 	ScopeId       string                 `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`         // the customer or organization id
 	Meter         string                 `protobuf:"bytes,4,opt,name=meter,proto3" json:"meter,omitempty"`                            // a meter of the product's Plan
-	Authorization []byte                 `protobuf:"bytes,5,opt,name=authorization,proto3" json:"authorization,omitempty"`            // opaque to the block: handed to the host's rules
+	Authorization []byte                 `protobuf:"bytes,5,opt,name=authorization,proto3" json:"authorization,omitempty"`            // for the host's own rules when quota runs inside a program; quota-service does not read it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -813,14 +813,14 @@ func (*DeleteLimitResponse) Descriptor() ([]byte, []int) {
 	return file_quota_v1alpha1_quota_proto_rawDescGZIP(), []int{7}
 }
 
-// UsageRequest asks for the standing of one customer or organization, for a product's admin panel.
+// UsageRequest asks for the standing of one customer or organization, for a page that shows it.
 type UsageRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Product       string                 `protobuf:"bytes,1,opt,name=product,proto3" json:"product,omitempty"`                        // a product with a Plan
-	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // selects the meters: those of the Plan whose line has this scope
+	Scope         Scope                  `protobuf:"varint,2,opt,name=scope,proto3,enum=quota.v1alpha1.Scope" json:"scope,omitempty"` // selects the meters: those of the Plan that have this scope
 	ScopeId       string                 `protobuf:"bytes,3,opt,name=scope_id,json=scopeId,proto3" json:"scope_id,omitempty"`         // the customer or organization id
-	At            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`                                  // picks the period of each meter: the one the time falls in. Unset means now. A period older than the counters' margin reads as 0 used
-	Authorization []byte                 `protobuf:"bytes,5,opt,name=authorization,proto3" json:"authorization,omitempty"`            // opaque to the block: handed to the host's rules
+	At            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`                                  // picks the period of each meter: the one the time falls in. Unset means now. Counts are removed some days after their period ends (7 by default) and then read as 0
+	Authorization []byte                 `protobuf:"bytes,5,opt,name=authorization,proto3" json:"authorization,omitempty"`            // for the host's own rules when quota runs inside a program; quota-service does not read it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -939,12 +939,12 @@ func (x *UsageResponse) GetMeters() []*MeterUsage {
 type MeterUsage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Meter         string                 `protobuf:"bytes,1,opt,name=meter,proto3" json:"meter,omitempty"`                                                                 // the meter
-	Period        string                 `protobuf:"bytes,2,opt,name=period,proto3" json:"period,omitempty"`                                                               // the period key, as in the counter's key: "2026-12" or "2026-12-10"
-	Used          int64                  `protobuf:"varint,3,opt,name=used,proto3" json:"used,omitempty"`                                                                  // the counter's value, 0 if the customer has no counter in the period; it may be above ceiling after a ceiling was lowered
-	Ceiling       int64                  `protobuf:"varint,4,opt,name=ceiling,proto3" json:"ceiling,omitempty"`                                                            // the customer's stored limit if one is in force, else the default ceiling of the Plan's line
+	Period        string                 `protobuf:"bytes,2,opt,name=period,proto3" json:"period,omitempty"`                                                               // the period: "2026-12" or "2026-12-10"
+	Used          int64                  `protobuf:"varint,3,opt,name=used,proto3" json:"used,omitempty"`                                                                  // the count, 0 if nothing was counted in the period; it may be above `ceiling` after a limit was lowered
+	Ceiling       int64                  `protobuf:"varint,4,opt,name=ceiling,proto3" json:"ceiling,omitempty"`                                                            // the limit: the customer's own if one is in force, else the default of the Plan
 	LimitSource   LimitSource            `protobuf:"varint,5,opt,name=limit_source,json=limitSource,proto3,enum=quota.v1alpha1.LimitSource" json:"limit_source,omitempty"` // which of the two
 	ResetsAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=resets_at,json=resetsAt,proto3" json:"resets_at,omitempty"`                                           // the instant the period ends and the counter starts again from 0
-	Approximate   bool                   `protobuf:"varint,7,opt,name=approximate,proto3" json:"approximate,omitempty"`                                                    // always true: a counter is approximate and for admission only; what was used, and so what is billed, is the usage log's (docs/decisions/0002, 0006)
+	Approximate   bool                   `protobuf:"varint,7,opt,name=approximate,proto3" json:"approximate,omitempty"`                                                    // always true: a count says what quota let through, which can differ from what was done; do not bill from it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
